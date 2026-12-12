@@ -236,7 +236,7 @@ class _SearchScreenState extends State<SearchScreen> {
       });
     }catch(error) {
       debugPrint('[Orchid Search] Apple Music catalog error: $error');
-      // Older Petal deployments don't have /orchid/apple/search yet.
+      // Search can fall back if the Orchid catalog endpoint is unavailable.
       // Keep browsing usable until the backend update is deployed.
       if(error is OrchidAuthException && error.status==404) {
         try {

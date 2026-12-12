@@ -643,7 +643,7 @@ class MusicLibrary extends ChangeNotifier {
     recentlyPlayed.removeWhere((s) => s.key == song.key);
     recentlyPlayed.insert(0, song);
     if (recentlyPlayed.length > 120) recentlyPlayed.removeRange(120, recentlyPlayed.length);
-    // Listening history is persisted through /orchid/history by PlayerService.
+    // PlayerService persists listening history through Orchid's /history endpoint.
     // A playback event should never overwrite the account's library snapshot.
     notifyListeners();
   }

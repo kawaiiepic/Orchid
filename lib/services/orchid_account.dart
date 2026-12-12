@@ -14,6 +14,7 @@ class OrchidAuthException implements Exception {
 /// Orchid uses the same account and session endpoints as Petal.
 class OrchidAccount extends ChangeNotifier {
  static const baseUrl=String.fromEnvironment('PETAL_BACKEND_URL',defaultValue:'https://petal-backend.blossomvale.dev');
+ static const orchidBaseUrl=String.fromEnvironment('ORCHID_BACKEND_URL',defaultValue:'https://orchid-backend.blossomvale.dev');
  String? _token;
  String? username;
  String? email;
@@ -22,24 +23,30 @@ class OrchidAccount extends ChangeNotifier {
  bool loading=true;
  bool _verified=false;
  bool connecting=false;
- /// Increments after a listen is persisted in Petal's D1 history.
+ /// Increments after a listen is persisted in Orchid's history.
  final ValueNotifier<int> listeningRevision=ValueNotifier<int>(0);
  String? restoreError;
  bool get hasStoredSession=>_token!=null;
  bool get signedIn=>_token!=null && _verified;
  bool get lastfmConnected=>lastfmUsername!=null;
 
+ @visibleForTesting
+ static Uri apiUri(String path) {
+  final origin=path.startsWith('/users/')?baseUrl:orchidBaseUrl;
+  return Uri.parse('$origin$path');
+ }
+
  Future<Map<String,dynamic>> _request(String method,String path,[Map<String,dynamic>? payload]) async {
   final headers=<String,String>{'Content-Type':'application/json'};
   if(_token!=null)headers['Cookie']='auth=${_token!}';
-  final uri=Uri.parse('$baseUrl$path');
+  final uri=apiUri(path);
   final response=await (method=='GET'?http.get(uri,headers:headers):
     method=='DELETE'?http.delete(uri,headers:headers):
     method=='PUT'?http.put(uri,headers:headers,body:jsonEncode(payload??{})):
     http.post(uri,headers:headers,body:jsonEncode(payload??{}))).timeout(const Duration(seconds:15),onTimeout:()=>throw Exception('Connection timed out. Please try again.'));
   dynamic value;
-  try{value=jsonDecode(response.body);}catch(_){throw Exception('Invalid response from Petal backend (HTTP ${response.statusCode}).');}
-  if(value is! Map)throw Exception('Unexpected response from Petal backend.');
+  try{value=jsonDecode(response.body);}catch(_){throw Exception('Invalid API response (HTTP ${response.statusCode}).');}
+  if(value is! Map)throw Exception('Unexpected API response.');
   final data=Map<String,dynamic>.from(value);
   if(response.statusCode>=400||data['success']==false) {
    final result=data['result'];
@@ -196,49 +203,49 @@ class OrchidAccount extends ChangeNotifier {
 
  Future<void> refreshLastfm() async {
   if(!signedIn)return;
-  final data=await _request('GET','/orchid/lastfm');
+  final data=await _request('GET','/lastfm');
   lastfmUsername=data['connected']==true?data['username'] as String?:null;
   notifyListeners();
  }
  // Account-backed Orchid collection and addon configuration.
- Future<Map<String,dynamic>> loadLibrary() => _request('GET','/orchid/library');
+ Future<Map<String,dynamic>> loadLibrary() => _request('GET','/library');
  Future<Map<String,dynamic>> saveLibrary(Map<String,dynamic> library,int revision) =>
-   _request('PUT','/orchid/library',{'library':library,'revision':revision});
- Future<Map<String,dynamic>> loadInstalledAddons() => _request('GET','/orchid/addons');
+   _request('PUT','/library',{'library':library,'revision':revision});
+ Future<Map<String,dynamic>> loadInstalledAddons() => _request('GET','/addons');
  Future<Map<String,dynamic>> saveInstalledAddons(List<Map<String,dynamic>> addons,int revision) =>
-   _request('PUT','/orchid/addons',{'addons':addons,'revision':revision});
+   _request('PUT','/addons',{'addons':addons,'revision':revision});
 
  /// Authenticated Orchid Connect API. Keep the session cookie on the account,
  /// not in individual widgets or media services.
- Future<Map<String,dynamic>> connectGet(String path) => _request('GET','/orchid/connect$path');
+ Future<Map<String,dynamic>> connectGet(String path) => _request('GET','/connect$path');
  Future<Map<String,dynamic>> connectPost(String path, Map<String,dynamic> body) =>
-   _request('POST','/orchid/connect$path',body);
+   _request('POST','/connect$path',body);
  Future<Map<String,dynamic>> connectPut(String path, Map<String,dynamic> body) =>
-   _request('PUT','/orchid/connect$path',body);
+   _request('PUT','/connect$path',body);
 
  Future<Map<String,dynamic>> orchidHome() async {
   if(!signedIn)throw StateError('Sign in first');
-  return _request('GET','/orchid/home');
+  return _request('GET','/home');
  }
  Future<String> sendAiDjMessage(String message) async {
   if(!signedIn)throw StateError('Sign in to talk to AI DJ');
-  final response=await _request('POST','/orchid/ai-dj/chat',{'message':message});
+  final response=await _request('POST','/ai-dj/chat',{'message':message});
   final text=response['message'];
   if(text is! String)throw StateError('Unexpected AI DJ response');
   return text;
  }
  Future<Map<String,dynamic>> allTimeTopSongs() =>
-    _request('GET','/orchid/top-songs');
+    _request('GET','/top-songs');
  Future<Map<String,dynamic>> radioSongs({
   required String type,required String choice,required int offset,
- }) => _request('GET','/orchid/radio?type=${Uri.encodeQueryComponent(type)}&choice=${Uri.encodeQueryComponent(choice)}&offset=$offset');
+ }) => _request('GET','/radio?type=${Uri.encodeQueryComponent(type)}&choice=${Uri.encodeQueryComponent(choice)}&offset=$offset');
  Future<Map<String,dynamic>> replay({required int year,required int month}) async {
   if(!signedIn)throw StateError('Sign in first');
-  return _request('GET','/orchid/replay?year=$year&month=$month');
+  return _request('GET','/replay?year=$year&month=$month');
  }
  Future<Map<String,dynamic>> listeningHistory() async {
   if(!signedIn)throw StateError('Sign in first');
-  return _request('GET','/orchid/history');
+  return _request('GET','/history');
  }
  Future<void> recordListen({
   required String eventId,
@@ -252,7 +259,7 @@ class OrchidAccount extends ChangeNotifier {
   List<String>? genres,
  }) async {
   if(!signedIn)return;
-  await _request('POST','/orchid/history',{
+  await _request('POST','/history',{
     'eventId':eventId,'title':title,'artist':artist,'startedAt':startedAt,
     if(album!=null)'album':album,
     if(artwork!=null)'artwork':artwork,
@@ -264,12 +271,12 @@ class OrchidAccount extends ChangeNotifier {
  }
  Future<Map<String,dynamic>> lastfmHome() async {
   if(!signedIn||!lastfmConnected)throw StateError('Connect Last.fm first');
-  return _request('GET','/orchid/lastfm/home');
+  return _request('GET','/lastfm/home');
  }
  Future<Map<String,dynamic>> appleArtist(String name) async {
   if(!signedIn)throw StateError('Sign in first');
   final uri=Uri(queryParameters:{'name':name.trim()});
-  return _request('GET','/orchid/apple/artist?${uri.query}');
+  return _request('GET','/apple/artist?${uri.query}');
  }
  Future<Map<String,dynamic>> searchAppleCatalog(String query) async {
   if(!signedIn || query.trim().length < 2) {
@@ -277,22 +284,22 @@ class OrchidAccount extends ChangeNotifier {
     'artists':<dynamic>[], 'playlists':<dynamic>[]};
   }
   final uri=Uri(queryParameters:{'q':query.trim()});
-  return _request('GET','/orchid/apple/search?${uri.query}');
+  return _request('GET','/apple/search?${uri.query}');
  }
  Future<Map<String,dynamic>> searchApplePlaylists(String query) async {
   if (!signedIn || query.trim().length < 2) {
    return {'playlists': <dynamic>[], 'configured': false};
   }
   final uri=Uri(queryParameters: {'q':query.trim()});
-  return _request('GET','/orchid/apple/playlists?${uri.query}');
+  return _request('GET','/apple/playlists?${uri.query}');
  }
  Future<Map<String,dynamic>> applePlaylist(String id) async {
   if(!signedIn)throw StateError('Sign in first');
-  return _request('GET','/orchid/apple/playlists/${Uri.encodeComponent(id)}');
+  return _request('GET','/apple/playlists/${Uri.encodeComponent(id)}');
  }
  Future<List<String?>> appleArtworkBatch(List<Map<String,String>> tracks) async {
   if(!signedIn || tracks.isEmpty)return List<String?>.filled(tracks.length,null);
-  final data=await _request('POST','/orchid/apple/artwork',{'tracks':tracks});
+  final data=await _request('POST','/apple/artwork',{'tracks':tracks});
   final raw=data['artworks'];
   if(raw is! List || raw.length!=tracks.length) {
    return List<String?>.filled(tracks.length,null);
@@ -302,31 +309,31 @@ class OrchidAccount extends ChangeNotifier {
  }
  Future<Map<String,dynamic>> dailyMixes() async {
   if(!signedIn)throw StateError('Sign in first');
-  return _request('GET','/orchid/daily-mixes');
+  return _request('GET','/daily-mixes');
  }
  Future<void> startLastfm() async {
-  final data=await _request('POST','/orchid/lastfm/start');
+  final data=await _request('POST','/lastfm/start');
   final uri=Uri.parse(data['url'] as String);
   if(!await launchUrl(uri,mode:LaunchMode.externalApplication))throw Exception('Unable to open Last.fm');
   connecting=true;notifyListeners();
  }
  Future<void> completeLastfm() async {
-  final data=await _request('POST','/orchid/lastfm/complete');
+  final data=await _request('POST','/lastfm/complete');
   lastfmUsername=data['username'] as String?;
   connecting=false;notifyListeners();
  }
  Future<void> unlinkLastfm() async {
-  await _request('DELETE','/orchid/lastfm');
+  await _request('DELETE','/lastfm');
   lastfmUsername=null;connecting=false;notifyListeners();
  }
  Future<void> nowPlaying({required String artist,required String title,String? album,int? duration}) async {
   if(!lastfmConnected)return;
-  try{await _request('POST','/orchid/lastfm/now-playing',{'artist':artist,'track':title,if(album!=null)'album':album,if(duration!=null)'duration':duration});}
+  try{await _request('POST','/lastfm/now-playing',{'artist':artist,'track':title,if(album!=null)'album':album,if(duration!=null)'duration':duration});}
   catch(e){debugPrint('[Orchid] Last.fm now-playing: $e');}
  }
  Future<void> scrobble({required String artist,required String title,required int timestamp,String? album,int? duration}) async {
   if(!lastfmConnected)return;
-  try{await _request('POST','/orchid/lastfm/scrobble',{'artist':artist,'track':title,'timestamp':timestamp,if(album!=null)'album':album,if(duration!=null)'duration':duration});}
+  try{await _request('POST','/lastfm/scrobble',{'artist':artist,'track':title,'timestamp':timestamp,if(album!=null)'album':album,if(duration!=null)'duration':duration});}
   catch(e){debugPrint('[Orchid] Last.fm scrobble: $e');}
  }
  @override
