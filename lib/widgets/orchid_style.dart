@@ -1,6 +1,6 @@
 import 'dart:ui' show ImageFilter;
 import 'package:flutter/cupertino.dart' show CupertinoActivityIndicator;
-import 'package:shadcn_flutter/shadcn_flutter.dart';
+import 'package:shadcn_flutter/shadcn_flutter_experimental.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 import 'package:sizer/sizer.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb, TargetPlatform;
@@ -62,16 +62,23 @@ abstract final class OrchidStyle {
     return 104 + MediaQuery.viewPaddingOf(context).bottom;
   }
 
-  static const violet = Color(0xFFBE9AFF);
-  static const lilac = Color(0xFFE0CBFF);
-  static const pink = Color(0xFFF3A7D6);
-  static const ink = Color(0xFF101018);
-  static const panel = Color(0xFF1B1927);
-  static const panelLight = Color(0xFF292438);
+  // Match Petal's dark gray, blue-accented browsing theme.
+  static const violet = Color(0xFF60A5FA);
+  static const lilac = Color(0xFFBFDBFE);
+  static const pink = Color(0xFF93C5FD);
+  static const ink = Color(0xFF101113);
+  static const panel = Color(0xFF1B1D20);
+  static const panelLight = Color(0xFF25272B);
 
-  /// Shared purple-tinted shader material for Orchid's floating chrome.
+  static final colorScheme = ColorSchemes.darkGray.blue.copyWith(
+    background: () => ink,
+    card: () => panel,
+    popover: () => panelLight,
+  );
+
+  /// Shared neutral glass material for Orchid's floating chrome.
   static const glassSettings = glass.LiquidGlassSettings(
-    glassColor: Color(0x55392447),
+    glassColor: Color(0x5525272B),
     blur: 12,
     thickness: 24,
     chromaticAberration: 0.012,
@@ -89,7 +96,7 @@ abstract final class OrchidStyle {
   /// Reduced-distortion material for Linux/Windows glass chrome.
   /// Keep the background frosted while minimizing pixelated refraction.
   static const desktopGlassSettings = glass.LiquidGlassSettings(
-    glassColor: Color(0x84392447),
+    glassColor: Color(0x8425272B),
     blur: 7,
     thickness: 9,
     refractiveIndex: 1.015,
@@ -117,7 +124,7 @@ abstract final class OrchidStyle {
         gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xFF493268), Color(0xFF30233F), Color(0xFF211E36)],
+          colors: [Color(0xFF223655), panelLight, panel],
         ),
         border: Border.all(color: violet.withValues(alpha: 0.26)),
       );

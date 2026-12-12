@@ -1,4 +1,5 @@
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/material.dart' as material show showDialog;
 import 'package:orchid/widgets/karaoke_lyrics.dart';
 import 'package:orchid/widgets/player_dismiss_gestures.dart';
 import 'package:orchid/widgets/liquid_artwork_background.dart';
@@ -16,6 +17,7 @@ import '../services/animated_artwork_service.dart';
 import '../widgets/canvas_video.dart';
 import '../widgets/artist_artwork.dart';
 import '../widgets/audio_connect_sheet.dart';
+import '../widgets/lyrics_search_dialog.dart';
 
 class FullPlayerScreen extends StatefulWidget {
   final PlayerService player;
@@ -407,19 +409,45 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
     }
   }
 
-  Widget _lyricsBody() {
-    return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 420),
-      switchInCurve: Curves.easeOutCubic,
-      switchOutCurve: Curves.easeInCubic,
-      child: KeyedSubtree(
-        key: ValueKey(widget.player.lyricsGeneration),
-        child: KaraokeLyrics(
-          player: widget.player.player,
-          lyrics: widget.player.lyrics,
-          loading: widget.player.lyricsLoading,
+  Future<void> _findLyrics() async {
+    final player = widget.player;
+    final track = player.current;
+    if (track == null) return;
+    final generation = player.lyricsGeneration;
+    final result = await material.showDialog<LyricsResult>(
+      context: context,
+      builder: (_) => LyricsSearchDialog(track: track, service: player.lyricsService),
+    );
+    if (mounted && result != null) player.selectLyrics(result, generation: generation);
+  }
+
+  Widget _lyricsBody({bool showSearch = true}) {
+    return Column(
+      children: [
+        if (showSearch)
+          Align(
+            alignment: Alignment.centerRight,
+            child: OutlineButton(
+              onPressed: widget.player.current == null ? null : _findLyrics,
+              child: const Text('Search lyrics'),
+            ),
+          ),
+        Expanded(
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 420),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeInCubic,
+            child: KeyedSubtree(
+              key: ValueKey(widget.player.lyricsGeneration),
+              child: KaraokeLyrics(
+                player: widget.player.player,
+                lyrics: widget.player.lyrics,
+                loading: widget.player.lyricsLoading,
+              ),
+            ),
+          ),
         ),
-      ),
+      ],
     );
   }
 
@@ -568,7 +596,7 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
                     child: SafeArea(
                       bottom: false,
                       child: IgnorePointer(
-                        child: RepaintBoundary(child: _lyricsBody()),
+                        child: RepaintBoundary(child: _lyricsBody(showSearch: false)),
                       ),
                     ),
                   ),

@@ -112,7 +112,6 @@ class _SearchScreenState extends State<SearchScreen> {
   List<MusicAlbum> _albums = [];
   List<String> _artists = [];
   List<Map<String, dynamic>> _applePlaylists = [];
-  bool _applePlaylistsConfigured = false;
   bool _usingAppleCatalog = false;
   bool _searching = false;
   bool _showAllTracks = false;
@@ -227,7 +226,6 @@ class _SearchScreenState extends State<SearchScreen> {
         _albums=_albumsOn?albums:[];
         _artists=_artistsOn?artists:[];
         _applePlaylists=_playlistsOn?playlists:[];
-        _applePlaylistsConfigured=true;
         _usingAppleCatalog=true;
         _searching=false;
         final count=_tracks.length+_albums.length+_artists.length+
@@ -236,9 +234,8 @@ class _SearchScreenState extends State<SearchScreen> {
       });
     }catch(error) {
       debugPrint('[Orchid Search] Apple Music catalog error: $error');
-      // Search can fall back if the Orchid catalog endpoint is unavailable.
-      // Keep browsing usable until the backend update is deployed.
-      if(error is OrchidAuthException && error.status==404) {
+      if (error is OrchidAuthException &&
+          (error.status == 404 || error.status >= 500)) {
         try {
           final catalog=MusicCatalogService.instance;
           final fallback=await Future.wait<dynamic>([
@@ -254,10 +251,11 @@ class _SearchScreenState extends State<SearchScreen> {
             _artists=_category == SearchCategory.artists
                 ? fallbackArtists : fallbackArtists.take(1).toList();
             _applePlaylists=[];
-            _applePlaylistsConfigured=false;
             _usingAppleCatalog=false;
             _searching=false;
-            _status='Showing public catalog results. Update Petal for Apple Music search.';
+            final count = _tracks.length + _albums.length + _artists.length +
+                (_playlistsOn ? _playlists.length : 0);
+            _status = count == 0 ? 'No results found' : '$count results · Public catalog';
           });
           return;
         }catch(fallbackError) {
@@ -271,7 +269,7 @@ class _SearchScreenState extends State<SearchScreen> {
         _artists=[];
         _applePlaylists=[];
         _searching=false;
-        _status='Music search unavailable: $error';
+        _status='Music search is temporarily unavailable. Try again.';
       });
     }
   }
@@ -1050,12 +1048,7 @@ class _SearchScreenState extends State<SearchScreen> {
                   onPressed:()=>setState(() => _showAllPlaylists = !_showAllPlaylists),
                 ),
             ],
-            if(_playlistsOn && _controller.text.trim().isNotEmpty &&
-                !_applePlaylistsConfigured)
-              Padding(
-                padding:const EdgeInsets.symmetric(vertical:8),
-                child:const Text('Apple Music playlists require a server-side developer token.').small().muted(),
-              ),
+
            ],
          ),
        ),

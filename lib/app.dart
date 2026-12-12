@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart' show DefaultMaterialLocalizations;
-import 'package:shadcn_flutter/shadcn_flutter.dart';
+import 'package:shadcn_flutter/shadcn_flutter_experimental.dart';
 import 'package:sizer/sizer.dart';
 import 'package:shadcn_flutter_cupertino/shadcn_flutter_cupertino.dart';
 
 import 'screens/shell_screen.dart';
+import 'widgets/orchid_style.dart';
 
 Widget _scaleTypography(BuildContext context, Widget? child) {
   final media = MediaQuery.of(context);
@@ -40,22 +41,20 @@ class OrchidApp extends StatelessWidget {
     return Sizer(
       maxMobileWidth: 599,
       maxTabletWidth: 1024,
-      builder: (context, orientation, screenType) => const CupertinoShadcnApp(
-      title: 'Orchid',
-      debugShowCheckedModeBanner: false,
-      builder: _scaleTypography,
-      localizationsDelegates: [DefaultMaterialLocalizations.delegate],
-      theme: ThemeData(
-        colorScheme: ColorSchemes.darkZinc,
-        radius: 0.6,
-      ),
-      // Keep a shared overlay ancestor for all popup sheets.
-      home: DrawerOverlay(
-        child: ColoredBox(
-          color: Color(0xFF101018),
-          child: ShellScreen(),
+      builder: (context, orientation, screenType) => CupertinoShadcnApp(
+        title: 'Orchid',
+        debugShowCheckedModeBanner: false,
+        builder: _scaleTypography,
+        localizationsDelegates: const [DefaultMaterialLocalizations.delegate],
+        theme: ThemeData(
+          colorScheme: OrchidStyle.colorScheme,
+          radius: 1,
+          surfaceOpacity: 1,
+          surfaceBlur: 0,
         ),
-      ),
+        home: const DrawerOverlay(
+          child: ColoredBox(color: OrchidStyle.ink, child: ShellScreen()),
+        ),
       ),
     );
   }

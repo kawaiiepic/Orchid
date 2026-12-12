@@ -237,6 +237,7 @@ class PlayerService extends ChangeNotifier {
 
   /// Bumps when the loaded track identity changes — drives lyric crossfades.
   int lyricsGeneration = 0;
+  int? _manualLyricsGeneration;
 
   PlayerService({
     required this.addonService,
@@ -670,11 +671,19 @@ class PlayerService extends ChangeNotifier {
     }
   }
 
+  void selectLyrics(LyricsResult result, {required int generation}) {
+    if (_disposed || generation != lyricsGeneration || current == null) return;
+    _manualLyricsGeneration = generation;
+    lyrics = result;
+    lyricsLoading = false;
+    notifyListeners();
+  }
+
   Future<void> _loadLyricsFor(TrackResult track, int generation) async {
     try {
       final result = await lyricsService.fetchFor(track)
           .timeout(const Duration(seconds: 12));
-      if (generation != lyricsGeneration) return;
+      if (_disposed || generation != lyricsGeneration || generation == _manualLyricsGeneration) return;
       lyrics = result;
       lyricsLoading = false;
       notifyListeners();
@@ -683,7 +692,7 @@ class PlayerService extends ChangeNotifier {
         await playNext();
       }
     } catch (e) {
-      if (generation != lyricsGeneration) return;
+      if (_disposed || generation != lyricsGeneration || generation == _manualLyricsGeneration) return;
       debugPrint('[Orchid] Lyrics unavailable: $e');
       lyricsLoading = false;
       notifyListeners();

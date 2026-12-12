@@ -546,19 +546,7 @@ class _ShellScreenState extends State<ShellScreen>{
     const leftContent=sidebarWidth+gutter*2;
     return Scaffold(
       child:Container(
-        decoration:const BoxDecoration(
-          gradient:LinearGradient(
-            begin:Alignment.topLeft,
-            end:Alignment.bottomRight,
-            colors:[
-              Color(0xFF323044),
-              Color(0xFF2C2038),
-              Color(0xFF251527),
-              Color(0xFF17121D),
-            ],
-            stops:[0,0.32,0.72,1],
-          ),
-        ),
+        color: OrchidStyle.ink,
         child:Stack(children:[
           // Keep the scrollable content behind the floating player so
           // Liquid Glass can sample actual artwork and rows, not empty space.
@@ -602,19 +590,7 @@ class _ShellScreenState extends State<ShellScreen>{
   return Scaffold(
    resizeToAvoidBottomInset: false,
    child:Container(
-    decoration:const BoxDecoration(
-     gradient:LinearGradient(
-      begin:Alignment.topLeft,
-      end:Alignment.bottomRight,
-      colors:[
-       Color(0xFF211429),
-       Color(0xFF1A1021),
-       Color(0xFF100C15),
-       Color(0xFF0A0A11),
-      ],
-      stops:[0,0.32,0.72,1],
-     ),
-    ),
+    color: OrchidStyle.ink,
     child:Stack(children:[
      // Keep content scrollable above the keyboard, but let scrollables
      // paint behind the system bottom inset and the floating dock.

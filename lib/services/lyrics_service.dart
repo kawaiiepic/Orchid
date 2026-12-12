@@ -212,6 +212,22 @@ class LyricsResult {
   }
 }
 
+class LyricsSearchMatch {
+  const LyricsSearchMatch({
+    required this.title,
+    required this.artist,
+    required this.album,
+    required this.duration,
+    required this.lyrics,
+  });
+
+  final String title;
+  final String artist;
+  final String album;
+  final int? duration;
+  final LyricsResult lyrics;
+}
+
 class LyricsService {
   final http.Client _client;
   static const String apiKey =
@@ -259,6 +275,44 @@ class LyricsService {
     'Accept': 'application/json',
   };
 
+  Future<List<LyricsSearchMatch>> searchLyrics({
+    required String title,
+    String artist = '',
+  }) async {
+    title = title.trim();
+    artist = artist.trim();
+    if (title.isEmpty) return const [];
+    final uri = Uri.https('lrclib.net', '/api/search', {
+      'track_name': title,
+      if (artist.isNotEmpty) 'artist_name': artist,
+    });
+    final response = await _client.get(uri, headers: _lrclibHeaders)
+        .timeout(const Duration(seconds: 5));
+    if (response.statusCode != 200) {
+      throw StateError('Lyrics search returned ${response.statusCode}');
+    }
+    final data = jsonDecode(response.body);
+    if (data is! List) throw const FormatException('Invalid lyrics search response');
+    final results = <LyricsSearchMatch>[];
+    for (final item in data) {
+      if (item is! Map) continue;
+      final row = Map<String, dynamic>.from(item);
+      final title = (row['trackName'] ?? row['name'] ?? '').toString().trim();
+      if (title.isEmpty) continue;
+      final lyrics = _lrclibResult(row);
+      if (lyrics == null || !lyrics.hasAny) continue;
+      final duration = row['duration'];
+      results.add(LyricsSearchMatch(
+        title: title,
+        artist: (row['artistName'] ?? '').toString().trim(),
+        album: (row['albumName'] ?? '').toString().trim(),
+        duration: duration is num ? duration.round() : null,
+        lyrics: lyrics,
+      ));
+    }
+    return results;
+  }
+
   Future<LyricsResult?> _fetchLrclib(TrackResult track) async {
     try {
       // Do not require duration here: LRCLIB allows only ±2 seconds, but
@@ -287,46 +341,27 @@ class LyricsService {
     // A metadata mismatch should not result in "Lyrics not found".
     // Search returns several candidates, which we rank before using.
     try {
-      final uri = Uri.https('lrclib.net', '/api/search', {
-        'track_name': track.title,
-        'artist_name': track.artist,
-      });
-      final res = await _client.get(uri, headers: _lrclibHeaders)
-          .timeout(const Duration(seconds: 5));
-      if (res.statusCode != 200) {
-        debugPrint('[Orchid] LRCLIB search HTTP ${res.statusCode}');
-        return null;
-      }
-      final data = jsonDecode(res.body);
-      if (data is! List) return null;
+      final matches = await searchLyrics(title: track.title, artist: track.artist);
       final normalizedTitle = _normalizeLyricName(track.title);
       final normalizedArtist = _normalizeLyricName(track.artist);
-      Map<String, dynamic>? best;
+      LyricsSearchMatch? best;
       var bestScore = -1;
-      for (final item in data) {
-        if (item is! Map) continue;
-        final candidate = Map<String, dynamic>.from(item);
-        if (_lrclibResult(candidate)?.hasAny != true) continue;
-        final title = _normalizeLyricName(
-            (candidate['trackName'] ?? candidate['name'] ?? '').toString());
-        final artist = _normalizeLyricName(
-            (candidate['artistName'] ?? '').toString());
+      for (final candidate in matches) {
+        final title = _normalizeLyricName(candidate.title);
+        final artist = _normalizeLyricName(candidate.artist);
         // Never silently substitute another artist's lyrics.
         if (title != normalizedTitle || artist != normalizedArtist) continue;
         var score = 0;
-        final album = _normalizeLyricName(
-            (candidate['albumName'] ?? '').toString());
+        final album = _normalizeLyricName(candidate.album);
         if (track.album != null && album == _normalizeLyricName(track.album!)) {
           score += 3;
         }
-        final duration = candidate['duration'];
-        if (track.duration != null && duration is num &&
+        final duration = candidate.duration;
+        if (track.duration != null && duration != null &&
             (duration - track.duration!).abs() <= 3) {
           score += 2;
         }
-        if ((candidate['syncedLyrics'] as String?)?.trim().isNotEmpty == true) {
-          score += 1;
-        }
+        if (candidate.lyrics.hasSync) score += 1;
         if (score > bestScore) {
           bestScore = score;
           best = candidate;
@@ -334,7 +369,7 @@ class LyricsService {
       }
       if (best != null) {
         debugPrint('[Orchid] lyrics: LRCLIB search matched');
-        return _lrclibResult(best);
+        return best.lyrics;
       }
     } catch (e) {
       debugPrint('[Orchid] LRCLIB search error: $e');
@@ -350,8 +385,8 @@ class LyricsService {
 
   LyricsResult? _lrclibResult(Map<String, dynamic> data) {
     if (data['instrumental'] == true) return null;
-    final synced = data['syncedLyrics'] as String?;
-    final plain = data['plainLyrics'] as String?;
+    final synced = data['syncedLyrics'] is String ? data['syncedLyrics'] as String : null;
+    final plain = data['plainLyrics'] is String ? data['plainLyrics'] as String : null;
     if (synced?.trim().isNotEmpty != true) {
       if (plain?.trim().isNotEmpty != true) return null;
       return LyricsResult(
