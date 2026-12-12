@@ -136,7 +136,8 @@ class KaraokeLyrics extends StatefulWidget {
   final OrchidAudioPlayer player;
   final LyricsResult? lyrics;
   final bool loading;
-  const KaraokeLyrics({super.key, required this.player, required this.lyrics, this.loading = false});
+  final double fontScale;
+  const KaraokeLyrics({super.key, required this.player, required this.lyrics, this.loading = false, this.fontScale = 1});
   @override
   State<KaraokeLyrics> createState() => _KaraokeLyricsState();
 }
@@ -241,7 +242,8 @@ class _KaraokeLyricsState extends State<KaraokeLyrics> with SingleTickerProvider
     if (result == null || !result.hasAny) return const Center(child: Text('No lyrics found.'));
     if (result.lines.isEmpty) {
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Expanded(child: SingleChildScrollView(child: Text(result.displayText))),
+        Expanded(child: SingleChildScrollView(child: Text(result.displayText,
+          style: TextStyle(fontSize: _appearance.fontSize * widget.fontScale, height: 1.35)))),
         const SizedBox(height: 8),
         _AttributionBar(result: result),
       ]);
@@ -253,7 +255,7 @@ class _KaraokeLyricsState extends State<KaraokeLyrics> with SingleTickerProvider
     final t = mediaT + _presentationLead;
     final playing = widget.player.playing;
     final focusIdx = result.lineIndexAt(t);
-    final fontSize = a.fontSize * _pinchScale;
+    final fontSize = a.fontSize * _pinchScale * widget.fontScale;
     if (focusIdx >= 0 && playing) _maybeFollow(focusIdx, playing);
 
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [

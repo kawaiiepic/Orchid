@@ -36,6 +36,12 @@ Addons must implement the Eclipse protocol:
 
 Docs: https://eclipsemusic.app/docs
 
+## Discord Rich Presence
+
+On Linux and macOS, open **Settings → Connections**. Enter the public Application ID from an app in the [Discord Developer Portal](https://discord.com/developers/applications), then turn on **Discord Rich Presence**. Keep the Discord desktop client running. No bot token or client secret is needed. The application name shown in Discord comes from that application.
+
+Rich Presence is off by default. When enabled, it shares the current song and artist during playback and clears the activity on pause or when disabled. Packagers can prefill the public ID with `--dart-define=ORCHID_DISCORD_APPLICATION_ID=<id>` without enabling sharing.
+
 ## Stack
 
 - Flutter + shadcn_flutter

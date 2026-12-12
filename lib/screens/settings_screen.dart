@@ -4,6 +4,7 @@ import '../widgets/orchid_adaptive_controls.dart';
 
 import '../models/addon.dart';
 import '../services/addon_service.dart';
+import '../services/discord_presence.dart';
 import '../services/lyrics_appearance.dart';
 import '../services/orchid_account.dart';
 import 'app_info_screen.dart';
@@ -13,6 +14,7 @@ import '../widgets/orchid_style.dart';
 class SettingsScreen extends StatefulWidget {
   final OrchidAccount account;
   final AddonService addonService;
+  final OrchidDiscordPresence discord;
   final List<InstalledAddon> addons;
   final ValueChanged<List<InstalledAddon>> onAddonsChanged;
   final VoidCallback onBack;
@@ -21,6 +23,7 @@ class SettingsScreen extends StatefulWidget {
     super.key,
     required this.account,
     required this.addonService,
+    required this.discord,
     required this.addons,
     required this.onAddonsChanged,
     required this.onBack,
@@ -32,6 +35,9 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   final _urlController = TextEditingController();
+  final _discordId = TextEditingController();
+  String? _discordError;
+  bool _savingDiscord = false;
   bool _adding = false;
   int _section = -1;
   String? _status;
@@ -44,6 +50,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (mounted) setState(() {});
     });
     _appearance.addListener(_onAppearance);
+    _discordId.text = widget.discord.applicationId;
+    widget.discord.addListener(_onDiscordChanged);
+  }
+
+  void _onDiscordChanged() {
+    if (!mounted) return;
+    if (!_savingDiscord) _discordId.text = widget.discord.applicationId;
+    setState(() {});
+  }
+
+  Future<void> _saveDiscord(bool enabled) async {
+    setState(() { _savingDiscord = true; _discordError = null; });
+    try {
+      await widget.discord.configure(
+        enabled: enabled,
+        applicationId: enabled ? _discordId.text : widget.discord.applicationId,
+      );
+    } on FormatException catch (error) {
+      if (mounted) setState(() => _discordError = error.message);
+    } catch (_) {
+      if (mounted) setState(() => _discordError = 'Could not save Discord settings.');
+    } finally {
+      if (mounted) setState(() => _savingDiscord = false);
+    }
   }
 
   void _onAppearance() {
@@ -54,6 +84,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void dispose() {
     _appearance.removeListener(_onAppearance);
     _urlController.dispose();
+    widget.discord.removeListener(_onDiscordChanged);
+    _discordId.dispose();
     super.dispose();
   }
 
@@ -238,9 +270,35 @@ class _SettingsScreenState extends State<SettingsScreen> {
         if (currentSection == 0)
           ProfileScreen(account: widget.account,
             embedded: true, section: 'account'),
-        if (currentSection == 1)
+        if (currentSection == 1) ...[
           ProfileScreen(account: widget.account,
             embedded: true, section: 'connections'),
+          if (OrchidDiscordPresence.supported) ...[
+            const SizedBox(height: 16),
+            OrchidGlassPanel(child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                _switchTile(
+                  'Discord Rich Presence',
+                  'Share the current song and artist in Discord while playing.',
+                  widget.discord.enabled,
+                  (value) {
+                    if (!_savingDiscord && widget.discord.loaded) _saveDiscord(value);
+                  },
+                ),
+                const SizedBox(height: 8),
+                const Text('Discord Application ID').small(),
+                const SizedBox(height: 6),
+                TextField(controller: _discordId,
+                  enabled: widget.discord.loaded && !_savingDiscord && !widget.discord.enabled,
+                  placeholder: const Text('From the Discord Developer Portal')),
+                if (_discordError != null) ...[
+                  const SizedBox(height: 6), Text(_discordError!).small(),
+                ],
+              ]),
+            )),
+          ],
+        ],
         if (currentSection == 2) ...[
         const Text('Lyrics appearance').large().semiBold(),
         const SizedBox(height: 8),

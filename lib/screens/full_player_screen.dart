@@ -1,5 +1,6 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart' as material show showDialog;
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:orchid/widgets/karaoke_lyrics.dart';
 import 'package:orchid/widgets/player_dismiss_gestures.dart';
 import 'package:orchid/widgets/liquid_artwork_background.dart';
@@ -30,10 +31,8 @@ class FullPlayerScreen extends StatefulWidget {
 }
 
 class _FullPlayerScreen extends State<FullPlayerScreen> {
-  // Two views only: animated/static artwork or lyrics.
-  int _viewMode = 1;
+  bool _desktopLyrics = true;
   bool _mobileLyrics = false;
-  bool _mobileVideoReady = false;
   bool _mobileControlsHidden = false;
   bool _animatedEnabled = true;
   bool _animationFailed = false;
@@ -53,7 +52,8 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
 
   void _onTrackChanged() {
     final track = widget.player.current;
-    final key = '${track?.artist ?? ''}|${track?.album ?? ''}|${track?.title ?? ''}';
+    final key =
+        '${track?.artist ?? ''}|${track?.album ?? ''}|${track?.title ?? ''}';
     if (key == _artworkTrackKey) return;
     _artworkTrackKey = key;
     final request = ++_artworkRequest;
@@ -63,14 +63,15 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
     setState(() {
       _appleArtwork = null;
       _animationFailed = false;
-      _mobileVideoReady = false;
     });
     if (!canSearch) return;
-    AnimatedArtworkService.instance.fetch(
+    AnimatedArtworkService.instance
+        .fetch(
       artist: track.artist,
       album: track.album,
       title: track.title,
-    ).then((artwork) {
+    )
+        .then((artwork) {
       if (!mounted || request != _artworkRequest) return;
       setState(() {
         _appleArtwork = artwork;
@@ -103,7 +104,6 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
     setState(() {
       _animatedEnabled = enabled;
       if (enabled) _animationFailed = false;
-      _mobileVideoReady = false;
     });
     _closeOptions();
     try {
@@ -130,7 +130,8 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
           ),
         ),
         Positioned(
-          top: top, right: 12,
+          top: top,
+          right: 12,
           child: OrchidGlassPanel(
             radius: 16,
             child: SizedBox(
@@ -138,22 +139,27 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 8),
                 child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => _setAnimatedEnabled(!_animatedEnabled),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 15, vertical: 12),
-                child: Row(children: [
-                  Icon(_animatedEnabled
-                      ? LucideIcons.check : LucideIcons.image, size: 18),
-                  const SizedBox(width: 12),
-                  Expanded(child: Text(_animatedEnabled
-                      ? 'Disable animated artwork'
-                      : 'Enable animated artwork').small()),
-                ]),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => _setAnimatedEnabled(!_animatedEnabled),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 15, vertical: 12),
+                    child: Row(children: [
+                      Icon(
+                          _animatedEnabled
+                              ? LucideIcons.check
+                              : LucideIcons.image,
+                          size: 18),
+                      const SizedBox(width: 12),
+                      Expanded(
+                          child: Text(_animatedEnabled
+                                  ? 'Disable animated artwork'
+                                  : 'Enable animated artwork')
+                              .small()),
+                    ]),
+                  ),
                 ),
               ),
-            ),
             ),
           ),
         ),
@@ -164,217 +170,8 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
 
   void _artworkFailed() {
     if (mounted && !_animationFailed) {
-      setState(() {
-        _animationFailed = true;
-        _mobileVideoReady = false;
-      });
+      setState(() => _animationFailed = true);
     }
-  }
-
-  Widget _animatedArtworkBody(ColorScheme scheme) {
-    final artwork = _appleArtwork;
-    if (artwork == null || !_animatedEnabled || _animationFailed) {
-      return _artworkBody(scheme);
-    }
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Flexible(
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                  maxWidth: artwork.portrait ? 380 : 450),
-              child: AspectRatio(
-                aspectRatio: artwork.portrait ? 9 / 16 : 1,
-                child: CanvasVideo(
-                  key: ValueKey(artwork.url),
-                  url: artwork.url,
-                  fallbackArtworkUrl: widget.player.current?.artworkUrl,
-                  onFailure: _artworkFailed,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-        ],
-      ),
-    );
-  }
-
-  Widget _libraryActions() {
-    final library=widget.library;
-    if(library==null)return const SizedBox.shrink();
-    return ListenableBuilder(
-      listenable:library,
-      builder:(context, _) {
-        final track=widget.player.current;
-        if(track==null)return const SizedBox.shrink();
-        final saved=SavedSong(
-          track.title,track.artist,
-          album:track.album,artwork:track.artworkUrl,duration:track.duration,
-        );
-        final liked=library.isFavorite(saved);
-        return Padding(
-          padding:const EdgeInsets.fromLTRB(20, 8, 20, 6),
-          child:Row(
-            mainAxisAlignment:MainAxisAlignment.center,
-            children:[
-              OutlineButton(
-                onPressed:()=>library.toggleFavorite(saved),
-                child:Row(
-                  mainAxisSize:MainAxisSize.min,
-                  children:[
-                    Icon(LucideIcons.heart,
-                      size:18,
-                      color:liked?const Color(0xFFC8A2FF):null),
-                    const SizedBox(width:8),
-                    Text(liked?'Liked':'Like'),
-                  ],
-                ),
-              ),
-              const SizedBox(width:12),
-              SongContextMenu(
-                track:track,
-                player:widget.player,
-                library:library,
-                openOnTap:true,
-                child:OrchidGlassPanel(
-                  radius:9,
-                  child:Padding(
-                    padding:const EdgeInsets.symmetric(horizontal:14,vertical:10),
-                    child:const Row(
-                    mainAxisSize:MainAxisSize.min,
-                    children:[
-                      Icon(LucideIcons.listPlus,size:18),
-                      SizedBox(width:8),
-                      Text('Add to playlist'),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _trackDetails() {
-    final track=widget.player.current;
-    return Padding(
-      padding:const EdgeInsets.fromLTRB(20, 8, 20, 6),
-      child:Column(
-        crossAxisAlignment:CrossAxisAlignment.start,
-        children:[
-          Text(
-            track?.title??'No track playing',
-            textAlign:TextAlign.left,
-            maxLines:2,
-            overflow:TextOverflow.ellipsis,
-            style:const TextStyle(fontSize:26,fontWeight:FontWeight.w700),
-          ),
-          const SizedBox(height:4),
-          Text(
-            [
-              if(track!=null)track.artist,
-              if(track?.album?.trim().isNotEmpty==true)track!.album!,
-            ].join(' · '),
-            textAlign:TextAlign.left,
-            maxLines:1,
-            overflow:TextOverflow.ellipsis,
-            style:const TextStyle(fontSize:15,color:Color(0xFFDCCDF0)),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _transportControl({
-    required IconData icon,
-    required VoidCallback? onTap,
-    bool active=false,
-    double size=24,
-  }) => GestureDetector(
-    behavior:HitTestBehavior.opaque,
-    onTap:onTap,
-    child:SizedBox(
-      width:48,height:56,
-      child:Center(child:Icon(icon,size:size,
-        color:active?const Color(0xFFD8B9FF):null)),
-    ),
-  );
-
-  Widget _transportBar() => Padding(
-    padding:const EdgeInsets.symmetric(horizontal:16,vertical:4),
-    child:Row(
-      mainAxisAlignment:MainAxisAlignment.spaceBetween,
-      children:[
-        _transportControl(
-          icon:LucideIcons.shuffle,
-          onTap:widget.player.toggleShuffle,
-          active:widget.player.shuffleEnabled,
-        ),
-        _transportControl(
-          icon:LucideIcons.skipBack,
-          onTap:()=>widget.player.playPrevious(),
-          size:31,
-        ),
-        GestureDetector(
-          behavior:HitTestBehavior.opaque,
-          onTap:widget.player.togglePlayPause,
-          child:Container(
-            width:72,height:72,
-            decoration:const BoxDecoration(
-              shape:BoxShape.circle,
-              color:Color(0xFFD6B9FF),
-            ),
-            child:Icon(
-              widget.player.player.playing
-                  ?LucideIcons.pause:LucideIcons.play,
-              size:35,color:const Color(0xFF1D1426),
-            ),
-          ),
-        ),
-        _transportControl(
-          icon:LucideIcons.skipForward,
-          onTap:widget.player.hasNext
-              ?()=>widget.player.playNext():null,
-          size:31,
-        ),
-        _transportControl(
-          icon:widget.player.repeatMode==OrchidRepeatMode.one
-              ?LucideIcons.repeat1:LucideIcons.repeat,
-          onTap:widget.player.cycleRepeatMode,
-          active:widget.player.repeatMode!=OrchidRepeatMode.off,
-        ),
-      ],
-    ),
-  );
-
-  Widget _displayToggles() => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 340),
-      child: Column(
-        children: [
-          Row(children: [
-            const Icon(LucideIcons.volume2, size: 18),
-            const SizedBox(width: 10),
-            Expanded(child: Slider(
-              value: SliderValue.single(widget.player.volume),
-              min: 0, max: 1,
-              onChanged: (value) => widget.player.setVolume(value.value),
-            )),
-          ]),
-          _playerActions(lyricsEnabled: _viewMode == 0, onLyrics: _nextView),
-        ],
-      ),
-    ),
-  );
-
-  void _nextView() {
-    setState(() => _viewMode = _viewMode == 0 ? 1 : 0);
   }
 
   String _fmt(Duration d) {
@@ -385,30 +182,6 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
     return '$m:$s';
   }
 
-  String? _currentLine(LyricsResult? lyrics, double t) {
-    if (lyrics == null || !lyrics.hasAny) return null;
-    if (lyrics.lines.isEmpty) {
-      final plain = lyrics.displayText.trim();
-      if (plain.isEmpty) return null;
-      return plain.split('\n').first;
-    }
-    final i = lyrics.lineIndexAt(t);
-    if (i < 0) return null;
-    final line = lyrics.lines[i];
-    if (line.isInterlude) return '• • •';
-    final text = line.text.trim();
-    return text.isEmpty ? null : text;
-  }
-
-  void _onHorizontalDragEnd(DragEndDetails d) {
-    final v = d.primaryVelocity ?? 0;
-    if (v < -400 && widget.player.hasNext) {
-      widget.player.playNext();
-    } else if (v > 400) {
-      widget.player.playPrevious();
-    }
-  }
-
   Future<void> _findLyrics() async {
     final player = widget.player;
     final track = player.current;
@@ -416,12 +189,15 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
     final generation = player.lyricsGeneration;
     final result = await material.showDialog<LyricsResult>(
       context: context,
-      builder: (_) => LyricsSearchDialog(track: track, service: player.lyricsService),
+      builder: (_) =>
+          LyricsSearchDialog(track: track, service: player.lyricsService),
     );
-    if (mounted && result != null) player.selectLyrics(result, generation: generation);
+    if (mounted && result != null) {
+      player.selectLyrics(result, generation: generation);
+    }
   }
 
-  Widget _lyricsBody({bool showSearch = true}) {
+  Widget _lyricsBody({bool showSearch = true, double fontScale = 1}) {
     return Column(
       children: [
         if (showSearch)
@@ -443,6 +219,7 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
                 player: widget.player.player,
                 lyrics: widget.player.lyrics,
                 loading: widget.player.lyricsLoading,
+                fontScale: fontScale,
               ),
             ),
           ),
@@ -451,66 +228,6 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
     );
   }
 
-  Widget _artworkBody(ColorScheme scheme) {
-    final track = widget.player.current;
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        if (track?.artworkUrl != null)
-          ClipRRect(
-            borderRadius: BorderRadius.circular(12),
-            child: CachedNetworkImage(
-              imageUrl: track!.artworkUrl!,
-              width: 280,
-              height: 280,
-              fit: BoxFit.cover,
-            ),
-          )
-        else
-          Container(
-            width: 280,
-            height: 280,
-            decoration: BoxDecoration(
-              color: scheme.muted,
-              borderRadius: BorderRadius.circular(12),
-            ),
-          ),
-        const SizedBox(height: 12),
-        StreamBuilder<Duration>(
-          stream: widget.player.player.positionStream,
-          initialData: widget.player.player.position,
-          builder: (context, snap) {
-            final t = (snap.data ?? Duration.zero).inMilliseconds / 1000.0;
-            final line = _currentLine(widget.player.lyrics, t);
-            if (line == null) {
-              if (widget.player.lyricsLoading) {
-                return const Text('Loading lyrics…').small().muted();
-              }
-              return const SizedBox(height: 20);
-            }
-            return Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Text(
-                line,
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                  height: 1.3,
-                  color: scheme.foreground.withValues(alpha: 0.92),
-                ),
-              ),
-            );
-          },
-        ),
-      ],
-    );
-  }
-
-
-  // iOS-style mobile now playing. Desktop retains the original player.
   Widget _mobileNowPlaying(BuildContext context) {
     final track = widget.player.current;
     const foreground = Color(0xFFF9F5F8);
@@ -528,39 +245,45 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
               child: const SizedBox.expand(),
             ),
           ),
-          // Play the album's animated Apple Music cover behind the entire
-          // mobile player. CanvasVideo loops silently and reports HLS errors.
-          // The artwork-reactive static background remains underneath as the
-          // fallback if no animation exists or playback fails.
-          if (_animatedEnabled && !_animationFailed &&
-              _appleArtwork != null)
-            Positioned.fill(
+          Positioned.fill(
               child: IgnorePointer(
-                child: ClipRect(
-                child: Transform.scale(
-                  // CanvasVideo normally rounds cover corners. Overscan keeps
-                  // them outside the screen for an edge-to-edge background.
-                  scale: 1.06,
-                  child: CanvasVideo(
-                    key: ValueKey('mobile-background-${_appleArtwork!.url}'),
+                  child: FractionallySizedBox(
+            alignment: Alignment.topCenter,
+            heightFactor: .66,
+            child: ShaderMask(
+              blendMode: BlendMode.dstIn,
+              shaderCallback: (bounds) => const LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Color(0xFFFFFFFF),
+                  Color(0xFFFFFFFF),
+                  Color(0x00FFFFFF)
+                ],
+                stops: [0, .76, 1],
+              ).createShader(bounds),
+              child: ClipRect(
+                  child: Stack(fit: StackFit.expand, children: [
+                _stillArtwork(track),
+                if (_animatedEnabled &&
+                    !_animationFailed &&
+                    _appleArtwork != null)
+                  CanvasVideo(
+                    key: ValueKey('mobile-hero-${_appleArtwork!.url}'),
                     url: _appleArtwork!.url,
                     efficient: true,
                     fallbackArtworkUrl: track?.artworkUrl,
                     onFailure: _artworkFailed,
-                    onReady: () {
-                      if (!mounted || !_animatedEnabled ||
-                          _animationFailed || _mobileVideoReady) return;
-                      setState(() => _mobileVideoReady = true);
-                    },
                   ),
-                ),
-                ),
-              ),
+              ])),
             ),
+          ))),
           // Keep text and controls readable, even over bright video frames.
-          Positioned.fill(child: IgnorePointer(
+          Positioned.fill(
+              child: IgnorePointer(
             child: DecoratedBox(
-              decoration: BoxDecoration(gradient: LinearGradient(
+              decoration: BoxDecoration(
+                  gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: [
@@ -578,213 +301,234 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
               transitionBuilder: (child, animation) => FadeTransition(
                 opacity: animation,
                 child: SlideTransition(
-                  position: Tween(begin: const Offset(0, .025), end: Offset.zero)
-                      .animate(animation),
+                  position:
+                      Tween(begin: const Offset(0, .025), end: Offset.zero)
+                          .animate(animation),
                   child: child,
                 ),
               ),
-              child: _mobileControlsHidden ? GestureDetector(
-                key: const ValueKey('clean-player'),
-                behavior: HitTestBehavior.opaque,
-                onTap: () => setState(() => _mobileControlsHidden = false),
-                child: Stack(children: [
-                  const SizedBox.expand(),
-                  // Give synced karaoke lyrics the full available canvas while
-                  // reserving the bottom strip for song and artist details.
-                  if (_mobileLyrics) Positioned.fill(
-                    left: 18, right: 18, top: 12, bottom: 120,
-                    child: SafeArea(
-                      bottom: false,
-                      child: IgnorePointer(
-                        child: RepaintBoundary(child: _lyricsBody(showSearch: false)),
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    left: 20, right: 20, bottom: 14,
-                    child: SafeArea(
-                      top: false,
-                      child: IgnorePointer(
-                        child: _mobileCinemaTrackInfo(track),
-                      ),
-                    ),
-                  ),
-                ]),
-              ) : SafeArea(
-            key: const ValueKey('normal-player'),
-            child: GestureDetector(
-              behavior: HitTestBehavior.translucent,
-              onTap: () => setState(() => _mobileControlsHidden = true),
-              child: LayoutBuilder(builder: (context, constraints) {
-              final coverSize = (constraints.maxWidth - 52)
-                  .clamp(0.0, constraints.maxHeight * .44).toDouble();
-              final compact = constraints.maxHeight < 690;
-              return SingleChildScrollView(
-                physics: const ClampingScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(26, 12, 26, 20),
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(minHeight:
-                      (constraints.maxHeight - 32).clamp(0.0, double.infinity)),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Row(children: [
-                        GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () => Navigator.of(context).maybePop(),
-                          child: const SizedBox(
-                            width: 42, height: 48,
-                            child: Icon(LucideIcons.chevronDown,
-                              size: 30, color: foreground),
-                          ),
-                        ),
-                        Expanded(child: Column(children: [
-                          Text('PLAYING FROM',
-                            style: TextStyle(
-                              color: foreground.withValues(alpha: .66),
-                              fontSize: 11, letterSpacing: 2.1,
-                              fontWeight: FontWeight.w700)),
-                          const SizedBox(height: 4),
-                          Text(
-                            track?.album?.trim().isNotEmpty == true
-                                ? track!.album! : 'Now Playing',
-                            textAlign: TextAlign.center,
-                            maxLines: 1, overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: foreground, fontSize: 15,
-                              fontWeight: FontWeight.w600)),
-                        ])),
-                        const SizedBox(width: 42),
-                      ]),
-                      SizedBox(height: compact ? 16 : 22),
-                      SizedBox.square(
-                        dimension: coverSize,
-                        child: AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 320),
-                          child: _mobileLyrics
-                              ? ClipRRect(
-                                  key: const ValueKey('lyrics'),
-                                  borderRadius: BorderRadius.circular(12),
-                                  child: _lyricsBody(),
-                                )
-                              : _mobileVideoReady && _animatedEnabled &&
-                                  !_animationFailed
-                                  ? const SizedBox.expand(
-                                      key: ValueKey('animated-background'),
-                                    )
-                              : ClipRRect(
-                                  key: ValueKey(track?.artworkUrl ?? 'no-art'),
-                                  borderRadius: BorderRadius.circular(12),
-                                  child: track?.artworkUrl?.startsWith('https://') == true
-                                      ? CachedNetworkImage(
-                                          imageUrl: track!.artworkUrl!,
-                                          fit: BoxFit.cover,
-                                          width: coverSize,
-                                          height: coverSize,
-                                          errorWidget: (_, __, ___) =>
-                                              _mobileEmptyArtwork(),
-                                        )
-                                      : _mobileEmptyArtwork(),
-                                ),
-                        ),
-                      ),
-                      SizedBox(height: compact ? 20 : 30),
-                      Row(children: [
-                        Expanded(child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(track?.title ?? 'No track playing',
-                              maxLines: 2, overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: foreground, fontSize: 26,
-                                height: 1.1, fontWeight: FontWeight.w700)),
-                            const SizedBox(height: 8),
-                            Text(track?.artist ?? '',
-                              maxLines: 1, overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: secondary, fontSize: 18)),
-                          ],
-                        )),
-                        if (track != null && widget.library != null) ...[
-                          ListenableBuilder(
-                            listenable: widget.library!,
-                            builder: (context, _) {
-                              final saved = SavedSong(track.title, track.artist,
-                                album: track.album, artwork: track.artworkUrl,
-                                duration: track.duration);
-                              final liked = widget.library!.isFavorite(saved);
-                              return GestureDetector(
-                                behavior: HitTestBehavior.opaque,
-                                onTap: () => widget.library!.toggleFavorite(saved),
-                                child: SizedBox(
-                                  width: 46, height: 50,
-                                  child: Icon(LucideIcons.star,
-                                    size: 30,
-                                    color: liked
-                                        ? const Color(0xFFF4D98B) : secondary),
-                                ),
-                              );
-                            },
-                          ),
-                          SongContextMenu(
-                            track: track,
-                            player: widget.player,
-                            library: widget.library!,
-                            openOnTap: true,
-                            showMenuButton: false,
-                            child: const SizedBox(
-                              width: 40, height: 50,
-                              child: Icon(LucideIcons.ellipsis,
-                                size: 27, color: secondary),
+              child: _mobileControlsHidden
+                  ? GestureDetector(
+                      key: const ValueKey('clean-player'),
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () =>
+                          setState(() => _mobileControlsHidden = false),
+                      child: Stack(children: [
+                        const SizedBox.expand(),
+                        // Give synced karaoke lyrics the full available canvas while
+                        // reserving the bottom strip for song and artist details.
+                        if (_mobileLyrics)
+                          Positioned.fill(
+                            left: 18,
+                            right: 18,
+                            top: 12,
+                            bottom: 120,
+                            child: SafeArea(
+                              bottom: false,
+                              child: IgnorePointer(
+                                child: RepaintBoundary(
+                                    child: _lyricsBody(showSearch: false)),
+                              ),
                             ),
                           ),
-                        ] else
-                          GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: _showOptions,
-                            child: const SizedBox(
-                              width: 42, height: 50,
-                              child: Icon(LucideIcons.ellipsis,
-                                size: 27, color: secondary)),
+                        Positioned(
+                          left: 20,
+                          right: 20,
+                          bottom: 14,
+                          child: SafeArea(
+                            top: false,
+                            child: IgnorePointer(
+                              child: _mobileCinemaTrackInfo(track),
+                            ),
                           ),
+                        ),
                       ]),
-                      SizedBox(height: compact ? 12 : 20),
-                      _mobileProgress(),
-                      SizedBox(height: compact ? 16 : 24),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                        children: [
-                          _mobileTransport(
-                            LucideIcons.skipBack,
-                            () => widget.player.playPrevious(), 43),
-                          if (widget.player.playbackLoading)
-                            const SizedBox.square(dimension: 58,
-                              child: Center(child: OrchidLoadingIndicator()))
-                          else _mobileTransport(
-                            widget.player.player.playing
-                                ? LucideIcons.pause : LucideIcons.play,
-                            widget.player.togglePlayPause, 58),
-                          _mobileTransport(
-                            LucideIcons.skipForward,
-                            widget.player.hasNext
-                                ? () => widget.player.playNext() : null, 43),
-                        ],
+                    )
+                  : SafeArea(
+                      key: const ValueKey('normal-player'),
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.translucent,
+                        onTap: () =>
+                            setState(() => _mobileControlsHidden = true),
+                        child: LayoutBuilder(builder: (context, constraints) {
+                          final heroSpace = (constraints.maxHeight * .49 - 40)
+                              .clamp(96.0, 520.0)
+                              .toDouble();
+                          final compact = constraints.maxHeight < 690;
+                          return SingleChildScrollView(
+                            physics: const ClampingScrollPhysics(),
+                            padding: const EdgeInsets.fromLTRB(26, 12, 26, 20),
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(
+                                  minHeight: (constraints.maxHeight - 32)
+                                      .clamp(0.0, double.infinity)),
+                              child: Column(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Center(
+                                      child: Semantics(
+                                    label: 'Minimize player',
+                                    button: true,
+                                    child: GestureDetector(
+                                      onTap: _minimize,
+                                      behavior: HitTestBehavior.opaque,
+                                      child: SizedBox(
+                                          width: 90,
+                                          height: 36,
+                                          child: Center(
+                                            child: Container(
+                                              width: 40,
+                                              height: 5,
+                                              decoration: BoxDecoration(
+                                                color: const Color(0xAAFFFFFF),
+                                                borderRadius:
+                                                    BorderRadius.circular(5),
+                                              ),
+                                            ),
+                                          )),
+                                    ),
+                                  )),
+                                  SizedBox(
+                                      height: heroSpace,
+                                      child: _mobileLyrics
+                                          ? DecoratedBox(
+                                              decoration: BoxDecoration(
+                                                  color:
+                                                      const Color(0xC0101113),
+                                                  borderRadius:
+                                                      BorderRadius.circular(
+                                                          16)),
+                                              child: Padding(
+                                                  padding:
+                                                      const EdgeInsets.all(8),
+                                                  child: _lyricsBody()),
+                                            )
+                                          : const SizedBox.expand()),
+                                  SizedBox(height: compact ? 20 : 30),
+                                  Row(children: [
+                                    Expanded(
+                                        child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(track?.title ?? 'No track playing',
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                                color: foreground,
+                                                fontSize: 26,
+                                                height: 1.1,
+                                                fontWeight: FontWeight.w700)),
+                                        const SizedBox(height: 8),
+                                        Text(track?.artist ?? '',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                                color: secondary,
+                                                fontSize: 18)),
+                                      ],
+                                    )),
+                                    if (track != null &&
+                                        widget.library != null) ...[
+                                      ListenableBuilder(
+                                        listenable: widget.library!,
+                                        builder: (context, _) {
+                                          final saved = SavedSong(
+                                              track.title, track.artist,
+                                              album: track.album,
+                                              artwork: track.artworkUrl,
+                                              duration: track.duration);
+                                          final liked =
+                                              widget.library!.isFavorite(saved);
+                                          return GestureDetector(
+                                            behavior: HitTestBehavior.opaque,
+                                            onTap: () => widget.library!
+                                                .toggleFavorite(saved),
+                                            child: SizedBox(
+                                              width: 46,
+                                              height: 50,
+                                              child: Icon(LucideIcons.star,
+                                                  size: 30,
+                                                  color: liked
+                                                      ? const Color(0xFFF4D98B)
+                                                      : secondary),
+                                            ),
+                                          );
+                                        },
+                                      ),
+                                      SongContextMenu(
+                                        track: track,
+                                        player: widget.player,
+                                        library: widget.library!,
+                                        openOnTap: true,
+                                        showMenuButton: false,
+                                        child: const SizedBox(
+                                          width: 40,
+                                          height: 50,
+                                          child: Icon(LucideIcons.ellipsis,
+                                              size: 27, color: secondary),
+                                        ),
+                                      ),
+                                    ] else
+                                      GestureDetector(
+                                        behavior: HitTestBehavior.opaque,
+                                        onTap: _showOptions,
+                                        child: const SizedBox(
+                                            width: 42,
+                                            height: 50,
+                                            child: Icon(LucideIcons.ellipsis,
+                                                size: 27, color: secondary)),
+                                      ),
+                                  ]),
+                                  SizedBox(height: compact ? 12 : 20),
+                                  _mobileProgress(),
+                                  SizedBox(height: compact ? 16 : 24),
+                                  Row(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceEvenly,
+                                    children: [
+                                      _mobileTransport(
+                                          LucideIcons.skipBack,
+                                          () => widget.player.playPrevious(),
+                                          43),
+                                      if (widget.player.playbackLoading)
+                                        const SizedBox.square(
+                                            dimension: 58,
+                                            child: Center(
+                                                child:
+                                                    OrchidLoadingIndicator()))
+                                      else
+                                        _mobileTransport(
+                                            widget.player.player.playing
+                                                ? LucideIcons.pause
+                                                : LucideIcons.play,
+                                            widget.player.togglePlayPause,
+                                            58),
+                                      _mobileTransport(
+                                          LucideIcons.skipForward,
+                                          widget.player.hasNext
+                                              ? () => widget.player.playNext()
+                                              : null,
+                                          43),
+                                    ],
+                                  ),
+                                  SizedBox(height: compact ? 17 : 26),
+                                  _mobileVolume(),
+                                  const SizedBox(height: 9),
+                                  _playerActions(
+                                    lyricsEnabled: _mobileLyrics,
+                                    onLyrics: () => setState(
+                                        () => _mobileLyrics = !_mobileLyrics),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        }),
                       ),
-                      SizedBox(height: compact ? 17 : 26),
-                      _mobileVolume(),
-                      const SizedBox(height: 9),
-                      _playerActions(
-                        lyricsEnabled: _mobileLyrics,
-                        onLyrics: () => setState(() => _mobileLyrics = !_mobileLyrics),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            }),
+                    ),
             ),
-          ),
-          ),
           ),
         ]),
       ),
@@ -818,19 +562,23 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(track?.title ?? 'No track playing',
-                maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 17, fontWeight: FontWeight.w700,
-                  color: white,
-                  shadows: [Shadow(color: Color(0xCC000000), blurRadius: 10)],
-                )),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    color: white,
+                    shadows: [Shadow(color: Color(0xCC000000), blurRadius: 10)],
+                  )),
               const SizedBox(height: 3),
               Text(track?.artist ?? '',
-                maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 13, color: faint,
-                  shadows: [Shadow(color: Color(0xBB000000), blurRadius: 8)],
-                )),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    color: faint,
+                    shadows: [Shadow(color: Color(0xBB000000), blurRadius: 8)],
+                  )),
             ],
           ),
         ),
@@ -853,33 +601,42 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
   }
 
   Widget _mobileEmptyArtwork() => const ColoredBox(
-    color: Color(0x44201825),
-    child: Center(child: Icon(LucideIcons.music2,
-      color: Color(0x88FFFFFF), size: 64)),
-  );
+        color: Color(0x44201825),
+        child: Center(
+            child:
+                Icon(LucideIcons.music2, color: Color(0x88FFFFFF), size: 64)),
+      );
 
   Widget _mobileTransport(IconData icon, VoidCallback? action, double size) =>
       GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: action,
         child: SizedBox(
-          width: size + 28, height: 74,
-          child: Center(child: Icon(icon, size: size,
-            color: action == null
-                ? const Color(0x77FFFFFF) : const Color(0xFFF9F5F8))),
+          width: size + 28,
+          height: 74,
+          child: Center(
+              child: Icon(icon,
+                  size: size,
+                  color: action == null
+                      ? const Color(0x77FFFFFF)
+                      : const Color(0xFFF9F5F8))),
         ),
       );
 
-  Widget _playerActions({required bool lyricsEnabled, required VoidCallback onLyrics}) {
+  Widget _playerActions(
+      {required bool lyricsEnabled, required VoidCallback onLyrics}) {
     return Row(children: [
       _playerAction(LucideIcons.messageSquareQuote, 'Lyrics', onLyrics,
-        selected: lyricsEnabled),
+          selected: lyricsEnabled),
       _playerAction(LucideIcons.airplay, 'Audio Output',
-        () => showAudioConnectSheet(context, widget.player)),
-      _playerAction(LucideIcons.usersRound, 'Listen Together',
-        () => showAudioConnectSheet(context, widget.player, listenTogether: true)),
+          () => showAudioConnectSheet(context, widget.player)),
+      _playerAction(
+          LucideIcons.usersRound,
+          'Listen Together',
+          () => showAudioConnectSheet(context, widget.player,
+              listenTogether: true)),
       _playerAction(LucideIcons.listMusic, 'Queue',
-        () => showQueueSheet(context, widget.player)),
+          () => showQueueSheet(context, widget.player)),
     ]);
   }
 
@@ -899,23 +656,28 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
           onTap: action,
           child: SizedBox(
             height: 48,
-            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+            child:
+                Column(mainAxisAlignment: MainAxisAlignment.center, children: [
               DecoratedBox(
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(8),
                   color: active ? color : null,
                 ),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
-                  child: Icon(icon, size: 19,
-                    color: active ? const Color(0xFF271A2B) : color),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
+                  child: Icon(icon,
+                      size: 19,
+                      color: active ? const Color(0xFF271A2B) : color),
                 ),
               ),
               const SizedBox(height: 2),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 2),
-                child: FittedBox(fit: BoxFit.scaleDown,
-                  child: Text(label, style: const TextStyle(fontSize: 10, color: color))),
+                child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(label,
+                        style: const TextStyle(fontSize: 10, color: color))),
               ),
             ]),
           ),
@@ -925,58 +687,71 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
   }
 
   Widget _mobileProgress() => StreamBuilder<Duration>(
-    stream: widget.player.player.positionStream,
-    initialData: widget.player.player.position,
-    builder: (context, snapshot) {
-      final duration = widget.player.player.duration ?? Duration.zero;
-      final maxMs = duration.inMilliseconds;
-      final position = snapshot.data ?? Duration.zero;
-      final fraction = maxMs > 0
-          ? (position.inMilliseconds / maxMs).clamp(0.0, 1.0).toDouble()
-          : 0.0;
-      return Column(children: [
-        LayoutBuilder(builder: (context, bounds) => GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTapDown: maxMs > 0
-              ? (details) => _mobileSeek(details.localPosition.dx,
-                  bounds.maxWidth, maxMs) : null,
-          onHorizontalDragUpdate: maxMs > 0
-              ? (details) => _mobileSeek(details.localPosition.dx,
-                  bounds.maxWidth, maxMs) : null,
-          child: SizedBox(height: 28, child: Center(
-            child: Stack(alignment: Alignment.centerLeft, children: [
-              Container(height: 4,
-                decoration: BoxDecoration(
-                  color: const Color(0x4CFFFFFF),
-                  borderRadius: BorderRadius.circular(8))),
-              FractionallySizedBox(
-                widthFactor: fraction,
-                child: Container(height: 4,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF1D5E9),
-                    borderRadius: BorderRadius.circular(8)))),
-              Align(alignment: Alignment(
-                (fraction * 2 - 1).clamp(-1.0, 1.0), 0),
-                child: const DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: Color(0xFFFFFFFF),
-                    shape: BoxShape.circle),
-                  child: SizedBox.square(dimension: 14)),
-              ),
+        stream: widget.player.player.positionStream,
+        initialData: widget.player.player.position,
+        builder: (context, snapshot) {
+          final duration = widget.player.player.duration ?? Duration.zero;
+          final maxMs = duration.inMilliseconds;
+          final position = snapshot.data ?? Duration.zero;
+          final fraction = maxMs > 0
+              ? (position.inMilliseconds / maxMs).clamp(0.0, 1.0).toDouble()
+              : 0.0;
+          return Column(children: [
+            LayoutBuilder(
+                builder: (context, bounds) => GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTapDown: maxMs > 0
+                          ? (details) => _mobileSeek(
+                              details.localPosition.dx, bounds.maxWidth, maxMs)
+                          : null,
+                      onHorizontalDragUpdate: maxMs > 0
+                          ? (details) => _mobileSeek(
+                              details.localPosition.dx, bounds.maxWidth, maxMs)
+                          : null,
+                      child: SizedBox(
+                          height: 28,
+                          child: Center(
+                            child: Stack(
+                                alignment: Alignment.centerLeft,
+                                children: [
+                                  Container(
+                                      height: 4,
+                                      decoration: BoxDecoration(
+                                          color: const Color(0x4CFFFFFF),
+                                          borderRadius:
+                                              BorderRadius.circular(8))),
+                                  FractionallySizedBox(
+                                      widthFactor: fraction,
+                                      child: Container(
+                                          height: 4,
+                                          decoration: BoxDecoration(
+                                              color: const Color(0xFFF1D5E9),
+                                              borderRadius:
+                                                  BorderRadius.circular(8)))),
+                                  Align(
+                                    alignment: Alignment(
+                                        (fraction * 2 - 1).clamp(-1.0, 1.0), 0),
+                                    child: const DecoratedBox(
+                                        decoration: BoxDecoration(
+                                            color: Color(0xFFFFFFFF),
+                                            shape: BoxShape.circle),
+                                        child: SizedBox.square(dimension: 14)),
+                                  ),
+                                ]),
+                          )),
+                    )),
+            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+              Text(_fmt(position),
+                  style:
+                      const TextStyle(color: Color(0xCCFFFFFF), fontSize: 12)),
+              Text(
+                  '-${_fmt(Duration(milliseconds: (maxMs - position.inMilliseconds).clamp(0, maxMs).toInt()))}',
+                  style:
+                      const TextStyle(color: Color(0xCCFFFFFF), fontSize: 12)),
             ]),
-          )),
-        )),
-        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-          Text(_fmt(position), style: const TextStyle(
-            color: Color(0xCCFFFFFF), fontSize: 12)),
-          Text('-${_fmt(Duration(milliseconds:
-              (maxMs - position.inMilliseconds).clamp(0, maxMs).toInt()))}',
-              style: const TextStyle(
-                color: Color(0xCCFFFFFF), fontSize: 12)),
-        ]),
-      ]);
-    },
-  );
+          ]);
+        },
+      );
 
   void _mobileSeek(double x, double width, int durationMs) {
     if (width <= 0 || durationMs <= 0) return;
@@ -985,216 +760,266 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
   }
 
   Widget _mobileVolume() => Row(children: [
-    const Icon(LucideIcons.volume1, size: 18,
-      color: Color(0xBFFFFFFF)),
-    const SizedBox(width: 12),
-    Expanded(child: LayoutBuilder(builder: (context, bounds) =>
-      GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTapDown: (d) => _mobileSetVolume(
-          d.localPosition.dx, bounds.maxWidth),
-        onHorizontalDragUpdate: (d) => _mobileSetVolume(
-          d.localPosition.dx, bounds.maxWidth),
-        child: SizedBox(height: 38,
-          child: Center(child: Stack(children: [
-            Container(height: 4,
-              decoration: BoxDecoration(
-                color: const Color(0x4CFFFFFF),
-                borderRadius: BorderRadius.circular(8))),
-            FractionallySizedBox(
-              widthFactor: widget.player.volume.clamp(0.0, 1.0),
-              child: Container(height: 4,
-                decoration: BoxDecoration(
-                  color: const Color(0xCFFFFFFF),
-                  borderRadius: BorderRadius.circular(8)))),
-          ])),
-        ),
-      ),
-    )),
-    const SizedBox(width: 12),
-    const Icon(LucideIcons.volume2, size: 20,
-      color: Color(0xBFFFFFFF)),
-  ]);
+        const Icon(LucideIcons.volume1, size: 18, color: Color(0xBFFFFFFF)),
+        const SizedBox(width: 12),
+        Expanded(
+            child: LayoutBuilder(
+          builder: (context, bounds) => GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapDown: (d) =>
+                _mobileSetVolume(d.localPosition.dx, bounds.maxWidth),
+            onHorizontalDragUpdate: (d) =>
+                _mobileSetVolume(d.localPosition.dx, bounds.maxWidth),
+            child: SizedBox(
+              height: 38,
+              child: Center(
+                  child: Stack(children: [
+                Container(
+                    height: 4,
+                    decoration: BoxDecoration(
+                        color: const Color(0x4CFFFFFF),
+                        borderRadius: BorderRadius.circular(8))),
+                FractionallySizedBox(
+                    widthFactor: widget.player.volume.clamp(0.0, 1.0),
+                    child: Container(
+                        height: 4,
+                        decoration: BoxDecoration(
+                            color: const Color(0xCFFFFFFF),
+                            borderRadius: BorderRadius.circular(8)))),
+              ])),
+            ),
+          ),
+        )),
+        const SizedBox(width: 12),
+        const Icon(LucideIcons.volume2, size: 20, color: Color(0xBFFFFFFF)),
+      ]);
 
   void _mobileSetVolume(double x, double width) {
     if (width <= 0) return;
     widget.player.setVolume((x / width).clamp(0.0, 1.0));
   }
 
+  void _minimize() => Navigator.of(context).maybePop();
+
+  Widget _desktopButton(IconData icon, String label, VoidCallback? action,
+          {double size = 20, bool selected = false}) =>
+      Tooltip(
+        tooltip: (context) => TooltipContainer(child: Text(label)),
+        child: IconButton(
+          variance: selected ? ButtonVariance.secondary : ButtonVariance.ghost,
+          onPressed: action,
+          icon: Icon(icon, size: size),
+        ),
+      );
+
+  Widget _stillArtwork(TrackResult? track) {
+    final url = track?.artworkUrl;
+    return url != null && url.startsWith('https://')
+        ? CachedNetworkImage(
+            imageUrl: url,
+            fit: BoxFit.cover,
+            errorWidget: (_, __, ___) => _mobileEmptyArtwork())
+        : _mobileEmptyArtwork();
+  }
+
+  Widget _desktopCover(TrackResult? track, double side) {
+    final art = _appleArtwork;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(14),
+      child: SizedBox.square(
+        dimension: side,
+        child: _animatedEnabled && !_animationFailed && art != null
+            ? CanvasVideo(
+                key: ValueKey(art.url),
+                url: art.url,
+                fallbackArtworkUrl: track?.artworkUrl,
+                onFailure: _artworkFailed)
+            : _stillArtwork(track),
+      ),
+    );
+  }
+
+  Widget _desktopControls(TrackResult? track, double width) => SizedBox(
+        width: width,
+        child:
+            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const SizedBox(height: 16),
+          Row(children: [
+            Expanded(
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                  Text(track?.title ?? 'No track playing',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          fontSize: 21, fontWeight: FontWeight.w700)),
+                  if (track != null)
+                    Text(track.artist,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Color(0xCCFFFFFF))),
+                ])),
+            if (track != null && widget.library != null)
+              ListenableBuilder(
+                  listenable: widget.library!,
+                  builder: (context, _) {
+                    final song = SavedSong(track.title, track.artist,
+                        album: track.album,
+                        artwork: track.artworkUrl,
+                        duration: track.duration);
+                    final liked = widget.library!.isFavorite(song);
+                    return _desktopButton(
+                        LucideIcons.star,
+                        liked ? 'Remove favorite' : 'Favorite',
+                        () => widget.library!.toggleFavorite(song),
+                        selected: liked);
+                  }),
+            _desktopButton(
+                LucideIcons.ellipsis, 'Artwork settings', _showOptions),
+          ]),
+          const SizedBox(height: 8),
+          _mobileProgress(),
+          Center(
+              child: Wrap(
+                  alignment: WrapAlignment.center,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                _desktopButton(
+                    LucideIcons.shuffle, 'Shuffle', widget.player.toggleShuffle,
+                    size: 17, selected: widget.player.shuffleEnabled),
+                _desktopButton(LucideIcons.skipBack, 'Previous track',
+                    widget.player.playPrevious,
+                    size: 23),
+                if (widget.player.playbackLoading)
+                  const SizedBox.square(
+                      dimension: 44,
+                      child: Center(child: OrchidLoadingIndicator()))
+                else
+                  _desktopButton(
+                      widget.player.player.playing
+                          ? LucideIcons.pause
+                          : LucideIcons.play,
+                      widget.player.player.playing ? 'Pause' : 'Play',
+                      widget.player.togglePlayPause,
+                      size: 29),
+                _desktopButton(LucideIcons.skipForward, 'Next track',
+                    widget.player.hasNext ? widget.player.playNext : null,
+                    size: 23),
+                _desktopButton(
+                    widget.player.repeatMode == OrchidRepeatMode.one
+                        ? LucideIcons.repeat1
+                        : LucideIcons.repeat,
+                    'Repeat',
+                    widget.player.cycleRepeatMode,
+                    size: 17,
+                    selected: widget.player.repeatMode != OrchidRepeatMode.off),
+              ])),
+          _mobileVolume(),
+        ]),
+      );
+
+  Widget _desktopNowPlaying() {
+    final track = widget.player.current;
+    return Scaffold(
+        child: LiquidArtworkBackground(
+      imageUrl: track?.artworkUrl,
+      intensity: 1,
+      immersive: true,
+      child: SafeArea(
+          child: Column(children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+          child: Row(children: [
+            OutlineButton(
+              onPressed: _minimize,
+              child: const Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(LucideIcons.chevronDown, size: 18),
+                SizedBox(width: 6),
+                Text('Minimize'),
+              ]),
+            ),
+            const Spacer(),
+            _desktopButton(LucideIcons.messageSquareQuote, 'Lyrics',
+                () => setState(() => _desktopLyrics = !_desktopLyrics),
+                selected: _desktopLyrics),
+            _desktopButton(LucideIcons.airplay, 'Audio output',
+                () => showAudioConnectSheet(context, widget.player)),
+            _desktopButton(
+                LucideIcons.usersRound,
+                'Listen together',
+                () => showAudioConnectSheet(context, widget.player,
+                    listenTogether: true)),
+            _desktopButton(LucideIcons.listMusic, 'Queue',
+                () => showQueueSheet(context, widget.player)),
+          ]),
+        ),
+        Expanded(child: LayoutBuilder(builder: (context, bounds) {
+          final margin = (bounds.maxWidth * .09).clamp(28.0, 140.0).toDouble();
+          final gap = (bounds.maxWidth * .065).clamp(32.0, 124.0).toDouble();
+          final available = bounds.maxWidth - 2 * margin;
+          final coverSize =
+              ((_desktopLyrics ? (available - gap) * .43 : available)
+                      .clamp(0.0, (bounds.maxHeight - 190).clamp(80.0, 620.0)))
+                  .toDouble();
+          final contentWidth = coverSize.clamp(232.0, available).toDouble();
+          return Padding(
+            padding: EdgeInsets.fromLTRB(margin, 8, margin, 12),
+            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              Center(
+                  child: SingleChildScrollView(
+                      child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _desktopCover(track, coverSize),
+                  _desktopControls(track, contentWidth)
+                ],
+              ))),
+              if (_desktopLyrics) ...[
+                SizedBox(width: gap),
+                Expanded(
+                    child: Padding(
+                  padding: const EdgeInsets.only(top: 16, bottom: 12),
+                  child: _lyricsBody(
+                      fontScale: (bounds.maxWidth / 1100)
+                          .clamp(1.25, 2.05)
+                          .toDouble()),
+                )),
+              ],
+            ]),
+          );
+        })),
+      ])),
+    ));
+  }
+
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final isMobile = MediaQuery.sizeOf(context).shortestSide < 600;
-    return ListenableBuilder(
-      listenable: widget.player,
-      builder: (context, _) {
-        if (isMobile) {
-          return PlayerDismissGestures(
-            // In the normal lyrics view, leave the scrollable lyrics alone.
-            downStartFraction: _mobileLyrics && !_mobileControlsHidden ? .17 : .65,
-            onDismiss: () => Navigator.of(context).maybePop(),
-            child: _mobileNowPlaying(context),
-          );
+    final size = MediaQuery.sizeOf(context);
+    final compact = size.width < 720 || size.shortestSide < 500;
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.escape): () {
+          if (_optionsOverlay != null) {
+            _closeOptions();
+          } else {
+            _minimize();
+          }
         }
-        final track = widget.player.current;
-        final mobileAnimated = isMobile &&
-            _animatedEnabled && _appleArtwork != null && !_animationFailed;
-        return Scaffold(
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              Positioned.fill(
-                child: LiquidArtworkBackground(
-                  imageUrl: track?.artworkUrl,
-                  child: const SizedBox.expand(),
-                ),
-              ),
-              Positioned.fill(
-                child: GestureDetector(
-              onHorizontalDragEnd: _onHorizontalDragEnd,
-              child: SafeArea(
-                child: Column(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 4,
-                    ),
-                    child: Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        // Center the source label independently of the buttons.
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 56),
-                          child: Center(
-                            child: Text(
-                              !widget.player.resolving &&
-                                      widget.player.playingVia != null
-                                  ? widget.player.sourceLabel
-                                  : 'Now playing',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontSize: 14,
-                                color: mobileAnimated
-                                    ? const Color(0xFFF2E8FF)
-                                    : scheme.primary,
-                              ),
-                            ),
-                          ),
-                        ),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            const SizedBox(width: 42),
-                            Row(mainAxisSize: MainAxisSize.min, children: [
-                              IconButton(
-                                variance: ButtonVariance.ghost,
-                                onPressed: () =>
-                                    showQueueSheet(context, widget.player),
-                                icon: const Icon(LucideIcons.listMusic),
-                              ),
-                              IconButton(
-                                variance: ButtonVariance.ghost,
-                                onPressed: _showOptions,
-                                icon: const Icon(LucideIcons.ellipsis),
-                              ),
-                            ]),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      // Preserve the video texture across lyrics/artwork
-                      // toggles instead of remounting a black first frame.
-                      child: IndexedStack(
-                        index: _viewMode == 0 ? 1 : 0,
-                        sizing: StackFit.expand,
-                        children: [
-                          _animatedArtworkBody(scheme),
-                          if (_viewMode == 0) _lyricsBody() else const SizedBox.shrink(),
-                        ],
-                      ),
-                    ),
-                  ),
-
-                  _trackDetails(),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: StreamBuilder<Duration>(
-                      stream: widget.player.player.positionStream,
-                      initialData: widget.player.player.position,
-                      builder: (context, snapshot) {
-                        final pos = snapshot.data ?? Duration.zero;
-                        final dur =
-                            widget.player.player.duration ?? Duration.zero;
-                        final maxMs = dur.inMilliseconds.toDouble();
-                        final hasDur = maxMs > 0 && maxMs.isFinite;
-                        final posMs = hasDur
-                            ? pos.inMilliseconds
-                                .toDouble()
-                                .clamp(0.0, maxMs)
-                            : 0.0;
-
-                        return Column(
-                          children: [
-                            SizedBox(
-                              width: double.infinity,
-                              child: Slider(
-                                value: SliderValue.single(posMs),
-                                min: 0,
-                                max: hasDur ? maxMs : 1,
-                                onChanged: hasDur
-                                    ? (v) => widget.player.seek(
-                                          Duration(
-                                            milliseconds:
-                                                v.value.round().clamp(
-                                              0,
-                                              maxMs.round(),
-                                            ),
-                                          ),
-                                        )
-                                    : null,
-                              ),
-                            ),
-                            Row(
-                              mainAxisAlignment:
-                                  MainAxisAlignment.spaceBetween,
-                              children: [
-                                Text(
-                                  _fmt(pos),
-                                  style: TextStyle(color: scheme.primary),
-                                ),
-                                Text(
-                                  _fmt(dur),
-                                  style: TextStyle(color: scheme.primary),
-                                ),
-                              ],
-                            ),
-                          ],
-                        );
-                      },
-                    ),
-                  ),
-
-                  _transportBar(),
-                  _displayToggles(),
-                  _libraryActions(),
-                  const SizedBox(height: 12),
-                ],
-              ),
-              ),
-              ),
-              ),
-            ],
-          ),
-        );
       },
+      child: Focus(
+          autofocus: true,
+          child: ListenableBuilder(
+            listenable: widget.player,
+            builder: (context, _) => compact
+                ? PlayerDismissGestures(
+                    downStartFraction:
+                        _mobileLyrics && !_mobileControlsHidden ? .17 : .65,
+                    onDismiss: _minimize,
+                    child: _mobileNowPlaying(context),
+                  )
+                : _desktopNowPlaying(),
+          )),
     );
   }
 }

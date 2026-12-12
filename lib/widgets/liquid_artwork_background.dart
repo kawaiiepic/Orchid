@@ -10,12 +10,14 @@ class LiquidArtworkBackground extends StatelessWidget {
   final String? imageUrl;
   final Widget child;
   final double intensity;
+  final bool immersive;
 
   const LiquidArtworkBackground({
     super.key,
     required this.imageUrl,
     required this.child,
     this.intensity = 0.8,
+    this.immersive = false,
   });
 
   @override
@@ -59,9 +61,9 @@ class LiquidArtworkBackground extends StatelessWidget {
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
                   colors: [
-                    const Color(0xFF0C0915).withValues(alpha: 0.28),
-                    const Color(0xFF100C19).withValues(alpha: 0.38),
-                    const Color(0xFF080610).withValues(alpha: 0.73),
+                    const Color(0xFF0C0915).withValues(alpha: immersive ? .25 : .28),
+                    const Color(0xFF100C19).withValues(alpha: immersive ? .31 : .38),
+                    const Color(0xFF080610).withValues(alpha: immersive ? .43 : .73),
                   ],
                   stops: const [0.0, 0.48, 1.0],
                 ),

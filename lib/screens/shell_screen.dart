@@ -7,6 +7,7 @@ import '../services/addon_service.dart';
 import '../services/lyrics_appearance.dart';
 import '../services/orchid_account.dart';
 import '../services/player_service.dart';
+import '../services/discord_presence.dart';
 import '../services/orchid_connect.dart';
 import '../services/orchid_audio_handler.dart';
 import '../services/music_library.dart';
@@ -39,6 +40,7 @@ class _ShellScreenState extends State<ShellScreen>{
  String? _libraryUser;
  String? _addonsUser;
  late final PlayerService _player;
+ late final OrchidDiscordPresence _discord;
  late final OrchidConnect _connect;
  StreamSubscription<Duration>? _positionSubscription;
  Key? selected=const ValueKey(0);
@@ -106,6 +108,7 @@ class _ShellScreenState extends State<ShellScreen>{
   _library.configure(_account);
   _addonService.configure(_account);
   _player=PlayerService(addonService:_addonService);
+  _discord=OrchidDiscordPresence(_player);
   _connect=OrchidConnect(_account,_player);
   OrchidConnect.active=_connect;
   unawaited(_connect.start());
@@ -206,6 +209,7 @@ class _ShellScreenState extends State<ShellScreen>{
   _homeScroll.dispose();
   _contentRevision.dispose();
   OrchidBackgroundAudio.detach();
+  _discord.dispose();
   if(identical(OrchidConnect.active,_connect))OrchidConnect.active=null;
   _connect.dispose();_player.dispose();_library.dispose();_account.removeListener(_accountChanged);_account.dispose();super.dispose();
  }
@@ -475,7 +479,7 @@ class _ShellScreenState extends State<ShellScreen>{
      if(_initializedTabs.contains(9))
       SettingsScreen(
        account:_account,addonService:_addonService,addons:_addons,
-       onBack:()=>_selectTab(0),
+       discord:_discord,onBack:()=>_selectTab(0),
        onAddonsChanged:(list) {
         if(!mounted)return;
         setState(()=>_addons=list);
