@@ -23,8 +23,12 @@ class PlaybackFailure implements Exception {
         );
       }
       if (status == 429) {
+        final wait = cause.retryAfter;
+        final minutes = wait == null ? 0 : (wait.inSeconds / 60).ceil();
+        final when = minutes <= 1 ? 'in a moment' : 'in about $minutes minutes';
         return PlaybackFailure(
-            '$name is rate limiting requests (HTTP 429). Try again shortly.');
+          '$name is rate limiting requests (HTTP 429). Try again $when or use another source.',
+        );
       }
       return PlaybackFailure(
         '$name returned HTTP $status during ${cause.operation}. Try again or use another source.',
@@ -69,5 +73,6 @@ class PlaybackFailure implements Exception {
 class AddonRequestFailure implements Exception {
   final String operation;
   final int status;
-  const AddonRequestFailure(this.operation, this.status);
+  final Duration? retryAfter;
+  const AddonRequestFailure(this.operation, this.status, {this.retryAfter});
 }

@@ -153,7 +153,7 @@ class _SearchScreenState extends State<SearchScreen> {
     if (value.trim().isEmpty) {
       _search();
     } else {
-      _searchDebounce = Timer(const Duration(milliseconds: 320), _search);
+      _searchDebounce = Timer(const Duration(milliseconds: 600), _search);
     }
   }
 
@@ -279,8 +279,10 @@ class _SearchScreenState extends State<SearchScreen> {
   Future<void> _finishTrackSearch(String query, int generation,
       List<TrackResult> catalog, {bool catalogFailed = false}) async {
     List<TrackResult> tracks = catalog;
+    final rateLimited = <String>{};
     try {
-      tracks = await widget.addonService.searchCatalogSongs(query, widget.addons, catalog);
+      tracks = await widget.addonService.searchCatalogSongs(query, widget.addons, catalog,
+        onRateLimited: rateLimited.add);
     } catch (error) {
       debugPrint('[Orchid Search] Additional sources unavailable (${error.runtimeType})');
     }
@@ -288,9 +290,11 @@ class _SearchScreenState extends State<SearchScreen> {
     setState(() {
       _tracks = tracks;
       _searching = false;
-      _status = catalogFailed && tracks.isEmpty
+      final results = catalogFailed && tracks.isEmpty
           ? 'Music search is temporarily unavailable. Try again.'
           : _resultStatus();
+      _status = rateLimited.isEmpty ? results
+          : '$results · ${rateLimited.join(', ')} temporarily rate limited';
     });
   }
 

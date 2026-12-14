@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:async';
+import 'dart:io' show HttpDate, HttpException;
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -15,15 +16,27 @@ class AddonService {
   static const _itunesSearch = 'https://itunes.apple.com/search';
 
   final http.Client _client;
+  final DateTime Function() _now;
+  final _cooldowns = <String, DateTime>{};
+  final _pendingSearches = <(String, String), Future<List<Map<String, dynamic>>>>{};
+  final _recentSearches = <(String, String), (DateTime, List<Map<String, dynamic>>)>{};
   OrchidAccount? _account;
   int _revision = 0;
+  int _searchEpoch = 0;
   void configure(OrchidAccount account) => _account = account;
-  void reset() { _revision = 0; }
+  void reset() {
+    _revision = 0;
+    // Search results may depend on the account's private add-on configuration.
+    _searchEpoch++;
+    _recentSearches.clear();
+    _pendingSearches.clear();
+  }
 
   /// Last resolve steps for UI (newest last).
   final List<String> lastDebug = [];
 
-  AddonService({http.Client? client}) : _client = client ?? http.Client();
+  AddonService({http.Client? client, DateTime Function()? now})
+      : _client = client ?? http.Client(), _now = now ?? DateTime.now;
 
   void _log(String msg) {
     debugPrint('[Orchid] $msg');
@@ -69,7 +82,7 @@ class AddonService {
   Future<InstalledAddon> fetchAndBuild(String url) async {
     final base = normalizeBase(url);
     final manifestUri = Uri.parse('$base/manifest.json');
-    _log('fetch manifest $manifestUri');
+    _log('fetch add-on manifest');
     final res =
         await _client.get(manifestUri).timeout(const Duration(seconds: 12));
     _log('manifest HTTP ${res.statusCode}');
@@ -123,10 +136,11 @@ class AddonService {
   Future<List<TrackResult>> searchCatalogSongs(
     String query,
     List<InstalledAddon> addons,
-    List<TrackResult> catalog,
-  ) async {
+    List<TrackResult> catalog, {
+    void Function(String)? onRateLimited,
+  }) async {
     final addonResults = _searchAddons(addons, query,
-      timeout: const Duration(seconds: 5));
+      timeout: const Duration(seconds: 5), onRateLimited: onRateLimited);
     final phrase = SearchRanker.normalize(query);
     final shouldCheckLyrics = phrase.split(' ').length >= 4 &&
         !catalog.any((track) => SearchRanker.hasDirectMatch(query, track));
@@ -234,6 +248,7 @@ class AddonService {
     List<InstalledAddon> addons,
     String q, {
     Duration timeout = const Duration(seconds: 15),
+    void Function(String)? onRateLimited,
   }) async {
     final searchable = addons.where((a) => a.manifest.canSearch).toList();
     _log('searchable addons: ${searchable.length}');
@@ -241,28 +256,21 @@ class AddonService {
 
     await Future.wait(searchable.map((addon) async {
       try {
-        final uri = Uri.parse('${addon.baseUrl}/search').replace(
-          queryParameters: {'q': q},
-        );
-        final res = await _client.get(uri).timeout(timeout);
-        _log('${addon.manifest.name} search HTTP ${res.statusCode}');
-        if (res.statusCode != 200) {
-          return;
-        }
-        final body = jsonDecode(res.body) as Map<String, dynamic>;
-        final tracks = body['tracks'] as List? ?? [];
+        final tracks = await _addonSearch(addon.baseUrl, q).timeout(timeout);
         _log('${addon.manifest.name} tracks=${tracks.length}');
         for (final t in tracks) {
-          if (t is! Map) continue;
           results.add(
             TrackResult.fromAddonJson(
-              Map<String, dynamic>.from(t),
+              t,
               addonBaseUrl: addon.baseUrl,
               addonName: addon.manifest.name,
               canStream: addon.manifest.canStream,
             ),
           );
         }
+      } on AddonRequestFailure catch (e) {
+        _log('${addon.manifest.name} search HTTP ${e.status}');
+        if (e.status == 429) onRateLimited?.call(addon.manifest.name);
       } catch (e) {
         _log('${addon.manifest.name} search error (${e.runtimeType})');
       }
@@ -407,17 +415,79 @@ class AddonService {
         : const PlaybackFailure('None of your streaming add-ons found this song, and there is no preview. Try a different version or source.'));
   }
 
-  // Retry only transient transport failures, not valid 'not found' answers.
+  Future<List<Map<String, dynamic>>> _addonSearch(String base, String query) {
+    final q = query.trim().replaceAll(RegExp(r'\s+'), ' ');
+    final key = (base, q.toLowerCase());
+    final cached = _recentSearches[key];
+    if (cached != null && _now().isBefore(cached.$1)) return Future.value(cached.$2);
+    final epoch = _searchEpoch;
+    return _pendingSearches.putIfAbsent(key, () async {
+      try {
+        final uri = Uri.parse('$base/search').replace(queryParameters: {'q': q});
+        final res = await _getAddon(uri, 'search');
+        if (res.statusCode != 200) throw AddonRequestFailure('search', res.statusCode);
+        final body = jsonDecode(res.body) as Map<String, dynamic>;
+        final tracks = (body['tracks'] as List? ?? []).whereType<Map>()
+            .map((track) => Map<String, dynamic>.from(track)).toList();
+        if (epoch == _searchEpoch) {
+          if (_recentSearches.length >= 64) _recentSearches.remove(_recentSearches.keys.first);
+          _recentSearches[key] = (_now().add(const Duration(minutes: 2)), tracks);
+        }
+        return tracks;
+      } finally {
+        if (epoch == _searchEpoch) _pendingSearches.remove(key);
+      }
+    });
+  }
+
+  Future<http.Response> _getAddon(Uri uri, String operation) async {
+    // Share cooldowns between browse and playback requests to the same server.
+    final origin = uri.origin;
+    final blockedUntil = _cooldowns[origin];
+    if (blockedUntil != null) {
+      if (_now().isBefore(blockedUntil)) {
+        throw AddonRequestFailure(operation, 429, retryAfter: blockedUntil.difference(_now()));
+      }
+      _cooldowns.remove(origin);
+    }
+    final res = await _client.get(uri).timeout(const Duration(seconds: 12));
+    if (res.statusCode != 429) return res;
+    final now = _now();
+    final header = res.headers.entries
+        .where((entry) => entry.key.toLowerCase() == 'retry-after')
+        .firstOrNull?.value.trim() ?? '';
+    final seconds = int.tryParse(header);
+    var retryAt = now.add(const Duration(minutes: 1));
+    if (seconds != null && seconds >= 0 && seconds <= 315360000) {
+      retryAt = now.add(Duration(seconds: seconds == 0 ? 1 : seconds));
+    } else if (header.isNotEmpty) {
+      try {
+        final date = HttpDate.parse(header);
+        retryAt = date.isAfter(now) ? date : now.add(const Duration(seconds: 1));
+      } on HttpException {
+        // No usable Retry-After: let the server cool down for a minute.
+      } on FormatException {
+        // Also handle invalid date components.
+      }
+    }
+    final current = _cooldowns[origin];
+    if (current != null && current.isAfter(retryAt)) retryAt = current;
+    _cooldowns[origin] = retryAt;
+    throw AddonRequestFailure(operation, 429, retryAfter: retryAt.difference(now));
+  }
+
+  // Retry only transient transport failures, not rate limits or 'not found'.
   Future<http.Response> _getWithRetry(Uri uri) async {
     for (var attempt = 0; attempt < 3; attempt++) {
       try {
-        final response = await _client.get(uri)
-            .timeout(const Duration(seconds: 12));
-        if (![429, 500, 502, 503, 504].contains(response.statusCode) ||
+        final response = await _getAddon(uri, 'stream');
+        if (![500, 502, 503, 504].contains(response.statusCode) ||
             attempt == 2) {
           return response;
         }
         _log('Temporary source HTTP ${response.statusCode}; retry ${attempt + 1}/2');
+      } on AddonRequestFailure {
+        rethrow;
       } catch (e) {
         if (attempt == 2) rethrow;
         _log('Temporary source error (${e.runtimeType}); retry ${attempt + 1}/2');
@@ -440,25 +510,13 @@ class AddonService {
       return null;
     }
 
-    final uri = Uri.parse('${addon.baseUrl}/search').replace(
-      queryParameters: {'q': query},
-    );
-    final res = await _getWithRetry(uri);
-    _log('  ${addon.manifest.name} match-search HTTP ${res.statusCode}');
-    if (res.statusCode != 200) {
-      throw AddonRequestFailure('search', res.statusCode);
-    }
-
-    final body = jsonDecode(res.body) as Map<String, dynamic>;
-    final tracks = body['tracks'] as List? ?? [];
+    final tracks = await _addonSearch(addon.baseUrl, query);
     _log('  candidates=${tracks.length}');
 
     String? bestId;
     var bestScore = -1;
     String? bestLabel;
-    for (final t in tracks) {
-      if (t is! Map) continue;
-      final m = Map<String, dynamic>.from(t);
+    for (final m in tracks) {
       final score = _matchScore(target, m);
       final label = '${m['title']} – ${m['artist']}';
       if (score > bestScore) {
