@@ -18,23 +18,17 @@ class OrchidDiscordPresence extends ChangeNotifier {
     unawaited(_restore());
   }
 
-  static const _appIdDefault =
-      String.fromEnvironment('ORCHID_DISCORD_APPLICATION_ID');
-  static const _idKey = 'discord.applicationId';
+  // Public Discord application identifier shared by all Orchid builds.
+  static const applicationId = '1581892395505680406';
   static const _enabledKey = 'discord.enabled';
   static const _timeout = Duration(seconds: 3);
   static bool get supported => !kIsWeb && DiscordIpc.isAvailable;
-  static bool validApplicationId(String value) =>
-      RegExp(r'^\d{17,20}$').hasMatch(value);
 
   final PlayerService _player;
   bool _enabled = false, _loaded = false, _disposed = false;
   bool _working = false, _pending = false;
   bool get enabled => _enabled;
   bool get loaded => _loaded;
-  String _id = _appIdDefault;
-  String get applicationId => _id;
-  String? _connectedId;
   DateTime _retryAfter = DateTime.fromMillisecondsSinceEpoch(0);
   DiscordIpc? _rpc;
   Timer? _poll;
@@ -44,7 +38,6 @@ class OrchidDiscordPresence extends ChangeNotifier {
     try {
       final prefs = await SharedPreferences.getInstance();
       if (_disposed) return;
-      _id = prefs.getString(_idKey) ?? _appIdDefault;
       _enabled = prefs.getBool(_enabledKey) ?? false;
     } catch (_) {
       // Presence stays opt-in if settings could not be read.
@@ -54,26 +47,20 @@ class OrchidDiscordPresence extends ChangeNotifier {
     _changed();
   }
 
-  Future<void> configure(
-      {required bool enabled, required String applicationId}) async {
+  Future<void> setEnabled(bool enabled) async {
     if (_disposed || !_loaded || !supported) return;
-    final id = applicationId.trim();
-    if ((enabled || id.isNotEmpty) && !validApplicationId(id)) {
-      throw const FormatException(
-          'Enter a Discord Application ID (17–20 digits).');
-    }
-    _id = id;
     _enabled = enabled;
     _retryAfter = DateTime.fromMillisecondsSinceEpoch(0);
     _changed();
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_idKey, id);
-    await prefs.setBool(_enabledKey, enabled);
+    if (!await prefs.setBool(_enabledKey, enabled)) {
+      throw StateError('Could not save Discord settings');
+    }
   }
 
   void _changed() {
     _poll?.cancel();
-    if (_enabled && validApplicationId(_id)) {
+    if (_enabled) {
       // Also refresh a seek or reconnect if Discord was opened after Orchid.
       _poll =
           Timer.periodic(const Duration(seconds: 15), (_) => _requestSync());
@@ -102,6 +89,8 @@ class OrchidDiscordPresence extends ChangeNotifier {
 
   TrackResult? get _playingTrack => _enabled &&
           !_disposed &&
+          !_player.resolving &&
+          _player.error == null &&
           _player.player.playing &&
           _player.player.processingState == OrchidProcessingState.ready
       ? _player.current
@@ -109,8 +98,9 @@ class OrchidDiscordPresence extends ChangeNotifier {
 
   Future<void> _sync() async {
     try {
-      if (!_enabled || (_rpc != null && _connectedId != _id)) {
+      if (!_enabled) {
         await _disconnect();
+        return;
       }
       var track = _playingTrack;
       if (track == null) {
@@ -120,17 +110,14 @@ class OrchidDiscordPresence extends ChangeNotifier {
         _lastPresence = null;
         return;
       }
-      if (!validApplicationId(_id)) return;
       if (_rpc?.isConnected != true) {
         if (DateTime.now().isBefore(_retryAfter)) return;
         await _disconnect();
         if (_playingTrack == null) return;
-        final id = _id;
         final rpc = _rpc = DiscordIpc();
-        _connectedId = id;
-        await rpc.initialize(id).timeout(_timeout);
+        await rpc.initialize(applicationId).timeout(_timeout);
         track = _playingTrack;
-        if (track == null || !identical(_rpc, rpc) || id != _id) return;
+        if (track == null || !identical(_rpc, rpc)) return;
       }
       final title = track.title.trim().characters.take(128).toString();
       final artist = track.artist.trim().characters.take(128).toString();
@@ -168,7 +155,6 @@ class OrchidDiscordPresence extends ChangeNotifier {
   Future<void> _disconnect() async {
     final rpc = _rpc;
     _rpc = null;
-    _connectedId = null;
     _lastPresence = null;
     if (rpc == null) return;
     try {

@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:orchid/services/discord_ipc.dart';
+import 'package:orchid/services/discord_presence.dart';
 
 Uint8List frame(int opcode, Map<String, Object?> message) {
   final payload = utf8.encode(jsonEncode(message));
@@ -49,7 +50,7 @@ void main() {
       try {
         await for (final (opcode, payload) in frames(socket)) {
           if (opcode == 0) {
-            expect(payload, {'v': 1, 'client_id': '123456789012345678'});
+            expect(payload, {'v': 1, 'client_id': '1581892395505680406'});
             final ready = frame(1, {'evt': 'READY'});
             socket.add(ready.sublist(0, 3));
             await socket.flush();
@@ -72,7 +73,7 @@ void main() {
       }
     });
     try {
-      await rpc.initialize('123456789012345678');
+      await rpc.initialize(OrchidDiscordPresence.applicationId);
       expect(rpc.isConnected, isTrue);
       final activity = {'type': 2, 'details': 'Title', 'state': 'Artist'};
       await rpc.setActivity(activity);

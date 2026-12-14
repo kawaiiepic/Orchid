@@ -35,7 +35,6 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   final _urlController = TextEditingController();
-  final _discordId = TextEditingController();
   String? _discordError;
   bool _savingDiscord = false;
   bool _adding = false;
@@ -50,25 +49,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (mounted) setState(() {});
     });
     _appearance.addListener(_onAppearance);
-    _discordId.text = widget.discord.applicationId;
     widget.discord.addListener(_onDiscordChanged);
   }
 
   void _onDiscordChanged() {
-    if (!mounted) return;
-    if (!_savingDiscord) _discordId.text = widget.discord.applicationId;
-    setState(() {});
+    if (mounted) setState(() {});
   }
 
   Future<void> _saveDiscord(bool enabled) async {
     setState(() { _savingDiscord = true; _discordError = null; });
     try {
-      await widget.discord.configure(
-        enabled: enabled,
-        applicationId: enabled ? _discordId.text : widget.discord.applicationId,
-      );
-    } on FormatException catch (error) {
-      if (mounted) setState(() => _discordError = error.message);
+      await widget.discord.setEnabled(enabled);
     } catch (_) {
       if (mounted) setState(() => _discordError = 'Could not save Discord settings.');
     } finally {
@@ -85,7 +76,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _appearance.removeListener(_onAppearance);
     _urlController.dispose();
     widget.discord.removeListener(_onDiscordChanged);
-    _discordId.dispose();
     super.dispose();
   }
 
@@ -280,18 +270,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 _switchTile(
                   'Discord Rich Presence',
-                  'Share the current song and artist in Discord while playing.',
+                  'Share the current song and artist while the Discord desktop app is running.',
                   widget.discord.enabled,
                   (value) {
                     if (!_savingDiscord && widget.discord.loaded) _saveDiscord(value);
                   },
                 ),
-                const SizedBox(height: 8),
-                const Text('Discord Application ID').small(),
-                const SizedBox(height: 6),
-                TextField(controller: _discordId,
-                  enabled: widget.discord.loaded && !_savingDiscord && !widget.discord.enabled,
-                  placeholder: const Text('From the Discord Developer Portal')),
                 if (_discordError != null) ...[
                   const SizedBox(height: 6), Text(_discordError!).small(),
                 ],
