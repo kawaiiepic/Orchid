@@ -10,6 +10,7 @@ import 'addon_service.dart';
 import 'lyrics_appearance.dart';
 import 'lyrics_service.dart';
 import 'playback_failure.dart';
+import 'stream_quality.dart';
 
 enum OrchidRepeatMode { off, all, one }
 
@@ -23,6 +24,7 @@ class PlayerService extends ChangeNotifier {
   bool get supportsHardwareEq=>true;
   String? streamUrl;
   int _prefetchRevision=0;
+  (String, StreamInfo)? _prefetchedStream;
   StreamSubscription<String>? _trackTransitionSubscription;
 
   static const Map<String,List<double>> eqPresets={
@@ -170,8 +172,8 @@ class PlayerService extends ChangeNotifier {
 
   TrackResult? current;
   String? playingVia;
-  String? streamQuality;
-  String? streamCodec;
+  StreamInfo? _activeStream;
+  FlacStreamInfo? _verifiedFlac;
   LyricsResult? lyrics;
   bool lyricsLoading = false;
   bool resolving = false;
@@ -426,18 +428,23 @@ class PlayerService extends ChangeNotifier {
   /// A human-readable playback provider label, never a raw stream URL.
   String get sourceLabel => playingVia ?? 'Now playing';
 
-  /// Friendly quality names from Eclipse/Tidal stream metadata.
-  String? get qualityLabel {
-    final raw = streamQuality?.trim();
-    if (raw == null || raw.isEmpty) return null;
-    final normalized = raw.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '');
-    if (normalized.contains('hires') && normalized.contains('lossless')) {
-      return 'Hi-Res Lossless';
-    }
-    if (normalized.contains('lossless')) return 'Lossless';
-    if (normalized == 'high') return 'High Quality';
-    if (normalized == 'low') return 'Low Quality';
-    return raw.replaceAll('_', ' ').replaceAll('-', ' ');
+  /// Source encoding, checked separately from the output mixer and DAC.
+  String? get qualityLabel => streamQualityLabel(_activeStream, _verifiedFlac);
+  bool get streamQualityVerified => _verifiedFlac != null;
+
+  void _setStreamQuality(StreamInfo? stream) {
+    _activeStream = stream;
+    _verifiedFlac = null;
+    if (stream == null) return;
+    final generation = lyricsGeneration;
+    unawaited(verifyFlacStream(stream).then((verified) {
+      if (_disposed || generation != lyricsGeneration ||
+          !identical(_activeStream, stream) || verified == null) {
+        return;
+      }
+      _verifiedFlac = verified;
+      notifyListeners();
+    }));
   }
 
   String _sourceName(String? via, StreamInfo stream, TrackResult track) {
@@ -568,8 +575,9 @@ class PlayerService extends ChangeNotifier {
   Future<void> _loadAndPlay(TrackResult track) async {
     resolving = true;
     playingVia = null;
-    streamQuality = null;
-    streamCodec = null;
+    _setStreamQuality(null);
+    _prefetchedStream = null;
+    ++_prefetchRevision;
     streamUrl=null;
     error = null;
     lyrics = null;
@@ -584,8 +592,6 @@ class PlayerService extends ChangeNotifier {
           .timeout(const Duration(seconds: 50));
       if (_disposed || generation != lyricsGeneration) return;
       playingVia = _sourceName(stream.via ?? stream.quality, stream, track);
-      streamQuality = stream.quality;
-      streamCodec = stream.format;
       await player.openTrack(stream.url,_trackKey(track))
         .timeout(const Duration(seconds:20));
       if (_disposed || generation != lyricsGeneration) return;
@@ -597,6 +603,7 @@ class PlayerService extends ChangeNotifier {
       _needsLoad = false;
       unawaited(_rememberTrack(track));
       resolving = false;
+      _setStreamQuality(stream);
       notifyListeners();
 
       unawaited(_schedulePrefetch());
@@ -625,6 +632,7 @@ class PlayerService extends ChangeNotifier {
     resolving = false;
     lyricsLoading = false;
     streamUrl = null;
+    _setStreamQuality(null);
     error = failure.message;
     notifyListeners();
   }
@@ -645,6 +653,9 @@ class PlayerService extends ChangeNotifier {
       if(_disposed||revision!=_prefetchRevision||!hasQueuedNext||
         _trackKey(queue[queueIndex+1])!=key)return;
       await player.preloadNext(result.url,key);
+      if (!_disposed && revision == _prefetchRevision) {
+        _prefetchedStream = (key, result);
+      }
     }catch(e){
       debugPrint('[Orchid Audio] Next-track prefetch unavailable: $e');
     }
@@ -660,13 +671,15 @@ class PlayerService extends ChangeNotifier {
     _needsLoad=false;
     error=null;
     unawaited(_rememberTrack(track));
-    streamUrl=null;
-    playingVia=track.sourceName;
-    streamQuality=null;
-    streamCodec=null;
+    final preloaded = _prefetchedStream;
+    final stream = preloaded?.$1 == key ? preloaded?.$2 : null;
+    _prefetchedStream = null;
+    streamUrl = stream?.url;
+    playingVia = stream == null ? track.sourceName : _sourceName(stream.via ?? stream.quality, stream, track);
     lyrics=null;
     lyricsLoading=true;
     final generation=++lyricsGeneration;
+    _setStreamQuality(stream);
     notifyListeners();
     unawaited(_loadLyricsFor(track,generation));
     unawaited(_schedulePrefetch());

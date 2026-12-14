@@ -170,12 +170,18 @@ class StreamInfo {
   final String? format;
   final String? quality;
   final String? via;
+  final String? codec;
+  final int? bitDepth;
+  final int? sampleRate;
 
   const StreamInfo({
     required this.url,
     this.format,
     this.quality,
     this.via,
+    this.codec,
+    this.bitDepth,
+    this.sampleRate,
   });
 
   factory StreamInfo.fromJson(Map<String, dynamic> json, {String? via}) {
@@ -184,6 +190,15 @@ class StreamInfo {
       format: json['format'] as String?,
       quality: json['quality'] as String?,
       via: via,
+      codec: json['codec'] is String ? json['codec'] as String : null,
+      bitDepth: _wholeNumber(json['bitDepth'] ?? json['bit_depth'], 1, 64),
+      sampleRate: _wholeNumber(json['sampleRate'] ?? json['sample_rate'], 1000, 768000),
     );
+  }
+
+  static int? _wholeNumber(Object? value, int min, int max) {
+    final number = value is num ? value : int.tryParse('$value');
+    if (number == null || !number.isFinite || number < min || number > max || number != number.round()) return null;
+    return number.toInt();
   }
 }

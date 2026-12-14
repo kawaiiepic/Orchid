@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
@@ -6,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../services/orchid_audio_player.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../services/lyrics_appearance.dart';
@@ -143,9 +145,10 @@ class KaraokeLyrics extends StatefulWidget {
 }
 
 class _KaraokeLyricsState extends State<KaraokeLyrics> with SingleTickerProviderStateMixin {
-  final _scroll = ScrollController();
-  final _keys = <int, GlobalKey>{};
+  final _scroll = ItemScrollController();
+  final _positions = ItemPositionsListener.create();
   final _appearance = LyricsAppearance.instance;
+  Timer? _resumeFollow;
   bool _userScrolling = false;
   int _lastActive = -1;
   late final Ticker _ticker;
@@ -181,24 +184,59 @@ class _KaraokeLyricsState extends State<KaraokeLyrics> with SingleTickerProvider
   }
 
   @override
+  void didUpdateWidget(covariant KaraokeLyrics oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.lyrics, widget.lyrics)) {
+      _resumeFollow?.cancel();
+      _userScrolling = false;
+      _lastActive = -1;
+    }
+  }
+
+  @override
   void dispose() {
     _appearance.removeListener(_onAppearance);
     _ticker.dispose();
-    _scroll.dispose();
+    _resumeFollow?.cancel();
     super.dispose();
   }
 
-  GlobalKey _keyFor(int i) => _keys.putIfAbsent(i, GlobalKey.new);
+  void _pauseFollow({bool scrolling = false}) {
+    _userScrolling = true;
+    _resumeFollow?.cancel();
+    if (!scrolling) {
+      _resumeFollow = Timer(const Duration(seconds: 4), _restartFollow);
+    }
+  }
 
-  void _maybeFollow(int activeIdx, bool playing) {
-    if (!playing || _userScrolling) return;
-    if (activeIdx < 0 || activeIdx == _lastActive) return;
+  void _restartFollow() {
+    if (!mounted) return;
+    setState(() {
+      _userScrolling = false;
+      _lastActive = -1;
+    });
+  }
+
+  void _maybeFollow(int activeIdx) {
+    if (_userScrolling || activeIdx < 0 || activeIdx == _lastActive) return;
     _lastActive = activeIdx;
+    final result = widget.lyrics;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_scroll.hasClients) return;
-      final ctx = _keyFor(activeIdx).currentContext;
-      if (ctx == null) return;
-      Scrollable.ensureVisible(ctx, duration: const Duration(milliseconds: 320), curve: Curves.easeOutCubic, alignment: 0.35);
+      if (!mounted || _userScrolling || _lastActive != activeIdx ||
+          !identical(widget.lyrics, result)) {
+        return;
+      }
+      if (!_scroll.isAttached) {
+        _lastActive = -1;
+        return;
+      }
+      if (!_positions.itemPositions.value.any((p) => p.index == activeIdx)) {
+        // A large seek can target a row that is not built; go there directly.
+        _scroll.jumpTo(index: activeIdx, alignment: 0.35);
+      } else {
+        unawaited(_scroll.scrollTo(index: activeIdx, alignment: 0.35,
+          duration: const Duration(milliseconds: 320), curve: Curves.easeOutCubic));
+      }
     });
   }
 
@@ -253,10 +291,9 @@ class _KaraokeLyricsState extends State<KaraokeLyrics> with SingleTickerProvider
     final hasDuets = result.lines.any((l) => l.oppositeAligned);
     final mediaT = widget.player.position.inMilliseconds / 1000.0;
     final t = mediaT + _presentationLead;
-    final playing = widget.player.playing;
     final focusIdx = result.lineIndexAt(t);
     final fontSize = a.fontSize * _pinchScale * widget.fontScale;
-    if (focusIdx >= 0 && playing) _maybeFollow(focusIdx, playing);
+    _maybeFollow(focusIdx);
 
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       if (_copyHint != null)
@@ -267,21 +304,28 @@ class _KaraokeLyricsState extends State<KaraokeLyrics> with SingleTickerProvider
           onScaleUpdate: (d) {
             if (d.pointerCount >= 2) setState(() => _pinchScale = (_basePinch * d.scale).clamp(0.7, 2.2));
           },
-          child: NotificationListener<ScrollNotification>(
-            onNotification: (n) {
-              if (n is ScrollStartNotification && n.dragDetails != null) {
-                _userScrolling = true;
-              } else if (n is ScrollEndNotification) {
-                _userScrolling = false;
-              }
-              return false;
+          child: Listener(
+            onPointerSignal: (event) {
+              if (event is PointerScrollEvent) _pauseFollow();
             },
-            child: ListView.builder(
-              controller: _scroll,
-              padding: const EdgeInsets.symmetric(vertical: 28),
-              addAutomaticKeepAlives: true,
-              itemCount: result.lines.length,
-              itemBuilder: (context, i) {
+            child: NotificationListener<ScrollNotification>(
+              onNotification: (n) {
+                if ((n is ScrollStartNotification && n.dragDetails != null) ||
+                    (n is ScrollUpdateNotification && n.dragDetails != null)) {
+                  _pauseFollow(scrolling: true);
+                } else if (n is ScrollEndNotification && _userScrolling) {
+                  _pauseFollow();
+                }
+                return false;
+              },
+              child: ScrollablePositionedList.builder(
+                key: ObjectKey(result),
+                itemScrollController: _scroll,
+                itemPositionsListener: _positions,
+                initialScrollIndex: math.max(0, focusIdx),
+                padding: const EdgeInsets.symmetric(vertical: 28),
+                itemCount: result.lines.length,
+                itemBuilder: (context, i) {
                 final line = result.lines[i];
                 final isFocus = i == focusIdx;
                 final distance = focusIdx < 0 ? 0 : (i - focusIdx).abs();
@@ -297,16 +341,13 @@ class _KaraokeLyricsState extends State<KaraokeLyrics> with SingleTickerProvider
                 if (line.isInterlude) {
                   final active = line.activeAt(t);
                   final preHidden = t > line.end - _Curves.preHiddenDots;
-                  return KeyedSubtree(
-                    key: _keyFor(i),
-                    child: IgnorePointer(
-                      ignoring: !active,
-                      child: Opacity(
-                        opacity: (active || distance <= 1) ? 1 : 0,
-                        child: _InterludeDots(
-                          dots: line.interludeDots, t: t, active: active && !preHidden,
-                          dt: _lastDt, simple: a.simpleMode, glowScale: a.glowScale,
-                        ),
+                  return IgnorePointer(
+                    ignoring: !active,
+                    child: Opacity(
+                      opacity: (active || distance <= 1) ? 1 : 0,
+                      child: _InterludeDots(
+                        dots: line.interludeDots, t: t, active: active && !preHidden,
+                        dt: _lastDt, simple: a.simpleMode, glowScale: a.glowScale,
                       ),
                     ),
                   );
@@ -342,10 +383,8 @@ class _KaraokeLyricsState extends State<KaraokeLyrics> with SingleTickerProvider
                 // is opaque, so the whole row (gaps between words, the space
                 // beside short lines, the space between lines) is one click
                 // target, and the cursor shows it.
-                return KeyedSubtree(
-                  key: _keyFor(i),
-                  child: RepaintBoundary(
-                    child: MouseRegion(
+                return RepaintBoundary(
+                  child: MouseRegion(
                       cursor: SystemMouseCursors.click,
                       child: GestureDetector(
                         behavior: HitTestBehavior.opaque,
@@ -368,9 +407,9 @@ class _KaraokeLyricsState extends State<KaraokeLyrics> with SingleTickerProvider
                         ),
                       ),
                     ),
-                  ),
                 );
-              },
+                },
+              ),
             ),
           ),
         ),

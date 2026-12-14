@@ -318,13 +318,12 @@ class _AudioConnectSheetState extends State<_AudioConnectSheet> {
             style: const TextStyle(fontSize: 12,
               color: Color(0xFFAAA5B0))),
           if(widget.player.qualityLabel!=null)
-            Text('Quality: ${widget.player.qualityLabel}',
+            Text('Stream: ${widget.player.qualityLabel}',
               style: const TextStyle(fontSize: 12,
                 color: Color(0xFFAAA5B0))),
-          if(widget.player.streamCodec!=null)
-            Text('Codec: ${widget.player.streamCodec}',
-              style: const TextStyle(fontSize: 12,
-                color: Color(0xFFAAA5B0))),
+          if(widget.player.streamQualityVerified)
+            const Text('Verified from the file header, not the audio output.',
+              style: TextStyle(fontSize: 12, color: Color(0xFFAAA5B0))),
         ],
       ),
     ),

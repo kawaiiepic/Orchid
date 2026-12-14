@@ -427,6 +427,7 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
                                             style: const TextStyle(
                                                 color: secondary,
                                                 fontSize: 18)),
+                                        _streamQuality(),
                                       ],
                                     )),
                                     if (track != null &&
@@ -840,6 +841,17 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
     );
   }
 
+  Widget _streamQuality() {
+    final label = widget.player.qualityLabel;
+    if (label == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis)
+          .xSmall()
+          .muted(),
+    );
+  }
+
   Widget _playbackFailure() {
     final failure = widget.player.error;
     if (failure == null) return const SizedBox.shrink();
@@ -885,6 +897,7 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(color: Color(0xCCFFFFFF))),
+                  _streamQuality(),
                 ])),
             if (track != null && widget.library != null)
               ListenableBuilder(
