@@ -3,6 +3,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'lyrics_service.dart';
 import 'orchid_account.dart';
 
 import '../models/addon.dart';
@@ -97,7 +98,7 @@ class AddonService {
     _log('search q="$q" addons=${addons.length}');
     for (final a in addons) {
       _log(
-        '  addon ${a.manifest.name} search=${a.manifest.canSearch} stream=${a.manifest.canStream} ${a.baseUrl}',
+        '  addon ${a.manifest.name} search=${a.manifest.canSearch} stream=${a.manifest.canStream}',
       );
     }
 
@@ -116,6 +117,60 @@ class AddonService {
     final deduped = _dedupe(merged);
     _log('after dedupe: ${deduped.length}');
     return SearchRanker.rank(q, deduped);
+  }
+
+  /// Supplement the main catalog without letting slow add-ons block its UI.
+  Future<List<TrackResult>> searchCatalogSongs(
+    String query,
+    List<InstalledAddon> addons,
+    List<TrackResult> catalog,
+  ) async {
+    final addonResults = _searchAddons(addons, query,
+      timeout: const Duration(seconds: 5));
+    final phrase = SearchRanker.normalize(query);
+    final shouldCheckLyrics = phrase.split(' ').length >= 4 &&
+        !catalog.any((track) => SearchRanker.hasDirectMatch(query, track));
+    final publicResults = catalog.isEmpty || shouldCheckLyrics
+        ? await _searchItunes(query)
+            .timeout(const Duration(seconds: 3), onTimeout: () => [])
+        : <TrackResult>[];
+    final added = await addonResults;
+    final ranked = SearchRanker.rank(
+      query, _dedupe([...catalog, ...publicResults, ...added]),
+    );
+    if (!shouldCheckLyrics || publicResults.isEmpty ||
+        ranked.any((track) => SearchRanker.hasDirectMatch(query, track))) {
+      return ranked;
+    }
+
+    // The public catalog sometimes returns a lyric match with no title words
+    // in common. Confirm the phrase before moving that result above title hits.
+    final lyrics = LyricsService(client: _client);
+    final needles = ' $phrase ';
+    String identity(TrackResult t) =>
+        '${SearchRanker.normalize(t.artist)}|${SearchRanker.normalize(t.title)}';
+    final confirmed = await Future.wait(publicResults.take(3).map((track) async {
+      try {
+        final results = await lyrics.searchLyrics(title: track.title, artist: track.artist)
+            .timeout(const Duration(seconds: 2));
+        for (final result in results) {
+          if (SearchRanker.normalize(result.title) != SearchRanker.normalize(track.title) ||
+              SearchRanker.normalize(result.artist) != SearchRanker.normalize(track.artist)) {
+            continue;
+          }
+          final text = result.lyrics.plain ?? result.lyrics.displayText;
+          if (' ${SearchRanker.normalize(text)} '.contains(needles)) return identity(track);
+        }
+      } catch (_) {
+        // Keep source search results when lyrics aren't available.
+      }
+      return null;
+    }));
+    final matches = confirmed.whereType<String>().toSet();
+    return [
+      for (final track in ranked) if (matches.contains(identity(track))) track,
+      for (final track in ranked) if (!matches.contains(identity(track))) track,
+    ];
   }
 
   Future<List<TrackResult>> _searchItunes(String q) async {
@@ -177,8 +232,9 @@ class AddonService {
 
   Future<List<TrackResult>> _searchAddons(
     List<InstalledAddon> addons,
-    String q,
-  ) async {
+    String q, {
+    Duration timeout = const Duration(seconds: 15),
+  }) async {
     final searchable = addons.where((a) => a.manifest.canSearch).toList();
     _log('searchable addons: ${searchable.length}');
     final results = <TrackResult>[];
@@ -188,12 +244,9 @@ class AddonService {
         final uri = Uri.parse('${addon.baseUrl}/search').replace(
           queryParameters: {'q': q},
         );
-        _log('GET $uri');
-        final res =
-            await _client.get(uri).timeout(const Duration(seconds: 15));
+        final res = await _client.get(uri).timeout(timeout);
         _log('${addon.manifest.name} search HTTP ${res.statusCode}');
         if (res.statusCode != 200) {
-          _log('${addon.manifest.name} body: ${res.body.length > 200 ? res.body.substring(0, 200) : res.body}');
           return;
         }
         final body = jsonDecode(res.body) as Map<String, dynamic>;
@@ -211,7 +264,7 @@ class AddonService {
           );
         }
       } catch (e) {
-        _log('${addon.manifest.name} search error: $e');
+        _log('${addon.manifest.name} search error (${e.runtimeType})');
       }
     }));
 

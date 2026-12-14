@@ -6,6 +6,7 @@ import '../models/addon.dart';
 class SearchRanker {
   static String normalize(String text) => text
       .toLowerCase()
+      .replaceAll(RegExp("['’‘]"), '')
       .replaceAll(RegExp(r'[^a-z0-9]+'), ' ')
       .trim()
       .replaceAll(RegExp(r'\s+'), ' ');
@@ -36,7 +37,7 @@ class SearchRanker {
     if (query == field) return 100;
     if (field.startsWith('$query ')) return 80;
     if (field.startsWith(query)) return 74;
-    if (field.contains(' $query ' ) || field.endsWith(' $query')) return 65;
+    if (field.contains(' $query ') || field.endsWith(' $query')) return 65;
     if (field.contains(query)) return 57;
 
     final qTokens = query.split(' ');
@@ -45,10 +46,12 @@ class SearchRanker {
     for (final word in qTokens) {
       if (tokens.contains(word)) {
         matches += 1.0;
-      } else if (tokens.any((token) => token.startsWith(word) && word.length >= 3)) {
+      } else if (tokens
+          .any((token) => token.startsWith(word) && word.length >= 3)) {
         matches += 0.75;
       } else if (word.length >= 4 &&
-          tokens.any((token) => (token.length - word.length).abs() <= 2 &&
+          tokens.any((token) =>
+              (token.length - word.length).abs() <= 2 &&
               _editDistance(token, word) <= (word.length >= 7 ? 2 : 1))) {
         matches += 0.5;
       }
@@ -56,6 +59,19 @@ class SearchRanker {
     final coverage = matches / qTokens.length;
     if (coverage <= 0) return 0;
     return 48 * coverage;
+  }
+
+  static bool hasDirectMatch(String query, TrackResult track) {
+    final phrase = normalize(query);
+    if (phrase.isEmpty) return false;
+    return [
+      track.title,
+      track.artist,
+      '${track.artist} ${track.title}',
+      '${track.title} ${track.artist}'
+    ].any(
+      (field) => ' ${normalize(field)} '.contains(' $phrase '),
+    );
   }
 
   static double score(String query, TrackResult track) {
@@ -76,7 +92,8 @@ class SearchRanker {
     ].reduce((a, b) => a > b ? a : b);
 
     // Penalize alternate recordings when the query does not request them.
-    final version = RegExp(r'\b(live|remix|karaoke|instrumental|cover|sped up|slowed|nightcore)\b');
+    final version = RegExp(
+        r'\b(live|remix|karaoke|instrumental|cover|sped up|slowed|nightcore)\b');
     if (version.hasMatch(title) && !version.hasMatch(q)) rank -= 9;
     if (track.fromStreamAddon) rank += 3;
     if (track.artworkUrl?.isNotEmpty ?? false) rank += 0.5;

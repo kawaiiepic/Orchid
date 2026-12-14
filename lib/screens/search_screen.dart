@@ -1,10 +1,7 @@
 import 'dart:async';
-import 'package:flutter/widgets.dart' show EditableText, FocusNode, TextInputType;
-import 'package:flutter/services.dart' show TextEditingValue, TextSelection;
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
-import '../widgets/orchid_hover_zoom.dart';
 import '../widgets/orchid_adaptive_controls.dart';
 
 import '../models/addon.dart';
@@ -20,7 +17,6 @@ import '../widgets/orchid_style.dart';
 import '../widgets/song_context_menu.dart';
 import '../widgets/track_duration.dart';
 import 'music_detail_pages.dart';
-import 'song_detail_screen.dart';
 
 enum SearchCategory { all, artists, tracks, albums, playlists }
 
@@ -227,11 +223,10 @@ class _SearchScreenState extends State<SearchScreen> {
         _artists=_artistsOn?artists:[];
         _applePlaylists=_playlistsOn?playlists:[];
         _usingAppleCatalog=true;
-        _searching=false;
-        final count=_tracks.length+_albums.length+_artists.length+
-            (_playlistsOn?_playlists.length+_applePlaylists.length:0);
-        _status=count==0?'No results found':'$count results';
+        _searching=_tracksOn;
+        _status=_resultStatus(searching: _searching);
       });
+      if (_tracksOn) unawaited(_finishTrackSearch(query, generation, tracks));
     }catch(error) {
       debugPrint('[Orchid Search] Apple Music catalog error: $error');
       if (error is OrchidAuthException &&
@@ -252,11 +247,10 @@ class _SearchScreenState extends State<SearchScreen> {
                 ? fallbackArtists : fallbackArtists.take(1).toList();
             _applePlaylists=[];
             _usingAppleCatalog=false;
-            _searching=false;
-            final count = _tracks.length + _albums.length + _artists.length +
-                (_playlistsOn ? _playlists.length : 0);
-            _status = count == 0 ? 'No results found' : '$count results · Public catalog';
+            _searching=_tracksOn;
+            _status=_resultStatus(searching: _searching);
           });
+          if (_tracksOn) unawaited(_finishTrackSearch(query, generation, _tracks));
           return;
         }catch(fallbackError) {
           debugPrint('[Orchid Search] Public catalog fallback failed: $fallbackError');
@@ -268,10 +262,36 @@ class _SearchScreenState extends State<SearchScreen> {
         _albums=[];
         _artists=[];
         _applePlaylists=[];
-        _searching=false;
-        _status='Music search is temporarily unavailable. Try again.';
+        _searching=_tracksOn;
+        _status=_searching ? 'Checking other sources…' : 'Music search is temporarily unavailable. Try again.';
       });
+      if (_tracksOn) unawaited(_finishTrackSearch(query, generation, [], catalogFailed: true));
     }
+  }
+
+  String _resultStatus({bool searching = false}) {
+    final count = _tracks.length + _albums.length + _artists.length +
+        (_playlistsOn ? _playlists.length + _applePlaylists.length : 0);
+    if (count == 0) return searching ? 'Checking other sources…' : 'No results found';
+    return '$count results';
+  }
+
+  Future<void> _finishTrackSearch(String query, int generation,
+      List<TrackResult> catalog, {bool catalogFailed = false}) async {
+    List<TrackResult> tracks = catalog;
+    try {
+      tracks = await widget.addonService.searchCatalogSongs(query, widget.addons, catalog);
+    } catch (error) {
+      debugPrint('[Orchid Search] Additional sources unavailable (${error.runtimeType})');
+    }
+    if (!mounted || generation != _generation) return;
+    setState(() {
+      _tracks = tracks;
+      _searching = false;
+      _status = catalogFailed && tracks.isEmpty
+          ? 'Music search is temporarily unavailable. Try again.'
+          : _resultStatus();
+    });
   }
 
   void _choose(SearchCategory category) {
@@ -287,15 +307,6 @@ class _SearchScreenState extends State<SearchScreen> {
     widget.player.playTrack(track).catchError((Object e) {
       debugPrint('[Orchid] Cannot play search result: $e');
     });
-  }
-
-  void _songDetails(TrackResult track) {
-    showSongDetailDrawer(context,
-      player:widget.player, addonService:widget.addonService,
-      addons:widget.addons, library:widget.library,
-      title:track.title, artist:track.artist,
-      album:track.album, artworkUrl:track.artworkUrl, track:track,
-    );
   }
 
   void _playPlaylist(MusicPlaylist playlist) {
