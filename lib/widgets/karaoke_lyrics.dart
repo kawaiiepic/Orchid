@@ -7,9 +7,10 @@ import 'package:flutter/services.dart';
 import '../services/orchid_audio_player.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
+import 'package:super_sliver_list/super_sliver_list.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../services/lyric_beat_pulse.dart';
 import '../services/lyrics_appearance.dart';
 import '../services/lyrics_service.dart';
 import 'lyrics_spring.dart';
@@ -145,9 +146,14 @@ class KaraokeLyrics extends StatefulWidget {
 }
 
 class _KaraokeLyricsState extends State<KaraokeLyrics> with SingleTickerProviderStateMixin {
-  final _scroll = ItemScrollController();
-  final _positions = ItemPositionsListener.create();
+  final _scroll = ScrollController(keepScrollOffset: false);
+  final _list = ListController();
+  final _rowKeys = <int, GlobalKey>{};
   final _appearance = LyricsAppearance.instance;
+  final _beat = LyricBeatPulse();
+  final _beatClock = Stopwatch()..start();
+  StreamSubscription<Object?>? _visualizer;
+  double get _beatTime => _beatClock.elapsedMicroseconds / 1e6;
   Timer? _resumeFollow;
   bool _userScrolling = false;
   int _lastActive = -1;
@@ -166,6 +172,22 @@ class _KaraokeLyricsState extends State<KaraokeLyrics> with SingleTickerProvider
     _appearance.load();
     _appearance.addListener(_onAppearance);
     _ticker = createTicker(_onTick)..start();
+    _listenForBeats();
+  }
+
+  void _listenForBeats() {
+    unawaited(_visualizer?.cancel());
+    _visualizer = null;
+    _beat.reset();
+    if (widget.loading || !(widget.lyrics?.lines.any((line) => line.isInterlude) ?? false)) return;
+    // Miniaudio enables its visualizer only while there are listeners.
+    _visualizer = widget.player.visualizerStream.listen((frame) {
+      if (!widget.player.playing) {
+        _beat.reset();
+        return;
+      }
+      _beat.sample(_beatTime, frame.hz31 * 0.2 + frame.hz63 * 0.5 + frame.hz125 * 0.3);
+    });
   }
 
   void _onAppearance() { if (mounted) setState(() {}); }
@@ -187,9 +209,14 @@ class _KaraokeLyricsState extends State<KaraokeLyrics> with SingleTickerProvider
   void didUpdateWidget(covariant KaraokeLyrics oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.lyrics, widget.lyrics)) {
+      _rowKeys.clear();
       _resumeFollow?.cancel();
       _userScrolling = false;
       _lastActive = -1;
+    }
+    if (!identical(oldWidget.lyrics, widget.lyrics) ||
+        !identical(oldWidget.player, widget.player) || oldWidget.loading != widget.loading) {
+      _listenForBeats();
     }
   }
 
@@ -198,6 +225,9 @@ class _KaraokeLyricsState extends State<KaraokeLyrics> with SingleTickerProvider
     _appearance.removeListener(_onAppearance);
     _ticker.dispose();
     _resumeFollow?.cancel();
+    unawaited(_visualizer?.cancel());
+    _list.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -226,16 +256,21 @@ class _KaraokeLyricsState extends State<KaraokeLyrics> with SingleTickerProvider
           !identical(widget.lyrics, result)) {
         return;
       }
-      if (!_scroll.isAttached) {
+      if (!_scroll.hasClients || !_list.isAttached) {
         _lastActive = -1;
         return;
       }
-      if (!_positions.itemPositions.value.any((p) => p.index == activeIdx)) {
-        // A large seek can target a row that is not built; go there directly.
-        _scroll.jumpTo(index: activeIdx, alignment: 0.35);
-      } else {
-        unawaited(_scroll.scrollTo(index: activeIdx, alignment: 0.35,
+      const alignment = 0.35;
+      final range = _list.visibleRange;
+      final row = _rowKeys[activeIdx]?.currentContext?.findRenderObject();
+      if (row != null && row.attached && range != null &&
+          activeIdx >= range.$1 - 1 && activeIdx <= range.$2 + 1) {
+        // Animate the single viewport in place, even for the next cached row.
+        unawaited(_scroll.position.ensureVisible(row, alignment: alignment,
           duration: const Duration(milliseconds: 320), curve: Curves.easeOutCubic));
+      } else {
+        // Seek directly to distant lyrics without sweeping over intervening lines.
+        _list.jumpToItem(index: activeIdx, scrollController: _scroll, alignment: alignment);
       }
     });
   }
@@ -292,6 +327,7 @@ class _KaraokeLyricsState extends State<KaraokeLyrics> with SingleTickerProvider
     final mediaT = widget.player.position.inMilliseconds / 1000.0;
     final t = mediaT + _presentationLead;
     final focusIdx = result.lineIndexAt(t);
+    final beat = widget.player.playing ? _beat.strengthAt(_beatTime) : 0.0;
     final fontSize = a.fontSize * _pinchScale * widget.fontScale;
     _maybeFollow(focusIdx);
 
@@ -318,15 +354,15 @@ class _KaraokeLyricsState extends State<KaraokeLyrics> with SingleTickerProvider
                 }
                 return false;
               },
-              child: ScrollablePositionedList.builder(
+              child: SuperListView.builder(
                 key: ObjectKey(result),
-                itemScrollController: _scroll,
-                itemPositionsListener: _positions,
-                initialScrollIndex: math.max(0, focusIdx),
+                controller: _scroll,
+                listController: _list,
                 padding: const EdgeInsets.symmetric(vertical: 28),
                 itemCount: result.lines.length,
                 itemBuilder: (context, i) {
                 final line = result.lines[i];
+                final rowKey = _rowKeys.putIfAbsent(i, GlobalKey.new);
                 final isFocus = i == focusIdx;
                 final distance = focusIdx < 0 ? 0 : (i - focusIdx).abs();
                 final lineState = _state(t, line.start, line.end);
@@ -342,11 +378,13 @@ class _KaraokeLyricsState extends State<KaraokeLyrics> with SingleTickerProvider
                   final active = line.activeAt(t);
                   final preHidden = t > line.end - _Curves.preHiddenDots;
                   return IgnorePointer(
+                    key: rowKey,
                     ignoring: !active,
                     child: Opacity(
                       opacity: (active || distance <= 1) ? 1 : 0,
                       child: _InterludeDots(
                         dots: line.interludeDots, t: t, active: active && !preHidden,
+                        beat: active && !preHidden ? beat : 0,
                         dt: _lastDt, simple: a.simpleMode, glowScale: a.glowScale,
                       ),
                     ),
@@ -384,6 +422,7 @@ class _KaraokeLyricsState extends State<KaraokeLyrics> with SingleTickerProvider
                 // beside short lines, the space between lines) is one click
                 // target, and the cursor shows it.
                 return RepaintBoundary(
+                  key: rowKey,
                   child: MouseRegion(
                       cursor: SystemMouseCursors.click,
                       child: GestureDetector(
@@ -427,7 +466,8 @@ class _InterludeDots extends StatefulWidget {
   final double dt;
   final bool simple;
   final double glowScale;
-  const _InterludeDots({required this.dots, required this.t, required this.active, required this.dt, required this.simple, required this.glowScale});
+  final double beat;
+  const _InterludeDots({required this.dots, required this.t, required this.active, required this.dt, required this.simple, required this.glowScale, required this.beat});
   @override
   State<_InterludeDots> createState() => _InterludeDotsState();
 }
@@ -445,10 +485,11 @@ class _InterludeDotsState extends State<_InterludeDots> {
     _groupScale += (targetGroup - _groupScale) * (1 - math.exp(-dt / (widget.active ? 0.3 : 0.4)));
     if (!_groupScale.isFinite) _groupScale = targetGroup;
     final scheme = Theme.of(context).colorScheme;
+    final pulseScale = widget.simple ? 1.0 : 1.0 + 0.16 * widget.beat;
     return Opacity(
       opacity: _safe01(_groupScale, 0.0),
       child: Transform.scale(
-        scale: _safeScale(0.85 + 0.15 * (_groupScale.isFinite ? _groupScale : 0)),
+        scale: _safeScale((0.85 + 0.15 * _groupScale) * pulseScale),
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 12),
           child: Row(
@@ -466,7 +507,8 @@ class _InterludeDotsState extends State<_InterludeDots> {
                   final (sc, y, gl) = widget.simple
                       ? (1.0, 0.0, 0.0)
                       : _springs[i].step(scaleGoal: _Curves.dotScale.at(p), yGoal: _Curves.dotYOffset.at(p), glowGoal: _Curves.dotGlow.at(p), dt: dt);
-                  final op = _Curves.dotOpacity.at(p);
+                  final baseOpacity = _Curves.dotOpacity.at(p);
+                  final op = baseOpacity + (1 - baseOpacity) * 0.45 * widget.beat;
                   return Transform.translate(
                     offset: Offset(0, _safeOffset(-y * 22)),
                     child: Transform.scale(

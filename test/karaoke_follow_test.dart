@@ -1,19 +1,130 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:miniaudio_player/miniaudio_player.dart' show VisualizerData;
 import 'package:orchid/services/lyrics_service.dart';
 import 'package:orchid/services/orchid_audio_player.dart';
 import 'package:orchid/widgets/karaoke_lyrics.dart';
-import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
+import 'package:super_sliver_list/super_sliver_list.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _ClockPlayer extends OrchidAudioPlayer {
   Duration time = Duration.zero;
+  bool playingNow = false;
+  final frames = StreamController<VisualizerData>.broadcast();
 
   @override
   Duration get position => time;
+
+  @override
+  bool get playing => playingNow;
+
+  @override
+  Stream<VisualizerData> get visualizerStream => frames.stream;
+
+  @override
+  Future<void> dispose() async {
+    await frames.close();
+    await super.dispose();
+  }
 }
 
 void main() {
+  testWidgets('interlude dots react to local audio and stop pulsing on pause',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final player = _ClockPlayer()
+      ..time = const Duration(seconds: 1)
+      ..playingNow = true;
+    addTearDown(player.dispose);
+    const lyrics = LyricsResult(hasSync: true, lines: [
+      LyricLine(start: 0, end: 6, isInterlude: true, interludeDots: [
+        LyricSyllable(text: '•', start: 0, end: 2),
+        LyricSyllable(text: '•', start: 2, end: 4),
+        LyricSyllable(text: '•', start: 4, end: 5.5),
+      ]),
+      LyricLine(start: 6, end: 8, plainText: 'First lyric'),
+    ]);
+    await tester.pumpWidget(ShadcnApp(
+        home: Scaffold(
+      child: KaraokeLyrics(player: player, lyrics: lyrics),
+    )));
+    final dots = find
+        .ancestor(of: find.text('•').first, matching: find.byType(Row))
+        .first;
+    for (var i = 0; i < 15; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(player.frames.hasListener, isTrue);
+    final restingWidth = tester.getRect(dots).width;
+    player.frames.add(VisualizerData.empty());
+    await tester.pump();
+    player.frames.add(const VisualizerData(
+      bands: [0.3, 0.6, 0.4],
+      rms: 0.4,
+      peak: 0.6,
+      left: 0.4,
+      right: 0.4,
+    ));
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(tester.getRect(dots).width, greaterThan(restingWidth * 1.05));
+    player.playingNow = false;
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(
+        tester.getRect(dots).width, closeTo(restingWidth, restingWidth * 0.02));
+    await tester.pumpWidget(const SizedBox.shrink());
+    expect(player.frames.hasListener, isFalse);
+  });
+
+  testWidgets('consecutive lyric changes never scroll back toward the top',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final player = _ClockPlayer()..time = const Duration(milliseconds: 10025);
+    addTearDown(player.dispose);
+    final lyrics = LyricsResult(
+      hasSync: true,
+      lines: List.generate(
+          150,
+          (i) => LyricLine(
+                start: i * 0.2,
+                end: (i + 1) * 0.2,
+                plainText: i.isOdd
+                    ? 'Lyric $i with a few extra words to wrap'
+                    : 'Lyric $i',
+              )),
+    );
+    await tester.pumpWidget(ShadcnApp(
+        home: Scaffold(
+            child: Center(
+      child: SizedBox(
+          width: 320,
+          height: 220,
+          child: KaraokeLyrics(player: player, lyrics: lyrics)),
+    ))));
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    final viewport = find.byType(SuperListView);
+    final scroll = tester.widget<SuperListView>(viewport).controller!;
+    final start = scroll.offset;
+    expect(start, greaterThan(500));
+    var previous = start;
+    // Retarget before each 320 ms animation can complete.
+    for (var i = 0; i < 40; i++) {
+      player.time += const Duration(milliseconds: 40);
+      await tester.pump(const Duration(milliseconds: 40));
+      expect(scroll.offset, greaterThanOrEqualTo(previous - 0.5));
+      expect(find.text('Lyric 0'), findsNothing);
+      previous = scroll.offset;
+    }
+    expect(previous, greaterThan(start + 100));
+    expect(
+        tester
+            .getRect(viewport)
+            .contains(tester.getCenter(find.text('Lyric 58'))),
+        isTrue);
+  });
   testWidgets('lyrics follow a seek to a line outside the built viewport',
       (tester) async {
     SharedPreferences.setMockInitialValues({});
@@ -35,7 +146,7 @@ void main() {
       height: 220,
       child: KaraokeLyrics(player: player, lyrics: lyrics),
     )))));
-    final viewport = find.byType(ScrollablePositionedList);
+    final viewport = find.byType(SuperListView);
     expect(find.text('Lyric number 100'), findsNothing);
     player.time = const Duration(seconds: 201);
     await tester.pump(const Duration(milliseconds: 16));

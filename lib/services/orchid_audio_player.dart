@@ -51,6 +51,7 @@ class OrchidAudioPlayer {
   Stream<String> get trackTransitions => _nextTracks.stream;
   Stream<OrchidPlayerState> get playerStateStream => _state.stream;
   Stream<Duration> get positionStream => engine.stream.position;
+  Stream<mini.VisualizerData> get visualizerStream => engine.stream.visualizer;
   Stream<Duration?> get durationStream =>
       engine.stream.duration.map((v) => v == Duration.zero ? null : v);
   Stream<Duration> get bufferedPositionStream => engine.stream.bufferedPosition;
