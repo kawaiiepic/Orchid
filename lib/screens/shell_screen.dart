@@ -150,10 +150,18 @@ class _ShellScreenState extends State<ShellScreen>{
  void _trackChanged(){
   final failure=_player.error;
   if(failure!=null && failure!=_lastPlaybackError && mounted && _account.signedIn) {
+   final title = _player.current?.title;
    showToast(context:context, location:ToastLocation.topCenter,
-     builder:(context, overlay) =>
-     const Card(child:Padding(padding:EdgeInsets.all(14),
-       child:Text('Could not load this song. Try again or choose another track.'))));
+     builder:(context, overlay) => Card(child:ConstrainedBox(
+       constraints: const BoxConstraints(maxWidth: 420),
+       child: Padding(padding: const EdgeInsets.all(14),
+         child: Column(mainAxisSize: MainAxisSize.min,
+           crossAxisAlignment: CrossAxisAlignment.start, children: [
+             Text(title == null ? 'Could not play song' : 'Could not play “$title”',
+               maxLines: 2, overflow: TextOverflow.ellipsis).semiBold(),
+             const SizedBox(height: 4),
+             Text(failure),
+           ])))));
   }
   _lastPlaybackError=failure;
   if(_trackGeneration==_player.lyricsGeneration)return;

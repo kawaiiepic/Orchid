@@ -33,7 +33,10 @@ void main() {
       expect(find.byType(FullPlayerScreen), findsOneWidget);
     }
 
+    player.error = 'Test source denied the stream request (HTTP 403).';
     await open();
+    expect(find.textContaining('HTTP 403'), findsOneWidget);
+    expect(find.text('Retry'), findsOneWidget);
     await tester.tap(find.text('Minimize'));
     await tester.pumpAndSettle();
     expect(find.byType(FullPlayerScreen), findsNothing);

@@ -8,6 +8,7 @@ import 'orchid_account.dart';
 import '../models/addon.dart';
 import './internal_addons/spotify_addon_service.dart';
 import 'search_ranker.dart';
+import 'playback_failure.dart';
 
 class AddonService {
   static const _itunesSearch = 'https://itunes.apple.com/search';
@@ -278,7 +279,6 @@ class AddonService {
     _log(
       'resolvePlayback "${track.title}" – ${track.artist} '
       'source=${track.sourceName} fromStreamAddon=${track.fromStreamAddon} '
-      'addonBase=${track.addonBaseUrl} id=${track.id} '
       'preview=${track.previewUrl != null}',
     );
 
@@ -288,7 +288,7 @@ class AddonService {
     for (final a in streamAddons) {
       _log(
         '  stream addon ${a.manifest.name} search=${a.manifest.canSearch} '
-        '${a.baseUrl} resources=${a.manifest.resources}',
+        'resources=${a.manifest.resources}',
       );
     }
 
@@ -296,17 +296,18 @@ class AddonService {
       _log('no stream addons installed');
     }
 
+    PlaybackFailure? failure;
+
     // 1) Track already tied to a stream addon
     if (track.fromStreamAddon &&
         track.addonBaseUrl != null &&
         track.addonBaseUrl!.isNotEmpty) {
-      _log('step1: direct stream from ${track.addonBaseUrl} id=${track.id}');
+      _log('step1: direct stream from ${track.sourceName}');
       try {
-        final info = await _streamFromAddon(track.addonBaseUrl!, track.id);
-        _log('step1 OK via ${info.via}');
-        return info;
+        return await _streamFromAddon(track.addonBaseUrl!, track.id);
       } catch (e) {
-        _log('step1 FAILED: $e');
+        failure = PlaybackFailure.source(track.sourceName, e);
+        _log('step1 FAILED: $failure');
       }
     } else {
       _log('step1 skipped (not from stream addon)');
@@ -327,13 +328,12 @@ class AddonService {
           _log('step2 ${addon.manifest.name}: no match');
           continue;
         }
-        _log('step2 ${addon.manifest.name}: matched id=$matched → stream');
-        final info = await _streamFromAddon(addon.baseUrl, matched);
-        _log('step2 OK via ${info.via} url=${info.url.substring(0, info.url.length.clamp(0, 80))}…');
-        return info;
+        _log('step2 ${addon.manifest.name}: matched track → stream');
+        return await _streamFromAddon(addon.baseUrl, matched);
       } catch (e) {
-        _log('step2 ${addon.manifest.name} FAILED: $e');
-        continue;
+        final cause = PlaybackFailure.source(addon.manifest.name, e);
+        failure ??= cause;
+        _log('step2 FAILED: $cause');
       }
     }
 
@@ -349,7 +349,9 @@ class AddonService {
     }
 
     _log('step3: no preview either — giving up');
-    throw Exception('No stream addon could play this track');
+    throw failure ?? (streamAddons.isEmpty
+        ? const PlaybackFailure('No streaming add-on is installed and this song has no preview. Add one in Settings → Sources.')
+        : const PlaybackFailure('None of your streaming add-ons found this song, and there is no preview. Try a different version or source.'));
   }
 
   // Retry only transient transport failures, not valid 'not found' answers.
@@ -365,7 +367,7 @@ class AddonService {
         _log('Temporary source HTTP ${response.statusCode}; retry ${attempt + 1}/2');
       } catch (e) {
         if (attempt == 2) rethrow;
-        _log('Temporary source error: $e; retry ${attempt + 1}/2');
+        _log('Temporary source error (${e.runtimeType}); retry ${attempt + 1}/2');
       }
       await Future<void>.delayed(Duration(milliseconds: 450 * (attempt + 1)));
     }
@@ -388,14 +390,10 @@ class AddonService {
     final uri = Uri.parse('${addon.baseUrl}/search').replace(
       queryParameters: {'q': query},
     );
-    _log('  GET $uri');
-    final res = await _client.get(uri).timeout(const Duration(seconds: 12));
+    final res = await _getWithRetry(uri);
     _log('  ${addon.manifest.name} match-search HTTP ${res.statusCode}');
     if (res.statusCode != 200) {
-      final snippet =
-          res.body.length > 180 ? '${res.body.substring(0, 180)}…' : res.body;
-      _log('  body: $snippet');
-      return null;
+      throw AddonRequestFailure('search', res.statusCode);
     }
 
     final body = jsonDecode(res.body) as Map<String, dynamic>;
@@ -456,23 +454,15 @@ class AddonService {
 
   Future<StreamInfo> _streamFromAddon(String baseUrl, String id) async {
     final uri = Uri.parse('$baseUrl/stream/${Uri.encodeComponent(id)}');
-    _log('  GET $uri');
     final res = await _getWithRetry(uri);
     _log('  stream HTTP ${res.statusCode}');
     if (res.statusCode != 200) {
-      final snippet =
-          res.body.length > 200 ? '${res.body.substring(0, 200)}…' : res.body;
-      _log('  stream body: $snippet');
-      throw Exception('stream HTTP ${res.statusCode}');
+      throw AddonRequestFailure('stream', res.statusCode);
     }
     final body = jsonDecode(res.body) as Map<String, dynamic>;
-    _log('  stream keys: ${body.keys.toList()}');
-    if (body['url'] is! String || (body['url'] as String).isEmpty) {
-      _log(
-        '  no direct url — client-resolved or unexpected payload '
-        '(playback may need X-Eclipse-Access / client resolve)',
-      );
-      throw Exception('Addon returned no direct url (client-resolved?)');
+    final url = body['url'];
+    if (url is! String || url.trim().isEmpty) {
+      throw const PlaybackFailure('The add-on didn’t provide a playable audio link. Try another source.');
     }
     return StreamInfo.fromJson(body, via: baseUrl);
   }

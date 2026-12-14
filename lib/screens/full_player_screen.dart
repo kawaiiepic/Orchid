@@ -481,6 +481,7 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
                                                 size: 27, color: secondary)),
                                       ),
                                   ]),
+                                  _playbackFailure(),
                                   SizedBox(height: compact ? 12 : 20),
                                   _mobileProgress(),
                                   SizedBox(height: compact ? 16 : 24),
@@ -839,6 +840,31 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
     );
   }
 
+  Widget _playbackFailure() {
+    final failure = widget.player.error;
+    if (failure == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Semantics(
+        liveRegion: true,
+        child: Card(
+            child: Padding(
+          padding: const EdgeInsets.all(10),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('Could not play this song').semiBold(),
+            const SizedBox(height: 4),
+            Text(failure).small(),
+            const SizedBox(height: 8),
+            OutlineButton(
+                onPressed: widget.player.togglePlayPause,
+                child: const Text('Retry')),
+          ]),
+        )),
+      ),
+    );
+  }
+
   Widget _desktopControls(TrackResult? track, double width) => SizedBox(
         width: width,
         child:
@@ -878,6 +904,7 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
             _desktopButton(
                 LucideIcons.ellipsis, 'Artwork settings', _showOptions),
           ]),
+          _playbackFailure(),
           const SizedBox(height: 8),
           _mobileProgress(),
           Center(

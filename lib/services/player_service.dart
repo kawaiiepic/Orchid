@@ -9,6 +9,7 @@ import '../models/addon.dart';
 import 'addon_service.dart';
 import 'lyrics_appearance.dart';
 import 'lyrics_service.dart';
+import 'playback_failure.dart';
 
 enum OrchidRepeatMode { off, all, one }
 
@@ -251,7 +252,7 @@ class PlayerService extends ChangeNotifier {
       if (_disposed) return;
       notifyListeners();
       if (state.processingState == OrchidProcessingState.completed &&
-          !_autoAdvancing && !resolving &&
+          !_autoAdvancing && !resolving && error == null &&
           (hasNext || repeatMode == OrchidRepeatMode.one)) {
         _autoAdvancing = true;
         unawaited(_advanceAfterCompletion());
@@ -591,13 +592,10 @@ class PlayerService extends ChangeNotifier {
       streamUrl=stream.url;
       await player.setVolume(volume);
       if (_disposed || generation != lyricsGeneration) return;
+      await player.play().timeout(const Duration(seconds: 20));
+      if (_disposed || generation != lyricsGeneration) return;
       _needsLoad = false;
-      unawaited(player.play().then<void>((_) => _rememberTrack(track)).catchError((Object e) {
-        if (_disposed || generation != lyricsGeneration) return;
-        _needsLoad = true;
-        error = 'Playback failed: $e';
-        notifyListeners();
-      }));
+      unawaited(_rememberTrack(track));
       resolving = false;
       notifyListeners();
 
@@ -610,16 +608,25 @@ class PlayerService extends ChangeNotifier {
       } else {
         unawaited(_beginNewRecommendations());
       }
-    } catch (e) {
-      if (!_disposed && generation == lyricsGeneration) {
-        _needsLoad = true;
-        resolving = false;
-        lyricsLoading = false;
-        error = 'Playback failed: $e';
-        notifyListeners();
-      }
-      rethrow;
+    } catch (e, stack) {
+      if (_disposed || generation != lyricsGeneration) return;
+      final failure = e is PlaybackFailure ? e : playingVia != null
+          ? PlaybackFailure.audio(e, source: playingVia)
+          : e is TimeoutException
+              ? const PlaybackFailure('Looking up the song timed out. Try again.')
+              : const PlaybackFailure('Could not find a playable stream. Try again or use another source.');
+      _reportPlaybackFailure(failure);
+      Error.throwWithStackTrace(failure, stack);
     }
+  }
+
+  void _reportPlaybackFailure(PlaybackFailure failure) {
+    _needsLoad = true;
+    resolving = false;
+    lyricsLoading = false;
+    streamUrl = null;
+    error = failure.message;
+    notifyListeners();
   }
 
   String _trackKey(TrackResult track)=>'${track.sourceId}|${track.id}';
@@ -729,19 +736,24 @@ class PlayerService extends ChangeNotifier {
   }
 
   Future<void> togglePlayPause() async {
-    if (resolving || current == null) return;
+    if (_disposed || resolving || current == null) return;
+    if (_needsLoad) {
+      // _loadAndPlay already publishes the detailed failure for this retry.
+      try { await _loadAndPlay(current!); } on PlaybackFailure { return; }
+      return;
+    }
+    final generation = lyricsGeneration;
     try {
-      if (_needsLoad) {
-        await _loadAndPlay(current!);
-      } else if (player.playing) {
+      if (player.playing) {
         await player.pause();
       } else {
         await player.play();
       }
     } catch (e) {
-      if (_disposed) return;
-      _needsLoad = true;
-      error = 'Playback failed: $e';
+      if (!_disposed && generation == lyricsGeneration) {
+        _reportPlaybackFailure(PlaybackFailure.audio(e, source: playingVia));
+      }
+      return;
     }
     if (!_disposed) notifyListeners();
   }
