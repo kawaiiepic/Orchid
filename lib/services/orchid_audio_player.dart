@@ -81,6 +81,11 @@ class OrchidAudioPlayer {
         data: key,
       ),
     ]);
+    // Use the native phase snapshot, not the asynchronous UI telemetry. An
+    // unsuccessful open used to look like an ordinary paused track.
+    if (engine.state.phase == mini.EnginePhase.error) {
+      throw StateError('The audio engine could not open the stream');
+    }
     _emitState();
   }
 
@@ -102,7 +107,12 @@ class OrchidAudioPlayer {
   }
 
   Future<void> nextPrepared() => engine.action.next();
-  Future<void> play() => engine.action.play();
+  Future<void> play() async {
+    await engine.action.play();
+    if (engine.state.phase == mini.EnginePhase.error) {
+      throw StateError('The audio engine could not start playback');
+    }
+  }
   Future<void> pause() => engine.action.pause();
   Future<void> stop() => engine.action.stop();
   Future<void> seek(Duration value) => engine.action.seek(value);

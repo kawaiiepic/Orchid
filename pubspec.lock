@@ -545,8 +545,8 @@ packages:
     dependency: "direct main"
     description:
       path: "."
-      ref: "5e1631747507efc8e5137517f1008269818db116"
-      resolved-ref: "5e1631747507efc8e5137517f1008269818db116"
+      ref: "1d2870b422c2d290f139f3b856d0a86d54c7f065"
+      resolved-ref: "1d2870b422c2d290f139f3b856d0a86d54c7f065"
       url: "https://github.com/kawaiiepic/miniaudio_player.git"
     source: git
     version: "3.0.2"

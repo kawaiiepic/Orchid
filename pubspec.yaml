@@ -25,7 +25,7 @@ dependencies:
   miniaudio_player:
     git:
       url: https://github.com/kawaiiepic/miniaudio_player.git
-      ref: 5e1631747507efc8e5137517f1008269818db116
+      ref: 1d2870b422c2d290f139f3b856d0a86d54c7f065
   audio_service: ^0.18.19
 
   shared_preferences: ^2.3.3
