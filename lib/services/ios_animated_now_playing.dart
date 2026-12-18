@@ -40,7 +40,7 @@ class IosAnimatedNowPlaying {
     if (_lastRefresh != null &&
         now.difference(_lastRefresh!) < const Duration(seconds: 3)) return;
     _lastRefresh = now;
-    _scheduleRefresh(id);
+    _scheduleRefresh(id!);
   }
 
   void _scheduleRefresh(String id) {
