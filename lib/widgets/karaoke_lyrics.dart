@@ -80,7 +80,6 @@ class _Curves {
   static final glow = _Spline([(0, 0), (0.12, 1), (0.55, 1), (1, 0)]);
   static final letterScale = _Spline([(0, 0.9), (0.55, 1.32), (1, 1.04)]);
   static final letterYOffset = _Spline([(0, 1.0 / 100), (0.9, -(1.0 / 48)), (1, 0)]);
-  static final lineGlow = _Spline([(0, 0), (0.5, 1), (1, 0)]);
   static final dotScale = _Spline([(0, 0.75), (0.7, 1.05), (1, 1)]);
   static final dotYOffset = _Spline([(0, 0), (0.9, -0.12), (1, 0)]);
   static final dotGlow = _Spline([(0, 0), (0.6, 1), (1, 1)]);
@@ -101,7 +100,6 @@ class _Curves {
   static const simpleFillFade = 0.5;
   static const preHiddenDots = 0.5;
   static const emphasizeEndSub = 0.25;
-  static const activeLineScale = 1.12;
 }
 
 double _progress(double t, double start, double end) {
@@ -190,7 +188,10 @@ class _KaraokeLyricsState extends State<KaraokeLyrics> with SingleTickerProvider
     });
   }
 
-  void _onAppearance() { if (mounted) setState(() {}); }
+  void _onAppearance() {
+    // Font and spacing changes can move the current line out of view.
+    if (mounted) setState(() => _lastActive = -1);
+  }
 
   void _onTick(Duration elapsed) {
     final rawDt = _lastTick == Duration.zero ? 1 / 60 : (elapsed - _lastTick).inMicroseconds / 1e6;
@@ -338,8 +339,11 @@ class _KaraokeLyricsState extends State<KaraokeLyrics> with SingleTickerProvider
         child: GestureDetector(
           onScaleStart: (_) => _basePinch = _pinchScale,
           onScaleUpdate: (d) {
-            if (d.pointerCount >= 2) setState(() => _pinchScale = (_basePinch * d.scale).clamp(0.7, 2.2));
+            if (d.pointerCount >= 2) {
+              setState(() => _pinchScale = (_basePinch * d.scale).clamp(0.7, 2.2));
+            }
           },
+          onScaleEnd: (_) => setState(() => _lastActive = -1),
           child: Listener(
             onPointerSignal: (event) {
               if (event is PointerScrollEvent) _pauseFollow();
@@ -400,6 +404,7 @@ class _KaraokeLyricsState extends State<KaraokeLyrics> with SingleTickerProvider
                 final bright = a.inactiveBrightness.isFinite ? a.inactiveBrightness : 1.0;
                 opacity = _safe01(1 - (1 - opacity) * (2 - bright), 0.5);
                 if (opacity < 0.05) opacity = 0.05;
+                if (!line.hasSyllables && isFocus) opacity = 1.0;
 
                 final blur = (a.blurEnabled && !isFocus && distance > 1)
                     ? math.min(_Curves.blurMultiplier * (distance - 1), _Curves.maxBlur) * a.blurScale
@@ -534,7 +539,7 @@ class _InterludeDotsState extends State<_InterludeDots> {
   }
 }
 
-enum _GlowKind { syllable, letter, line }
+enum _GlowKind { syllable, letter }
 
 class _LyricLineView extends StatelessWidget {
   final LyricLine line;
@@ -571,22 +576,18 @@ class _LyricLineView extends StatelessWidget {
 
     Widget body;
     if (!line.hasSyllables) {
-      final p = isPast ? 1.0 : (isActiveLine ? _progress(t, line.start, line.end) : 0.0);
-      final gradient = isPast ? 1.0 : (isActiveLine ? p : -0.2);
-      final glow = appearance.simpleMode ? 0.0 : (isActiveLine ? _Curves.lineGlow.at(p) : 0.0) * appearance.glowScale;
-      final scale = isActiveLine ? _Curves.activeLineScale : 1.0;
-      body = AnimatedScale(
-        scale: scale,
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeOutCubic,
-        alignment: centered ? Alignment.center : (line.oppositeAligned ? Alignment.centerRight : Alignment.centerLeft),
-        child: _FilledText(
-          text: line.text, fontSize: fontSize, fontWeight: appearance.weight, gradient: gradient,
-          lit: appearance.simpleMode ? _Curves.simpleLeadLit : _Curves.leadLit,
-          unlit: appearance.simpleMode ? _Curves.simpleLeadUnlit : _Curves.leadUnlit,
-          fade: appearance.simpleMode ? _Curves.simpleFillFade : _Curves.fillFade,
-          glow: glow, glowKind: _GlowKind.line,
-          textAlign: centered ? TextAlign.center : (line.oppositeAligned ? TextAlign.right : TextAlign.left),
+      // A line timestamp gives no word timing. Highlight the whole row
+      // without scaling past its layout bounds or dimming wrapped words.
+      body = Text(
+        line.text,
+        textAlign: centered
+            ? TextAlign.center
+            : (line.oppositeAligned ? TextAlign.right : TextAlign.left),
+        style: TextStyle(
+          fontSize: fontSize,
+          fontWeight: appearance.weight,
+          color: Theme.of(context).colorScheme.foreground,
+          height: 1.3,
         ),
       );
     } else {
@@ -780,10 +781,10 @@ class _EmphasizedWord extends StatelessWidget {
 class _FilledText extends StatelessWidget {
   final String text; final double fontSize; final FontWeight fontWeight; final double gradient; final double lit; final double unlit; final double fade; final double glow; final _GlowKind glowKind; final TextAlign textAlign;
   const _FilledText({required this.text, required this.fontSize, required this.fontWeight, required this.gradient, required this.lit, required this.unlit, required this.fade, required this.glow, required this.glowKind, this.textAlign = TextAlign.left});
-  double _glowRadius() => switch (glowKind) { _GlowKind.syllable => (4 + 2 * glow) / 2, _GlowKind.letter => (4 + 12 * glow) / 2, _GlowKind.line => (4 + 8 * glow) / 2 };
+  double _glowRadius() => switch (glowKind) { _GlowKind.syllable => (4 + 2 * glow) / 2, _GlowKind.letter => (4 + 12 * glow) / 2 };
   double _glowOpacity() {
     if (!glow.isFinite) return 0.0;
-    final v = switch (glowKind) { _GlowKind.syllable => glow * 0.35, _GlowKind.letter => glow * 1.85, _GlowKind.line => glow * 0.5 };
+    final v = switch (glowKind) { _GlowKind.syllable => glow * 0.35, _GlowKind.letter => glow * 1.85 };
     return _safe01(v, 0.0);
   }
   @override

@@ -357,10 +357,10 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
                           final compact = constraints.maxHeight < 690;
                           return SingleChildScrollView(
                             physics: const ClampingScrollPhysics(),
-                            padding: const EdgeInsets.fromLTRB(26, 12, 26, 20),
+                            padding: const EdgeInsets.fromLTRB(26, 0, 26, 20),
                             child: ConstrainedBox(
                               constraints: BoxConstraints(
-                                  minHeight: (constraints.maxHeight - 32)
+                                  minHeight: (constraints.maxHeight - 20)
                                       .clamp(0.0, double.infinity)),
                               child: Column(
                                 mainAxisAlignment:
@@ -375,8 +375,9 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
                                       behavior: HitTestBehavior.opaque,
                                       child: SizedBox(
                                           width: 90,
-                                          height: 36,
-                                          child: Center(
+                                          height: 44,
+                                          child: Align(
+                                            alignment: const Alignment(0, -.6),
                                             child: Container(
                                               width: 40,
                                               height: 5,
@@ -395,13 +396,13 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
                                           ? DecoratedBox(
                                               decoration: BoxDecoration(
                                                   color:
-                                                      const Color(0xC0101113),
+                                                      const Color(0xDC101113),
                                                   borderRadius:
                                                       BorderRadius.circular(
                                                           16)),
                                               child: Padding(
                                                   padding:
-                                                      const EdgeInsets.all(8),
+                                                      const EdgeInsets.fromLTRB(16, 8, 16, 4),
                                                   child: _lyricsBody()),
                                             )
                                           : const SizedBox.expand()),

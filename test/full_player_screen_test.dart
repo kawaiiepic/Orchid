@@ -47,8 +47,14 @@ void main() {
     expect(find.byType(FullPlayerScreen), findsNothing);
 
     tester.view.physicalSize = const Size(390, 844);
+    tester.view.padding = const FakeViewPadding(top: 59);
+    addTearDown(tester.view.resetPadding);
     await tester.pumpAndSettle();
     await open();
+    final handle = find.bySemanticsLabel('Minimize player');
+    final bar = find.descendant(of: handle, matching: find.byType(Container));
+    expect(tester.getCenter(bar).dy, inInclusiveRange(59, 73));
+    expect(tester.getSize(handle).height, greaterThanOrEqualTo(44));
     expect(find.byType(ShaderMask), findsWidgets);
     await tester.tap(find.bySemanticsLabel('Minimize player'));
     await tester.pumpAndSettle();
