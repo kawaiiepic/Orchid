@@ -148,6 +148,7 @@ void main() {
     )))));
     final viewport = find.byType(SuperListView);
     expect(find.text('Lyric number 100'), findsNothing);
+    player.playingNow = true;
     player.time = const Duration(seconds: 201);
     await tester.pump(const Duration(milliseconds: 16));
     for (var i = 0; i < 6; i++) {
@@ -156,6 +157,12 @@ void main() {
     final line = find.text('Lyric number 100');
     expect(line, findsOneWidget);
     expect(tester.getRect(viewport).contains(tester.getCenter(line)), isTrue);
+
+    // Line-only providers should highlight all words at the same size.
+    expect(find.ancestor(of: line, matching: find.byType(AnimatedScale)),
+        findsNothing);
+    expect(find.ancestor(of: line, matching: find.byType(ShaderMask)),
+        findsNothing);
 
     await tester.drag(viewport, const Offset(0, -85));
     await tester.pump(const Duration(milliseconds: 300));
