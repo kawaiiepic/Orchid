@@ -254,7 +254,7 @@ class _ShellScreenState extends State<ShellScreen>{
     final detail = route == orchidMusicDetailRoute || route == orchidAlbumRoute;
     final compact = hasTrack && (detail || _iosDockCollapsed ||
       (page == 2 && _libraryDetail) || (page == 4 && _selectedPlaylistId != null));
-    final light = route != orchidMusicDetailRoute;
+    final light = OrchidStyle.isPaper(context) && route != orchidMusicDetailRoute;
     final tint = light ? OrchidStyle.libraryPaper : OrchidStyle.ink;
     return Stack(children: [
      Positioned.fill(child: IgnorePointer(child: DecoratedBox(decoration: BoxDecoration(
@@ -320,9 +320,9 @@ class _ShellScreenState extends State<ShellScreen>{
            onTap:_openSettings,
            child:ClipOval(child:SizedBox(width:36,height:36,
             child:_account.avatarUrl==null
-             ? const ColoredBox(
-                color:OrchidStyle.inset,
-                child:Icon(LucideIcons.user,color:OrchidStyle.libraryAccent,size:20))
+             ? ColoredBox(
+                color:Theme.of(context).colorScheme.muted,
+                child:const Icon(LucideIcons.user,color:OrchidStyle.libraryAccent,size:20))
              : Image.network(_account.avatarUrl!,fit:BoxFit.cover,
                errorBuilder:(_,__,___)=>const Icon(
                 LucideIcons.user,color:OrchidStyle.lilac,size:20)),
@@ -342,14 +342,14 @@ class _ShellScreenState extends State<ShellScreen>{
    child:Column(
     crossAxisAlignment:CrossAxisAlignment.start,
     children:[
-     Text(greeting,style:const TextStyle(
-      color:Color(0xFF9D90AF),fontSize:12)),
+     Text(greeting,style:TextStyle(
+      color:Theme.of(context).colorScheme.mutedForeground,fontSize:12)),
      const SizedBox(height:5),
      Text(_account.username ?? 'Your music',
       style:TextStyle(
         fontSize:_isDesktopLayout(context) ? 27 : 22,
         fontWeight:FontWeight.w700,
-        color:const Color(0xFFF7EDFF))),
+        color:Theme.of(context).colorScheme.foreground)),
     ],
    ),
   );
@@ -523,7 +523,7 @@ class _ShellScreenState extends State<ShellScreen>{
     const leftContent=sidebarWidth+gutter*2;
     return Scaffold(
       child:Container(
-        color: OrchidStyle.ink,
+        color: Theme.of(context).colorScheme.background,
         child:Stack(children:[
           // Keep the scrollable content behind the floating player so
           // Liquid Glass can sample actual artwork and rows, not empty space.
@@ -567,7 +567,7 @@ class _ShellScreenState extends State<ShellScreen>{
   return Scaffold(
    resizeToAvoidBottomInset: false,
    child:Container(
-    color: OrchidStyle.ink,
+    color: Theme.of(context).colorScheme.background,
     child:Stack(children:[
      // Keep content scrollable above the keyboard, but let scrollables
      // paint behind the system bottom inset and the floating dock.

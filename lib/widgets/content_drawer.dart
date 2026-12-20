@@ -41,7 +41,7 @@ void showContentDrawer(
           ),
         ]);
       return paper ? OrchidMusicSurface(child: page)
-          : ColoredBox(color: OrchidStyle.ink, child: page);
+          : OrchidArtworkTheme(child: ColoredBox(color: OrchidStyle.ink, child: page));
     }
     return SafeArea(
       bottom: false,
@@ -78,16 +78,17 @@ void dismissContentDrawer(BuildContext context) {
 
 /// The expanded music player is deliberately above the entire app shell.
 void showFullScreenPlayer(BuildContext context, WidgetBuilder builder) {
+  Widget player(BuildContext _) => OrchidArtworkTheme(child: Builder(builder: builder));
   final navigator = Navigator.of(context, rootNavigator: true);
   if (MediaQuery.sizeOf(context).shortestSide >= 600) {
-    navigator.push(ShadcnPageRoute<void>(builder: builder));
+    navigator.push(ShadcnPageRoute<void>(builder: player));
     return;
   }
   // Keep the previous route painted so the home screen is revealed as the
   // fullscreen player follows the finger.
   navigator.push(PageRouteBuilder<void>(
     opaque: false,
-    pageBuilder: (context, animation, secondaryAnimation) => builder(context),
+    pageBuilder: (context, animation, secondaryAnimation) => player(context),
     transitionsBuilder: (context, animation, secondaryAnimation, child) =>
         SlideTransition(
       position: Tween(begin: const Offset(0, 1), end: Offset.zero)
@@ -116,10 +117,12 @@ void showOrchidActionDrawer(
     ),
     builder: (sheetContext) => SizedBox(
       height: MediaQuery.sizeOf(sheetContext).height * fraction,
-      child: builder(
-        sheetContext,
-        () => Navigator.of(sheetContext, rootNavigator: true).pop(),
-      ),
+      child: OrchidArtworkTheme(child: Builder(
+        builder: (context) => builder(
+          context,
+          () => Navigator.of(sheetContext, rootNavigator: true).pop(),
+        ),
+      )),
     ),
   );
 }

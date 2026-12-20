@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'package:flutter/widgets.dart' as fw;
-import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import '../services/spotify_service.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 import '../widgets/orchid_hover_zoom.dart';
@@ -132,7 +131,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 12),
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: OrchidStyle.inset,
+        color: Theme.of(context).colorScheme.muted,
         borderRadius: BorderRadius.circular(23),
       ),
       child: child,
@@ -149,8 +148,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
         textAlign: TextAlign.start,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: const TextStyle(
-          color: OrchidStyle.libraryLabel,
+        style: TextStyle(
+          color: Theme.of(context).colorScheme.foreground,
           fontSize: 30, fontWeight: FontWeight.w700, letterSpacing: -1,
         ))),
       SizedBox(
@@ -173,7 +172,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
       padding: const EdgeInsets.only(bottom: 18),
       child: Row(children: [
         Expanded(child: Text('$count selected',
-          style: const TextStyle(color: OrchidStyle.librarySecondary,
+          style: TextStyle(color: Theme.of(context).colorScheme.mutedForeground,
             fontSize: 13))),
         OrchidAdaptiveControls.button(
           onPressed: count == 0 ? null : () => _applyMobileSelection(albums),
@@ -235,23 +234,21 @@ class _LibraryScreenState extends State<LibraryScreen> {
       if (recent.length == 8) break;
     }
     final avatar = widget.account.avatarUrl;
-    return fw.AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.dark,
-      child: ColoredBox(color: OrchidStyle.libraryPaper, child: ListView(
+    return ListView(
       padding: EdgeInsets.fromLTRB(20,
         13 + MediaQuery.paddingOf(context).top, 20,
         OrchidStyle.iosDockClearance(context) + 20),
       children: [
         Row(children: [
-          const Expanded(child: Text('Library', style: TextStyle(
+          Expanded(child: Text('Library', style: TextStyle(
             fontSize: 37, letterSpacing: -1.1, fontWeight: FontWeight.w700,
-            color: OrchidStyle.libraryLabel,
+            color: Theme.of(context).colorScheme.foreground,
           ))),
           Semantics(button: true, label: 'Library options', child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: _showMobilePlaylistAddMenu,
-            child: const SizedBox.square(dimension: 48,
-              child: Icon(LucideIcons.ellipsis, size: 23, color: OrchidStyle.libraryLabel)),
+            child: SizedBox.square(dimension: 48,
+              child: Icon(LucideIcons.ellipsis, size: 23, color: Theme.of(context).colorScheme.foreground)),
           )),
           if (widget.openProfile != null)
             Semantics(
@@ -308,23 +305,23 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 child: Row(children: [
                   Icon(entry.icon, size: 22, color: OrchidStyle.libraryAccent),
                   const SizedBox(width: 16),
-                  Expanded(child: Text(entry.title, style: const TextStyle(
-                    fontSize: 17, color: OrchidStyle.libraryLabel,
+                  Expanded(child: Text(entry.title, style: TextStyle(
+                    fontSize: 17, color: Theme.of(context).colorScheme.foreground,
                     fontWeight: FontWeight.w500,
                   ))),
-                  Text('${entry.count}', style: const TextStyle(
-                    fontSize: 13, color: OrchidStyle.librarySecondary,
+                  Text('${entry.count}', style: TextStyle(
+                    fontSize: 13, color: Theme.of(context).colorScheme.mutedForeground,
                   )),
                   const SizedBox(width: 10),
-                  const Icon(LucideIcons.chevronRight, size: 17,
-                    color: OrchidStyle.librarySecondary),
+                  Icon(LucideIcons.chevronRight, size: 17,
+                    color: Theme.of(context).colorScheme.mutedForeground),
                 ]),
               ),
             ),
           ),
         const SizedBox(height: 18),
-        const Text('Recently Added', style: TextStyle(
-          color: OrchidStyle.libraryLabel, fontWeight: FontWeight.w700,
+        Text('Recently Added', style: TextStyle(
+          color: Theme.of(context).colorScheme.foreground, fontWeight: FontWeight.w700,
           fontSize: 24, letterSpacing: -.5,
         )),
         const SizedBox(height: 12),
@@ -353,7 +350,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 }, subtitle: song.artist),
           ]),
       ],
-    )),
     );
   }
 
@@ -395,11 +391,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
           )),
           const SizedBox(height: 5),
           Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600,
-              color: OrchidStyle.libraryLabel)),
+            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600,
+              color: Theme.of(context).colorScheme.foreground)),
           if (subtitle != null)
             Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 13, color: OrchidStyle.librarySecondary)),
+              style: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.mutedForeground)),
         ],
       ),
     ),
@@ -711,8 +707,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
           },
           child: Container(
             constraints: const BoxConstraints(minHeight: 48),
-            decoration: mobile ? const BoxDecoration(border: Border(bottom:
-              BorderSide(color: OrchidStyle.separator, width: .5))) : null,
+            decoration: mobile ? BoxDecoration(border: Border(bottom:
+              BorderSide(color: Theme.of(context).colorScheme.border, width: .5))) : null,
             padding: EdgeInsets.symmetric(vertical: 6, horizontal: mobile ? 0 : 8),
             child: Row(children: [
               if (!mobile || numbered || _mobileSelecting) ...[
@@ -1514,7 +1510,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
           child: Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: OrchidStyle.inset,
+              color: Theme.of(context).colorScheme.muted,
               borderRadius: BorderRadius.circular(16),
             ),
             child: Row(children: [
@@ -1533,12 +1529,12 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   )),
                   const SizedBox(height: 8),
                   Text('${widget.library.favorites.length} songs',
-                    style: const TextStyle(fontSize: 13,
-                      color: OrchidStyle.librarySecondary)),
+                    style: TextStyle(fontSize: 13,
+                      color: Theme.of(context).colorScheme.mutedForeground)),
                 ],
               )),
-              const Icon(LucideIcons.chevronRight, size: 21,
-                color: OrchidStyle.librarySecondary),
+              Icon(LucideIcons.chevronRight, size: 21,
+                color: Theme.of(context).colorScheme.mutedForeground),
             ]),
           ),
         ),
@@ -1553,10 +1549,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(15),
-            color: OrchidStyle.inset,
+            color: Theme.of(context).colorScheme.muted,
           ),
-          child: Text('${sorted.length}', style: const TextStyle(
-            fontSize: 13, color: OrchidStyle.librarySecondary,
+          child: Text('${sorted.length}', style: TextStyle(
+            fontSize: 13, color: Theme.of(context).colorScheme.mutedForeground,
           )),
         ),
         const Spacer(),
@@ -1577,8 +1573,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
               const Icon(LucideIcons.arrowDownUp, size: 16,
                 color: OrchidStyle.libraryAccent),
               const SizedBox(width: 6),
-              Text(_playlistSort, style: const TextStyle(
-                fontSize: 13, color: OrchidStyle.librarySecondary)),
+              Text(_playlistSort, style: TextStyle(
+                fontSize: 13, color: Theme.of(context).colorScheme.mutedForeground)),
             ]),
           ),
         ),
@@ -1633,12 +1629,12 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     Text(entry.playlist != null
                       ? '${entry.playlist!.songs.length} songs'
                       : 'Folder',
-                      style: const TextStyle(
-                        fontSize: 13, color: OrchidStyle.librarySecondary)),
+                      style: TextStyle(
+                        fontSize: 13, color: Theme.of(context).colorScheme.mutedForeground)),
                   ],
                 )),
-                const Icon(LucideIcons.chevronRight, size: 18,
-                  color: OrchidStyle.librarySecondary),
+                Icon(LucideIcons.chevronRight, size: 18,
+                  color: Theme.of(context).colorScheme.mutedForeground),
               ]),
             ),
           )

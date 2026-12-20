@@ -234,8 +234,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             ][i]).small().muted(),
                           ],
                         )),
-                        const Icon(LucideIcons.chevronRight,
-                          color: OrchidStyle.librarySecondary, size: 18),
+                        Icon(LucideIcons.chevronRight,
+                          color: Theme.of(context).colorScheme.mutedForeground, size: 18),
                       ]),
                     ),
                   ),
@@ -536,10 +536,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Padding(
-                          padding: EdgeInsets.fromLTRB(12, 0, 0, 12),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 0, 0, 12),
                           child: Text('PREFERENCES', style: TextStyle(
-                            color: Color(0xFFA9A0BE),
+                            color: Theme.of(context).colorScheme.mutedForeground,
                             fontSize: 10, letterSpacing: 2,
                             fontWeight: FontWeight.w700,
                           )),
@@ -566,14 +566,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   child: Row(children: [
                                     Icon(_icons[i], size: 17,
                                       color: currentSection == i
-                                        ? OrchidStyle.pink
-                                        : const Color(0xFFB1A5C3)),
+                                        ? Theme.of(context).colorScheme.primary
+                                        : Theme.of(context).colorScheme.mutedForeground),
                                     const SizedBox(width: 11),
                                     Expanded(child: Text(_categories[i],
                                       style: TextStyle(
                                         color: currentSection == i
-                                          ? OrchidStyle.pink
-                                          : const Color(0xFFDED4EA),
+                                          ? Theme.of(context).colorScheme.primary
+                                          : Theme.of(context).colorScheme.foreground,
                                         fontSize: 13,
                                         fontWeight: currentSection == i
                                           ? FontWeight.w600 : FontWeight.w400,

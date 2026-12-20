@@ -26,13 +26,16 @@ class AlbumPaper extends StatelessWidget {
                 fit: BoxFit.cover,
                 errorBuilder: (_, __, ___) => const SizedBox.expand()),
           )))),
-        const IgnorePointer(
+        IgnorePointer(
             child: DecoratedBox(
                 decoration: BoxDecoration(
           gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: [Color(0xA6FFFFFF), Color(0xDEFFFFFF)]),
+              colors: [
+                Theme.of(context).colorScheme.background.withValues(alpha: .65),
+                Theme.of(context).colorScheme.background.withValues(alpha: .87),
+              ]),
         ))),
         child,
       ]);
@@ -267,8 +270,8 @@ class MobileAlbumHeader extends StatelessWidget {
             textAlign: TextAlign.center,
             maxLines: 3,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-                color: OrchidStyle.libraryLabel,
+            style: TextStyle(
+                color: Theme.of(context).colorScheme.foreground,
                 fontSize: 24,
                 fontWeight: FontWeight.w700,
                 height: 1.1,
@@ -283,13 +286,13 @@ class MobileAlbumHeader extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(vertical: 6),
                     child: Text(artist,
                         textAlign: TextAlign.center,
-                        style: const TextStyle(
-                            fontSize: 19, color: OrchidStyle.libraryLabel))),
+                        style: TextStyle(
+                            fontSize: 19, color: Theme.of(context).colorScheme.foreground))),
               )),
         if (metadata.isNotEmpty)
           Text(metadata,
-              style: const TextStyle(
-                  fontSize: 14, color: OrchidStyle.librarySecondary)),
+              style: TextStyle(
+                  fontSize: 14, color: Theme.of(context).colorScheme.mutedForeground)),
         const SizedBox(height: 16),
         Row(mainAxisAlignment: MainAxisAlignment.center, children: [
           CatalogGlassAction(CupertinoIcons.shuffle, 'Shuffle album', shuffle),
@@ -306,18 +309,18 @@ class MobileAlbumHeader extends StatelessWidget {
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(25),
                   color: play == null
-                      ? OrchidStyle.librarySecondary
-                      : OrchidStyle.libraryLabel,
+                      ? Theme.of(context).colorScheme.mutedForeground
+                      : Theme.of(context).colorScheme.foreground,
                 ),
-                child: const Row(
+                child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Icon(CupertinoIcons.play_fill,
-                          size: 16, color: OrchidStyle.libraryPaper),
-                      SizedBox(width: 6),
+                          size: 16, color: Theme.of(context).colorScheme.background),
+                      const SizedBox(width: 6),
                       Text('Play',
                           style: TextStyle(
-                              color: OrchidStyle.libraryPaper,
+                              color: Theme.of(context).colorScheme.background,
                               fontWeight: FontWeight.w700,
                               fontSize: 17)),
                     ]),

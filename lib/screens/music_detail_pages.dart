@@ -213,7 +213,7 @@ class _CatalogTrackTileState extends State<_CatalogTrackTile> {
             : const Color(0x00000000),
         borderRadius: mobile ? null : BorderRadius.circular(9),
         border: mobile ? Border(bottom: BorderSide(
-          width: .5, color: albumRow ? OrchidStyle.separator : OrchidStyle.musicDivider)) : null,
+          width: .5, color: albumRow ? Theme.of(context).colorScheme.border : OrchidStyle.musicDivider)) : null,
       ),
       child: SongContextMenu(
         track: widget.song,
@@ -380,8 +380,8 @@ class _ArtistDetailPageState extends State<ArtistDetailPage> {
                   const SizedBox(height: 9),
                   Text(album.title, maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 13,
-                      color: Color(0xFFF5EDFF), fontWeight: FontWeight.w600)),
+                    style: TextStyle(fontSize: 13,
+                      color: Theme.of(context).colorScheme.foreground, fontWeight: FontWeight.w600)),
                   const SizedBox(height: 3),
                   Text(album.releaseType == 'single' ? 'Single' :
                        album.releaseType == 'ep' ? 'EP' : 'Album')
@@ -854,8 +854,8 @@ class _AlbumDetailPageState extends State<AlbumDetailPage> {
                         addonService: widget.addonService,
                         addons: widget.addons,
                         library: widget.library),
-                      child: Text(widget.artist, style: const TextStyle(
-                        color: Color(0xFFE4D2FA),
+                      child: Text(widget.artist, style: TextStyle(
+                        color: Theme.of(context).colorScheme.foreground,
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
                       )),
@@ -863,8 +863,8 @@ class _AlbumDetailPageState extends State<AlbumDetailPage> {
                   ),
                   Text('· ${tracks.length} tracks'
                     '${_catalogDuration(tracks).isNotEmpty ? ' · ${_catalogDuration(tracks)}' : ''}',
-                    style: const TextStyle(
-                      color: Color(0xFFB7ABCA), fontSize: 13)),
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.mutedForeground, fontSize: 13)),
                 ],
               ),
               artwork:_cover(context,

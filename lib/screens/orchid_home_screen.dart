@@ -441,7 +441,7 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
           Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
           Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: OrchidStyle.librarySecondary, fontSize: 14)),
+            style: TextStyle(color: Theme.of(context).colorScheme.mutedForeground, fontSize: 14)),
         ]),
       ));
     }
@@ -474,12 +474,12 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
             )),
             Text(title, textAlign: TextAlign.center,
               maxLines: 1, overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: OrchidStyle.libraryLabel,
+              style: TextStyle(color: Theme.of(context).colorScheme.foreground,
                 fontSize: 15, fontWeight: FontWeight.w600)),
             const SizedBox(height: 3),
             Text(subtitle, textAlign: TextAlign.center,
               maxLines: 1, overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: OrchidStyle.librarySecondary,
+              style: TextStyle(color: Theme.of(context).colorScheme.mutedForeground,
                 fontSize: 13)),
           ]),
         ),
@@ -584,7 +584,7 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
         )),
         const SizedBox(height: 5),
         Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis,
-          style: const TextStyle(color: OrchidStyle.librarySecondary, fontSize: 13)),
+          style: TextStyle(color: Theme.of(context).colorScheme.mutedForeground, fontSize: 13)),
         ],
         ),
       ),
@@ -613,7 +613,7 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(9),
                 child: ColoredBox(
-                color: _desktop ? const Color(0xFF30263C) : OrchidStyle.inset,
+                color: _desktop ? const Color(0xFF30263C) : Theme.of(context).colorScheme.muted,
                 child: SizedBox(
                   width: width,
                   height: 60,
@@ -982,7 +982,7 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
               SizedBox(
                 width: 24,
                 child: Text('${index + 1}',
-                  style: const TextStyle(color: Color(0xFF8C8498),
+                  style: TextStyle(color: Theme.of(context).colorScheme.mutedForeground,
                     fontSize: 12)),
               ),
               AppleCover(
@@ -997,11 +997,11 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: Color(0xFFF3EDFA),
+                      style: TextStyle(color: Theme.of(context).colorScheme.foreground,
                         fontWeight: FontWeight.w600, fontSize: 12)),
                     const SizedBox(height: 3),
                     Text(artist, maxLines: 1, overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: Color(0xFFA89FB5),
+                      style: TextStyle(color: Theme.of(context).colorScheme.mutedForeground,
                         fontSize: 11)),
                   ],
                 ),
@@ -1010,8 +1010,8 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
               SizedBox(
                 width: 40,
                 child: Text(duration ?? '—', textAlign: TextAlign.end,
-                  style: const TextStyle(
-                    fontSize: 11, color: Color(0xFFB2A9BC))),
+                  style: TextStyle(
+                    fontSize: 11, color: Theme.of(context).colorScheme.mutedForeground)),
               ),
               ]),
             ),

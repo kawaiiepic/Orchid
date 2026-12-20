@@ -1,4 +1,4 @@
-import 'package:flutter/services.dart';
+import 'screens/shell_screen.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb, TargetPlatform;
 import 'services/orchid_audio_handler.dart';
 import 'package:media_kit/media_kit.dart';
@@ -55,16 +55,7 @@ Future<void> main() async {
       debugPrintStack(stackTrace: stack);
     }
   }
-  SystemChrome.setSystemUIOverlayStyle(
-    const SystemUiOverlayStyle(
-      statusBarColor: Color(0x00000000),
-      statusBarBrightness: Brightness.dark,
-      statusBarIconBrightness: Brightness.light,
-      systemNavigationBarColor: Color(0xFF17141D),
-      systemNavigationBarIconBrightness: Brightness.light,
-    ),
-  );
   runApp(glass.LiquidGlassWidgets.wrap(
-    child: const OrchidApp(), adaptiveQuality: true,
+    child: const OrchidApp(home: ShellScreen()), adaptiveQuality: true,
   ));
 }

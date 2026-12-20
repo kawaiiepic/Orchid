@@ -111,9 +111,10 @@ class _RadioScreenState extends State<RadioScreen>{
         labelFontSize: 14,
         glowOpacity: 0,
         selectedLabelColor: OrchidStyle.libraryAccent,
-        unselectedLabelColor: OrchidStyle.libraryLabel,
-        indicatorColor: const Color(0x15000000),
-        settings: OrchidStyle.libraryGlassSettings,
+        unselectedLabelColor: Theme.of(context).colorScheme.foreground,
+        indicatorColor: Theme.of(context).colorScheme.foreground.withValues(alpha: .09),
+        settings: OrchidStyle.isPaper(context)
+            ? OrchidStyle.libraryGlassSettings : OrchidStyle.musicGlassSettings,
         quality: glass.GlassQuality.premium,
       ) else Wrap(spacing:8,runSpacing:8,children:[
         for(final label in choices.keys)

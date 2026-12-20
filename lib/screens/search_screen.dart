@@ -340,8 +340,8 @@ class _SearchScreenState extends State<SearchScreen> {
       behavior: HitTestBehavior.opaque,
       onTap: () => _play(t),
       child: Container(
-        decoration: _mobileSearch ? const BoxDecoration(border: Border(bottom:
-          BorderSide(width: .5, color: OrchidStyle.separator))) : null,
+        decoration: _mobileSearch ? BoxDecoration(border: Border(bottom:
+          BorderSide(width: .5, color: Theme.of(context).colorScheme.border))) : null,
         padding: EdgeInsets.symmetric(horizontal: 5, vertical: _mobileSearch ? 7 : 13),
         child: Row(children: [
           AppleCover(
@@ -670,14 +670,14 @@ class _SearchScreenState extends State<SearchScreen> {
       Expanded(child: Container(
         height: 46,
         decoration: BoxDecoration(
-          color: OrchidStyle.inset,
+          color: Theme.of(context).colorScheme.muted,
           borderRadius: BorderRadius.circular(14),
         ),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 17),
           child: Row(children: [
-            const Icon(LucideIcons.search, size: 20,
-              color: OrchidStyle.librarySecondary),
+            Icon(LucideIcons.search, size: 20,
+              color: Theme.of(context).colorScheme.mutedForeground),
             const SizedBox(width: 12),
             Expanded(child: ValueListenableBuilder<TextEditingValue>(
               valueListenable: _controller,
@@ -685,14 +685,14 @@ class _SearchScreenState extends State<SearchScreen> {
                 alignment: Alignment.centerLeft,
                 children: [
                   if (value.text.isEmpty)
-                    const IgnorePointer(child: Text('Artists, Songs, Albums, and More',
+                    IgnorePointer(child: Text('Artists, Songs, Albums, and More',
                       maxLines: 1, overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 16, color: OrchidStyle.librarySecondary))),
+                      style: TextStyle(fontSize: 16, color: Theme.of(context).colorScheme.mutedForeground))),
                   EditableText(
                     controller: _controller,
                     focusNode: _searchFocus,
-                    style: const TextStyle(fontSize: 16,
-                      color: OrchidStyle.libraryLabel, height: 1.25),
+                    style: TextStyle(fontSize: 16,
+                      color: Theme.of(context).colorScheme.foreground, height: 1.25),
                     cursorColor: OrchidStyle.libraryAccent,
                     backgroundCursorColor: OrchidStyle.libraryAccent,
                     selectionColor: const Color(0x33FF2D55),
@@ -724,8 +724,8 @@ class _SearchScreenState extends State<SearchScreen> {
         },
         child: Container(
           width: 44, height: 44,
-          decoration: const BoxDecoration(color: OrchidStyle.inset, shape: BoxShape.circle),
-          child: const Icon(LucideIcons.x, size: 21, color: OrchidStyle.libraryLabel),
+          decoration: BoxDecoration(color: Theme.of(context).colorScheme.muted, shape: BoxShape.circle),
+          child: Icon(LucideIcons.x, size: 21, color: Theme.of(context).colorScheme.foreground),
         ),
       ),
       ],
@@ -748,13 +748,13 @@ class _SearchScreenState extends State<SearchScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 10),
                 decoration: BoxDecoration(
                   color: category == _category
-                    ? OrchidStyle.libraryAccent : OrchidStyle.inset,
+                    ? OrchidStyle.libraryAccent : Theme.of(context).colorScheme.muted,
                   borderRadius: BorderRadius.circular(16),
                 ),
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
                   Icon(_categoryIcon(category), size: 13,
                     color: category == _category
-                      ? OrchidStyle.libraryPaper : OrchidStyle.librarySecondary),
+                      ? OrchidStyle.libraryPaper : Theme.of(context).colorScheme.mutedForeground),
                   const SizedBox(width: 5),
                   Text(_categoryLabel(category),
                     style: TextStyle(
@@ -762,7 +762,7 @@ class _SearchScreenState extends State<SearchScreen> {
                       fontWeight: category == _category
                         ? FontWeight.w600 : FontWeight.w500,
                       color: category == _category
-                        ? OrchidStyle.libraryPaper : OrchidStyle.libraryLabel,
+                        ? OrchidStyle.libraryPaper : Theme.of(context).colorScheme.foreground,
                     )),
                 ]),
               ),
@@ -805,7 +805,7 @@ class _SearchScreenState extends State<SearchScreen> {
       Container(
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
-          color: OrchidStyle.inset,
+          color: Theme.of(context).colorScheme.muted,
           borderRadius: BorderRadius.circular(14),
         ),
         child: Column(children: [
@@ -819,34 +819,34 @@ class _SearchScreenState extends State<SearchScreen> {
                   child: Row(children: [
                     Container(
                       height: 36, width: 36,
-                      decoration: const BoxDecoration(
+                      decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: OrchidStyle.libraryPaper,
+                        color: Theme.of(context).colorScheme.background,
                       ),
-                      child: const Icon(LucideIcons.history,
-                        size: 17, color: OrchidStyle.librarySecondary),
+                      child: Icon(LucideIcons.history,
+                        size: 17, color: Theme.of(context).colorScheme.mutedForeground),
                     ),
                     const SizedBox(width: 13),
                     Expanded(child: Text(_recentSearches[i],
                       maxLines: 1, overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 15,
-                        color: OrchidStyle.libraryLabel))),
+                      style: TextStyle(fontSize: 15,
+                        color: Theme.of(context).colorScheme.foreground))),
                   ]),
                 ),
               )),
               GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: () => _removeRecentSearch(_recentSearches[i]),
-                child: const Padding(
-                  padding: EdgeInsets.fromLTRB(12, 18, 18, 18),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 18, 18, 18),
                   child: Icon(LucideIcons.x, size: 17,
-                    color: OrchidStyle.librarySecondary),
+                    color: Theme.of(context).colorScheme.mutedForeground),
                 ),
               ),
             ]),
             if (i < count - 1)
-              const SizedBox(height: .5,
-                child: ColoredBox(color: OrchidStyle.separator)),
+              SizedBox(height: .5,
+                child: ColoredBox(color: Theme.of(context).colorScheme.border)),
           ],
         ]),
       ),

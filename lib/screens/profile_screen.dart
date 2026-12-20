@@ -30,11 +30,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
     obscureText: password,
     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
     decoration: BoxDecoration(
-     color: const Color(0xFF24202D),
+     color: Theme.of(context).colorScheme.muted,
      borderRadius: BorderRadius.circular(10),
     ),
-    style: const TextStyle(color: Color(0xFFF3EAF7)),
-    placeholderStyle: const TextStyle(color: Color(0xFF978A9E)),
+    style: TextStyle(color: Theme.of(context).colorScheme.foreground),
+    placeholderStyle: TextStyle(color: Theme.of(context).colorScheme.mutedForeground),
    );
   }
   return TextField(controller:controller,obscureText:password,placeholder:Text(hint));

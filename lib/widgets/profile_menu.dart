@@ -88,7 +88,7 @@ class _ProfileMenuState extends State<ProfileMenu> {
           top: top,
           width: menuWidth,
           child: Container(
-            decoration: OrchidStyle.panelDecoration(radius: 18),
+            decoration: OrchidStyle.panelDecoration(context, radius: 18),
             padding: const EdgeInsets.symmetric(vertical: 10),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -158,7 +158,7 @@ class _ProfileMenuState extends State<ProfileMenu> {
         cursor: SystemMouseCursors.click,
         child: Container(
           padding: EdgeInsets.fromLTRB(7, OrchidStyle.compact(context,5), 11, OrchidStyle.compact(context,5)),
-          decoration: OrchidStyle.panelDecoration(radius: 24),
+          decoration: OrchidStyle.panelDecoration(context, radius: 24),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [

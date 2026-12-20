@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:orchid/app.dart';
+import 'package:orchid/screens/shell_screen.dart';
 import 'package:orchid/services/addon_service.dart';
 import 'package:orchid/services/player_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -9,7 +10,7 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   testWidgets('Orchid asks for sign-in without a saved session', (tester) async {
-    await tester.pumpWidget(const OrchidApp());
+    await tester.pumpWidget(const OrchidApp(home: ShellScreen()));
     await tester.pumpAndSettle();
     expect(find.text('Sign in'), findsOneWidget);
   });

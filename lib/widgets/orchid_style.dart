@@ -82,11 +82,18 @@ abstract final class OrchidStyle {
   // Light library and artwork-backed music surfaces share the same geometry.
   static bool isPaper(BuildContext context) =>
       Theme.of(context).colorScheme.brightness == Brightness.light;
+  static SystemUiOverlayStyle systemBars(BuildContext context) =>
+      (isPaper(context) ? SystemUiOverlayStyle.dark : SystemUiOverlayStyle.light)
+          .copyWith(
+            statusBarColor: const Color(0x00000000),
+            systemNavigationBarColor: Theme.of(context).colorScheme.background,
+          );
+
   static const libraryPaper = Color(0xFFFFFFFF);
   static const inset = Color(0xFFF2F2F6);
   static const separator = Color(0x30000000);
   static const heading = TextStyle(fontSize: 37, fontWeight: FontWeight.w700,
-    letterSpacing: -1.1, height: 1.12, color: libraryLabel);
+    letterSpacing: -1.1, height: 1.12);
   static final paperScheme = ColorSchemes.lightNeutral.copyWith(
     background: () => libraryPaper, foreground: () => libraryLabel,
     primary: () => libraryAccent, primaryForeground: () => libraryPaper,
@@ -153,9 +160,9 @@ abstract final class OrchidStyle {
     shadowElevation: 0,
   );
 
-  static BoxDecoration panelDecoration({double radius = 22}) =>
+  static BoxDecoration panelDecoration(BuildContext context, {double radius = 22}) =>
       BoxDecoration(
-        color: panel,
+        color: Theme.of(context).colorScheme.card,
         borderRadius: BorderRadius.circular(radius),
       );
 
@@ -171,23 +178,45 @@ abstract final class OrchidStyle {
       );
 }
 
-/// Theme only the browsing route. Artwork pages, overlays, and the player
-/// keep their own contrast and don't inherit the white canvas.
+/// Browsing surfaces inherit the current system theme, including nested routes.
 class OrchidMusicSurface extends StatelessWidget {
-  const OrchidMusicSurface({super.key, required this.child, this.color = OrchidStyle.libraryPaper});
+  const OrchidMusicSurface({super.key, required this.child});
   final Widget child;
-  final Color color;
 
   @override
-  Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
-    value: SystemUiOverlayStyle.dark,
-    child: Theme(
-      data: Theme.of(context).copyWith(colorScheme: () => OrchidStyle.paperScheme),
-      child: ColoredBox(color: color, child: DefaultTextStyle.merge(
-        style: const TextStyle(color: OrchidStyle.libraryLabel, fontSize: 16),
-        child: IconTheme.merge(data: const IconThemeData(color: OrchidStyle.libraryAccent),
-          child: child),
-      )),
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return ColoredBox(
+      color: scheme.background,
+      child: DefaultTextStyle.merge(
+        style: TextStyle(color: scheme.foreground, fontSize: 16),
+        child: IconTheme.merge(
+          data: IconThemeData(color: OrchidStyle.isPaper(context)
+              ? OrchidStyle.libraryAccent : OrchidStyle.musicAccent),
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
+/// Artwork and dark glass keep light controls even in system light mode.
+class OrchidArtworkTheme extends StatelessWidget {
+  const OrchidArtworkTheme({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Theme(
+    data: Theme.of(context).copyWith(colorScheme: () => OrchidStyle.colorScheme),
+    child: AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: DefaultTextStyle.merge(
+        style: TextStyle(color: OrchidStyle.colorScheme.foreground),
+        child: IconTheme.merge(
+          data: IconThemeData(color: OrchidStyle.colorScheme.foreground),
+          child: child,
+        ),
+      ),
     ),
   );
 }
@@ -308,7 +337,7 @@ class OrchidGlassPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final desktop = MediaQuery.sizeOf(context).width >= 850;
     if (transparentOnDesktop && desktop) return child;
-    if (!desktop && OrchidStyle.isPaper(context)) {
+    if (OrchidStyle.isPaper(context)) {
       return Container(
         decoration: BoxDecoration(color: OrchidStyle.inset,
           borderRadius: BorderRadius.circular(radius)),

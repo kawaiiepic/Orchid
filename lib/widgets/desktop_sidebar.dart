@@ -40,7 +40,7 @@ class DesktopSidebar extends StatelessWidget {
     required this.onProfile,
   });
 
-  Widget _nav(String label, IconData icon, VoidCallback action,
+  Widget _nav(BuildContext context, String label, IconData icon, VoidCallback action,
       {bool selected = false}) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
@@ -56,7 +56,7 @@ class DesktopSidebar extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 12),
           child: Row(children: [
             Icon(icon, size: 17,
-              color: selected ? OrchidStyle.pink : const Color(0xFFA8A0B9)),
+              color: selected ? Theme.of(context).colorScheme.primary : Theme.of(context).colorScheme.mutedForeground),
             const SizedBox(width: 12),
             Expanded(child: Text(label,
               maxLines: 1,
@@ -64,7 +64,7 @@ class DesktopSidebar extends StatelessWidget {
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-                color: selected ? OrchidStyle.pink : const Color(0xFFC7BFD2),
+                color: selected ? Theme.of(context).colorScheme.primary : Theme.of(context).colorScheme.foreground,
               ),
             )),
           ]),
@@ -85,13 +85,13 @@ class DesktopSidebar extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const SizedBox(height: 20),
-          _nav('Home', LucideIcons.house, onHome, selected: selectedTab == 0),
-          _nav('Search', LucideIcons.search, onSearch, selected: selectedTab == 1),
-          _nav('Discover', LucideIcons.compass, onDiscover, selected: selectedTab == 3),
-          _nav('Library', LucideIcons.library, onLibrary, selected: selectedTab == 2),
-          _nav('Playlists', LucideIcons.listMusic, onPlaylists, selected: selectedTab == 4),
-          _nav('Replay', LucideIcons.audioLines, onReplay, selected: selectedTab == 5),
-          _nav('Radio', LucideIcons.radio, onRadio, selected: selectedTab == 6),
+          _nav(context, 'Home', LucideIcons.house, onHome, selected: selectedTab == 0),
+          _nav(context, 'Search', LucideIcons.search, onSearch, selected: selectedTab == 1),
+          _nav(context, 'Discover', LucideIcons.compass, onDiscover, selected: selectedTab == 3),
+          _nav(context, 'Library', LucideIcons.library, onLibrary, selected: selectedTab == 2),
+          _nav(context, 'Playlists', LucideIcons.listMusic, onPlaylists, selected: selectedTab == 4),
+          _nav(context, 'Replay', LucideIcons.audioLines, onReplay, selected: selectedTab == 5),
+          _nav(context, 'Radio', LucideIcons.radio, onRadio, selected: selectedTab == 6),
           const SizedBox(height: 17),
           const Padding(
             padding: EdgeInsets.fromLTRB(21, 0, 12, 9),
@@ -99,7 +99,7 @@ class DesktopSidebar extends StatelessWidget {
               fontSize: 10, fontWeight: FontWeight.w700,
               letterSpacing: 1.3, color: Color(0xFF88819D))),
           ),
-          _nav('Favorites', LucideIcons.heart,
+          _nav(context, 'Favorites', LucideIcons.heart,
             () => onPlaylistSelected('favorites'),
             selected: selectedTab == 4 && selectedPlaylistId == 'favorites'),
           Expanded(
@@ -109,7 +109,7 @@ class DesktopSidebar extends StatelessWidget {
                 padding: EdgeInsets.zero,
                 children: [
                   for (final playlist in library.visiblePlaylists)
-                    _nav(playlist.name, LucideIcons.listMusic,
+                    _nav(context, playlist.name, LucideIcons.listMusic,
                       () => onPlaylistSelected(playlist.id),
                       selected: selectedTab == 4 && selectedPlaylistId == playlist.id),
                   if (library.visiblePlaylists.isEmpty)
@@ -149,18 +149,18 @@ class DesktopSidebar extends StatelessWidget {
                   accountName,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
-                    color: Color(0xFFF5EDFF),
+                    color: Theme.of(context).colorScheme.foreground,
                   ),
                 ),
               ),
               const SizedBox(width: 6),
               IconButton.ghost(
                 onPressed: onSettings,
-                icon: const Icon(LucideIcons.settings, size: 19,
-                  color: Color(0xFFBFB3D0)),
+                icon: Icon(LucideIcons.settings, size: 19,
+                  color: Theme.of(context).colorScheme.mutedForeground),
               ),
             ]),
           ),

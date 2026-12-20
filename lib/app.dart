@@ -1,16 +1,19 @@
+import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:flutter/material.dart' show DefaultMaterialLocalizations;
 import 'package:shadcn_flutter/shadcn_flutter_experimental.dart';
 import 'package:sizer/sizer.dart';
 import 'package:shadcn_flutter_cupertino/shadcn_flutter_cupertino.dart';
 
-import 'screens/shell_screen.dart';
 import 'widgets/orchid_style.dart';
 
 Widget _scaleTypography(BuildContext context, Widget? child) {
   final media = MediaQuery.of(context);
   return MediaQuery(
     data: media.copyWith(textScaler: _CompactTextScaler(media.textScaler)),
-    child: child ?? const SizedBox.shrink(),
+    child: AnnotatedRegion<SystemUiOverlayStyle>(
+      value: OrchidStyle.systemBars(context),
+      child: child ?? const SizedBox.shrink(),
+    ),
   );
 }
 
@@ -32,7 +35,8 @@ class _CompactTextScaler extends TextScaler {
 }
 
 class OrchidApp extends StatelessWidget {
-  const OrchidApp({super.key});
+  const OrchidApp({super.key, required this.home});
+  final Widget home;
 
   @override
   Widget build(BuildContext context) {
@@ -46,15 +50,20 @@ class OrchidApp extends StatelessWidget {
         debugShowCheckedModeBanner: false,
         builder: _scaleTypography,
         localizationsDelegates: const [DefaultMaterialLocalizations.delegate],
+        themeMode: ThemeMode.system,
         theme: ThemeData(
+          colorScheme: OrchidStyle.paperScheme,
+          radius: 1,
+          surfaceOpacity: 1,
+          surfaceBlur: 0,
+        ),
+        darkTheme: ThemeData(
           colorScheme: OrchidStyle.colorScheme,
           radius: 1,
           surfaceOpacity: 1,
           surfaceBlur: 0,
         ),
-        home: const DrawerOverlay(
-          child: ColoredBox(color: OrchidStyle.ink, child: ShellScreen()),
-        ),
+        home: DrawerOverlay(child: home),
       ),
     );
   }
