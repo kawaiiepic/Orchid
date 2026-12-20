@@ -40,6 +40,35 @@ const tracks =
 const stream = '{"url":"https://audio.test/audio.flac"}';
 
 void main() {
+  test('overlapping playback and prefetch share a stream request', () async {
+    var requests = 0;
+    final response = Completer<http.Response>();
+    final client = MockClient((_) {
+      requests++;
+      return response.future;
+    });
+    addTearDown(client.close);
+    final service = AddonService(client: client);
+    final first = service.resolvePlayback(direct, [aero]);
+    final second = service.resolvePlayback(direct, [aero]);
+    response.complete(http.Response(stream, 200));
+    expect((await first).url, (await second).url);
+    expect(requests, 1);
+    await service.resolvePlayback(direct, [aero]);
+    expect(requests, 2);
+  });
+
+  test('short cooldowns round up to the next second', () {
+    final failure = PlaybackFailure.source(
+        'Aero',
+        const AddonRequestFailure(
+          'stream',
+          429,
+          retryAfter: Duration(milliseconds: 12300),
+        ));
+    expect(failure.message, contains('in 13 seconds'));
+  });
+
   test(
       'search 429 pauses both browse and playback and keeps other sources available',
       () async {

@@ -29,7 +29,7 @@ void showSongDetailDrawer(BuildContext context, {
   bool nowPlaying = false,
   TrackResult? track,
 }) {
-  showContentDrawer(context, builder: (_) => SongDetailScreen(
+  showContentDrawer(context, musicDetail: true, paper: true, builder: (_) => SongDetailScreen(
     player:player, addonService:addonService, addons:addons,
     library:library, title:title, artist:artist, album:album,
     artworkUrl:artworkUrl, listenedAt:listenedAt,
@@ -276,7 +276,7 @@ class _SongDetailScreenState extends State<SongDetailScreen>{
            Padding(
              padding: const EdgeInsets.only(bottom: 7),
              child: Text(line, style: const TextStyle(
-               fontSize: 16, height: 1.35, color: Color(0xFFD6CEE0))),
+               fontSize: 16, height: 1.35)),
            ),
          const SizedBox(height: 4),
          Text('Via ${result.providerLabel}').small().muted(),
@@ -360,6 +360,7 @@ class _SongDetailScreenState extends State<SongDetailScreen>{
     addonService:widget.addonService,
     addons:widget.addons,
     showViewSong:false,
+    showMenuButton:false,
     openOnTap:true,
     child:const Padding(
       padding:EdgeInsets.all(12),
@@ -379,7 +380,10 @@ class _SongDetailScreenState extends State<SongDetailScreen>{
 
  @override
  Widget build(BuildContext context) => ListView(
-     padding: const EdgeInsets.fromLTRB(24, 16, 30, 28),
+     padding: MediaQuery.sizeOf(context).width < 600
+       ? EdgeInsets.fromLTRB(18, MediaQuery.paddingOf(context).top + 60, 18,
+           OrchidStyle.iosDockClearance(context) + 20)
+       : const EdgeInsets.fromLTRB(24, 16, 30, 28),
      children:[
        OrchidDetailHeader(
          eyebrow: 'Song',
@@ -392,7 +396,7 @@ class _SongDetailScreenState extends State<SongDetailScreen>{
          ].join(' · '),
          artwork: artwork(),
          trailing: widget.library != null ? _libraryActions() : null,
-         actions: Wrap(spacing: 10, runSpacing: 10, children: [
+         actions: Wrap(alignment: WrapAlignment.center, spacing: 10, runSpacing: 10, children: [
            OrchidAdaptiveControls.button(
              prominent: true,
              onPressed: busy ? null : playFirst,

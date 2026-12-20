@@ -64,14 +64,21 @@ class _AllTimeTopSongsScreenState extends State<AllTimeTopSongsScreen>{
                 child:Padding(
                   padding:const EdgeInsets.all(12),
                   child:Row(children:[
-              SizedBox(width:35,child:Text('${i+1}').semiBold()),
+              SizedBox(width:28,child:Text('${i+1}').semiBold()),
+              if (MediaQuery.sizeOf(context).width < 850 &&
+                  songs[i]['image']?.toString().startsWith('https://') == true) ...[
+                ClipRRect(borderRadius: BorderRadius.circular(6),
+                  child: Image.network(songs[i]['image'].toString(), width: 42, height: 42,
+                    fit: BoxFit.cover, errorBuilder: (_, __, ___) => const Icon(LucideIcons.music2))),
+                const SizedBox(width: 10),
+              ],
               Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
                 Text((songs[i]['title']??'').toString(),
                   maxLines:1,overflow:TextOverflow.ellipsis).semiBold(),
                 Text((songs[i]['artist']??'').toString(),
                   maxLines:1,overflow:TextOverflow.ellipsis).small().muted(),
               ])),
-              Text('${songs[i]['plays']} plays').small().muted(),
+              Text('${songs[i]['plays']} ${songs[i]['plays'].toString() == '1' ? 'play' : 'plays'}').small().muted(),
               const SizedBox(width:8),const Icon(LucideIcons.play,size:16),
                   ]),
                 ),

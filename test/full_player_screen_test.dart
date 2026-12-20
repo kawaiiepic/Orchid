@@ -4,10 +4,47 @@ import 'package:orchid/screens/full_player_screen.dart';
 import 'package:orchid/services/addon_service.dart';
 import 'package:orchid/services/player_service.dart';
 import 'package:orchid/widgets/content_drawer.dart';
+import 'package:orchid/widgets/karaoke_lyrics.dart';
+import 'package:orchid/widgets/queue_sheet.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  testWidgets('lyrics and queue switch inline without leaving the player',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final player = PlayerService(addonService: AddonService());
+    addTearDown(player.dispose);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    await tester.pumpWidget(ShadcnApp(home: FullPlayerScreen(player: player)));
+    await tester.pump();
+    final queue = find.bySemanticsLabel('Queue');
+    final transport = find.bySemanticsLabel('Previous track');
+    final transportCenter = tester.getCenter(transport);
+    await tester.tap(queue);
+    await tester.pump();
+    expect(find.byType(MobilePlaybackQueue), findsOneWidget);
+    expect(tester.getCenter(transport), transportCenter);
+    expect(find.text('Queue is empty'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('History'));
+    await tester.pump();
+    expect(find.text('Recently Played'), findsOneWidget);
+    final position = tester.getCenter(queue);
+    await tester.tap(find.bySemanticsLabel('Lyrics'));
+    await tester.pump();
+    expect(find.byType(MobilePlaybackQueue), findsNothing);
+    expect(find.byType(KaraokeLyrics), findsOneWidget);
+    expect(tester.getCenter(queue), position);
+    expect(tester.getCenter(transport), transportCenter);
+    await tester.tap(find.bySemanticsLabel('Lyrics'));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('mobile-square-cover')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
       'desktop player minimizes by button and Escape; portrait uses the artwork layout',
       (tester) async {
@@ -55,7 +92,16 @@ void main() {
     final bar = find.descendant(of: handle, matching: find.byType(Container));
     expect(tester.getCenter(bar).dy, inInclusiveRange(59, 73));
     expect(tester.getSize(handle).height, greaterThanOrEqualTo(44));
+    final cover = find.byKey(const ValueKey('mobile-square-cover'));
+    final size = tester.getSize(cover);
+    expect(size.width, size.height);
+    expect(size.width, greaterThan(300));
+    await tester.tap(cover);
+    await tester.pump(const Duration(milliseconds: 300));
     expect(find.byType(ShaderMask), findsWidgets);
+    await tester.tapAt(const Offset(190, 180));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(find.bySemanticsLabel('Minimize player'));
     await tester.pumpAndSettle();
     expect(find.byType(FullPlayerScreen), findsNothing);

@@ -11,6 +11,7 @@ import 'lyrics_appearance.dart';
 import 'lyrics_service.dart';
 import 'playback_failure.dart';
 import 'stream_quality.dart';
+import 'flac_playback_source.dart';
 
 enum OrchidRepeatMode { off, all, one }
 
@@ -24,7 +25,8 @@ class PlayerService extends ChangeNotifier {
   bool get supportsHardwareEq=>true;
   String? streamUrl;
   int _prefetchRevision=0;
-  (String, StreamInfo)? _prefetchedStream;
+  (String, StreamInfo, FlacPlaybackSource)? _prefetchedStream;
+  FlacPlaybackSource? _activeSource;
   StreamSubscription<String>? _trackTransitionSubscription;
 
   static const Map<String,List<double>> eqPresets={
@@ -434,17 +436,7 @@ class PlayerService extends ChangeNotifier {
 
   void _setStreamQuality(StreamInfo? stream) {
     _activeStream = stream;
-    _verifiedFlac = null;
-    if (stream == null) return;
-    final generation = lyricsGeneration;
-    unawaited(verifyFlacStream(stream).then((verified) {
-      if (_disposed || generation != lyricsGeneration ||
-          !identical(_activeStream, stream) || verified == null) {
-        return;
-      }
-      _verifiedFlac = verified;
-      notifyListeners();
-    }));
+    _verifiedFlac = stream == null ? null : _activeSource?.info;
   }
 
   String _sourceName(String? via, StreamInfo stream, TrackResult track) {
@@ -567,15 +559,19 @@ class PlayerService extends ChangeNotifier {
   Future<void> _beginNewRecommendations() async {
     ++_recommendationToken;
     recommendations = [];
+    recommendationsLoading = false;
     notifyListeners();
-    if (keepPlaying) await prepareRecommendations();
-    if(!_disposed)unawaited(_schedulePrefetch());
+    // A full queue needs no speculative artist search on every song.
+    if (keepPlaying && queue.length - queueIndex <= 2) {
+      await prepareRecommendations();
+    }
   }
 
   Future<void> _loadAndPlay(TrackResult track) async {
     resolving = true;
     playingVia = null;
     _setStreamQuality(null);
+    unawaited(_prefetchedStream?.$3.dispose());
     _prefetchedStream = null;
     ++_prefetchRevision;
     streamUrl=null;
@@ -586,20 +582,51 @@ class PlayerService extends ChangeNotifier {
     current = track;
     notifyListeners();
 
+    FlacPlaybackSource? pending;
     try {
       final stream = await addonService
           .resolvePlayback(track, _addons)
           .timeout(const Duration(seconds: 50));
       if (_disposed || generation != lyricsGeneration) return;
       playingVia = _sourceName(stream.via ?? stream.quality, stream, track);
-      await player.openTrack(stream.url,_trackKey(track))
-        .timeout(const Duration(seconds:20));
+      // Overlap lyrics with the audio open, but only publish them (or trigger
+      // skip-unsynced) after this exact track has successfully started.
+      final lyricsRequest = lyricsService.fetchFor(track)
+          .timeout(const Duration(seconds: 12));
+      lyricsRequest.ignore(); // The open may fail or be superseded.
+      final source = pending = await FlacPlaybackSource.prepare(stream,
+          cancelled: () => _disposed || generation != lyricsGeneration);
       if (_disposed || generation != lyricsGeneration) return;
+      // Volume and play can wait on the same native lock as open. Bound the
+      // entire start sequence and detach even if the second attempt stalls.
+      Future<void> start() async {
+        await player.openTrack(source.location, _trackKey(track));
+        if (_disposed || generation != lyricsGeneration) return;
+        await player.setVolume(volume);
+        if (_disposed || generation != lyricsGeneration) return;
+        await player.play();
+      }
+      for (var attempt = 0; attempt < 2; attempt++) {
+        try {
+          await start().timeout(const Duration(seconds: 12));
+          break;
+        } on TimeoutException {
+          if (_disposed || generation != lyricsGeneration) return;
+          await player.recoverEngine();
+          if (_disposed || generation != lyricsGeneration) return;
+          await player.setCrossfade(Duration(milliseconds: (crossfadeSeconds * 1000).round()));
+          await player.setNormalization(normalizationEnabled);
+          await _applyEqPreset();
+          await player.setRepeatOne(repeatMode == OrchidRepeatMode.one);
+          if (_disposed || generation != lyricsGeneration) return;
+          if (attempt == 1) rethrow;
+        }
+      }
+      if (_disposed || generation != lyricsGeneration) return;
+      unawaited(_activeSource?.dispose());
+      _activeSource = source;
+      pending = null;
       streamUrl=stream.url;
-      await player.setVolume(volume);
-      if (_disposed || generation != lyricsGeneration) return;
-      await player.play().timeout(const Duration(seconds: 20));
-      if (_disposed || generation != lyricsGeneration) return;
       _needsLoad = false;
       unawaited(_rememberTrack(track));
       resolving = false;
@@ -607,9 +634,7 @@ class PlayerService extends ChangeNotifier {
       notifyListeners();
 
       unawaited(_schedulePrefetch());
-      // Lyrics are optional metadata. Never block playback or the Play button
-      // on a third-party lyrics provider.
-      unawaited(_loadLyricsFor(track, generation));
+      unawaited(_loadLyricsFor(track, generation, request: lyricsRequest));
       if (radioNextBatch != null) {
         if (queue.length - queueIndex <= 3) unawaited(_extendRadio());
       } else {
@@ -624,6 +649,8 @@ class PlayerService extends ChangeNotifier {
               : const PlaybackFailure('Could not find a playable stream. Try again or use another source.');
       _reportPlaybackFailure(failure);
       Error.throwWithStackTrace(failure, stack);
+    } finally {
+      await pending?.dispose();
     }
   }
 
@@ -644,26 +671,44 @@ class PlayerService extends ChangeNotifier {
   Future<void> _schedulePrefetch() async{
     if(_disposed||resolving||!hasQueuedNext||repeatMode==OrchidRepeatMode.one)return;
     final revision=++_prefetchRevision;
+    // Let quick skips and queue edits settle before spending a source request.
+    await Future<void>.delayed(const Duration(seconds: 2));
+    if (_disposed || revision != _prefetchRevision || resolving ||
+        !hasQueuedNext || repeatMode == OrchidRepeatMode.one) {
+      return;
+    }
     final next=queue[queueIndex+1];
     final key=_trackKey(next);
     if(player.canAdvanceTo(key))return;
+    FlacPlaybackSource? pending;
     try{
       final result=await addonService.resolvePlayback(next,_addons)
         .timeout(const Duration(seconds:35));
       if(_disposed||revision!=_prefetchRevision||!hasQueuedNext||
-        _trackKey(queue[queueIndex+1])!=key)return;
-      await player.preloadNext(result.url,key);
+        _trackKey(queue[queueIndex+1])!=key) {
+        return;
+      }
+      final source = pending = await FlacPlaybackSource.prepare(result,
+          cancelled: () => _disposed || revision != _prefetchRevision);
+      if (_disposed || revision != _prefetchRevision) return;
+      await player.preloadNext(source.location,key);
       if (!_disposed && revision == _prefetchRevision) {
-        _prefetchedStream = (key, result);
+        unawaited(_prefetchedStream?.$3.dispose());
+        _prefetchedStream = (key, result, source);
+        pending = null;
       }
     }catch(e){
       debugPrint('[Orchid Audio] Next-track prefetch unavailable: $e');
+    } finally {
+      await pending?.dispose();
     }
   }
 
   void _handleEngineTransition(String key){
     if(_disposed||resolving||!hasQueuedNext||
-        _trackKey(queue[queueIndex+1])!=key)return;
+        _trackKey(queue[queueIndex+1])!=key) {
+      return;
+    }
     _pushHistory(current);
     queueIndex++;
     final track=queue[queueIndex];
@@ -673,6 +718,8 @@ class PlayerService extends ChangeNotifier {
     unawaited(_rememberTrack(track));
     final preloaded = _prefetchedStream;
     final stream = preloaded?.$1 == key ? preloaded?.$2 : null;
+    unawaited(_activeSource?.dispose());
+    _activeSource = preloaded?.$3;
     _prefetchedStream = null;
     streamUrl = stream?.url;
     playingVia = stream == null ? track.sourceName : _sourceName(stream.via ?? stream.quality, stream, track);
@@ -699,10 +746,11 @@ class PlayerService extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> _loadLyricsFor(TrackResult track, int generation) async {
+  Future<void> _loadLyricsFor(TrackResult track, int generation,
+      {Future<LyricsResult?>? request}) async {
     try {
-      final result = await lyricsService.fetchFor(track)
-          .timeout(const Duration(seconds: 12));
+      final result = await (request ?? lyricsService.fetchFor(track)
+          .timeout(const Duration(seconds: 12)));
       if (_disposed || generation != lyricsGeneration || generation == _manualLyricsGeneration) return;
       lyrics = result;
       lyricsLoading = false;
@@ -791,6 +839,8 @@ class PlayerService extends ChangeNotifier {
     _stateSubscription?.cancel();
     _trackTransitionSubscription?.cancel();
     unawaited(player.dispose());
+    unawaited(_activeSource?.dispose());
+    unawaited(_prefetchedStream?.$3.dispose());
     super.dispose();
   }
 }

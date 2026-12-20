@@ -18,17 +18,18 @@ abstract final class OrchidAdaptiveControls {
     }
     return Builder(builder: (context) {
       if (MediaQuery.sizeOf(context).width < 850) {
+        final light = OrchidStyle.isPaper(context);
         return glass.GlassButton.custom(
           onTap: onPressed ?? () {},
           enabled: onPressed != null,
           useOwnLayer: true,
-          settings: OrchidStyle.glassSettings,
+          settings: light ? OrchidStyle.libraryGlassSettings : OrchidStyle.musicGlassSettings,
           quality: glass.GlassQuality.standard,
           style: prominent
               ? glass.GlassButtonStyle.prominent
               : glass.GlassButtonStyle.filled,
-          shape: const glass.LiquidRoundedSuperellipse(borderRadius: 10),
-          height: 36,
+          shape: const glass.LiquidRoundedSuperellipse(borderRadius: 21),
+          height: 42,
           stretch: 0.15,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
@@ -36,8 +37,9 @@ abstract final class OrchidAdaptiveControls {
               style: TextStyle(
                 color: onPressed == null
                     ? const Color(0xFF9B8CAC)
-                    : const Color(0xFFF8E9FF),
-                fontSize: 12,
+                    : light ? (prominent ? OrchidStyle.libraryAccent : OrchidStyle.libraryLabel)
+                    : OrchidStyle.musicText,
+                fontSize: 14,
                 fontWeight: prominent ? FontWeight.w600 : FontWeight.w500,
               ),
               child: child,

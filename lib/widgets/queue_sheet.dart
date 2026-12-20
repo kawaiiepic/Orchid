@@ -29,7 +29,6 @@ class _QueueDrawerBody extends StatelessWidget {
     return ListenableBuilder(
       listenable: player,
       builder: (context, _) {
-        final scheme = Theme.of(context).colorScheme;
         final queue = player.queue;
         final history = player.history;
         final suggestions = player.recommendations;
@@ -165,6 +164,88 @@ class _QueueDrawerBody extends StatelessWidget {
   }
 }
 
+/// Inline queue for Now Playing. The player owns the header and transport.
+class MobilePlaybackQueue extends StatefulWidget {
+  const MobilePlaybackQueue({super.key, required this.player});
+  final PlayerService player;
+
+  @override
+  State<MobilePlaybackQueue> createState() => _MobilePlaybackQueueState();
+}
+
+class _MobilePlaybackQueueState extends State<MobilePlaybackQueue> {
+  bool history = false;
+
+  Widget _option(String label, IconData icon, bool active, VoidCallback onTap) =>
+    Expanded(child: Semantics(
+      label: label, button: true, toggled: active,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Container(
+          height: 36,
+          margin: const EdgeInsets.symmetric(horizontal: 3, vertical: 4),
+          decoration: BoxDecoration(
+            color: active ? const Color(0xDFFFFFFF) : const Color(0x1FFFFFFF),
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Icon(icon, size: 18,
+            color: active ? OrchidStyle.ink : OrchidStyle.musicText),
+        ),
+      ),
+    ));
+
+  @override
+  Widget build(BuildContext context) {
+    final player = widget.player;
+    final start = (player.queueIndex + 1).clamp(0, player.queue.length);
+    final upcoming = player.queue.length - start;
+    final suggestions = player.keepPlaying ? player.recommendations.length : 0;
+    final count = history ? player.history.length : upcoming + suggestions;
+    final repeat = player.repeatMode;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Row(children: [
+        _option('Shuffle', LucideIcons.shuffle, player.shuffleEnabled, player.toggleShuffle),
+        _option('Repeat: ${repeat.name}',
+          repeat == OrchidRepeatMode.one ? LucideIcons.repeat1 : LucideIcons.repeat,
+          repeat != OrchidRepeatMode.off, player.cycleRepeatMode),
+        _option('Keep Playing', LucideIcons.infinity, player.keepPlaying,
+          () => player.setKeepPlaying(!player.keepPlaying)),
+        _option('History', LucideIcons.history, history,
+          () => setState(() => history = !history)),
+      ]),
+      const SizedBox(height: 9),
+      Text(history ? 'Recently Played' : upcoming > 0 || !player.keepPlaying
+          ? 'Up Next' : 'Continue Playing',
+        style: const TextStyle(color: OrchidStyle.musicText,
+          fontWeight: FontWeight.w700, fontSize: 17)),
+      Expanded(child: count == 0
+        ? Center(child: Text(history ? 'No listening history' :
+            player.recommendationsLoading ? 'Finding music…' : 'Queue is empty',
+            style: const TextStyle(color: OrchidStyle.musicSecondary)))
+        : ListView.builder(
+            key: ValueKey(history),
+            padding: const EdgeInsets.only(top: 6, bottom: 12),
+            itemCount: count,
+            itemBuilder: (context, index) {
+              final queued = !history && index < upcoming;
+              final track = history ? player.history[player.history.length - 1 - index]
+                : queued ? player.queue[start + index] : player.recommendations[index - upcoming];
+              final tile = _TrackTile(
+                track: track, subtitle: '',
+                onTap: () => player.playTrack(track, fromQueue: queued ? player.queue : null),
+              );
+              if (history || index != upcoming) return tile;
+              return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('Similar music', style: TextStyle(color: OrchidStyle.musicSecondary)),
+                tile,
+              ]);
+            },
+          )),
+    ]);
+  }
+}
+
 class _TrackTile extends StatelessWidget {
   final TrackResult track;
   final String subtitle;
@@ -185,7 +266,8 @@ class _TrackTile extends StatelessWidget {
       onTap: onTap,
       behavior: HitTestBehavior.opaque,
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
+        padding: subtitle.isEmpty ? const EdgeInsets.symmetric(vertical: 4)
+            : const EdgeInsets.all(8),
         child: Row(
           children: [
             if (track.artworkUrl != null)
@@ -218,7 +300,7 @@ class _TrackTile extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                   ).semiBold(),
                   Text(
-                    '${track.artist} · $subtitle',
+                    subtitle.isEmpty ? track.artist : '${track.artist} · $subtitle',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ).xSmall().muted(),

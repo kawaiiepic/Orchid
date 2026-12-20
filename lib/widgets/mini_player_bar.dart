@@ -1,4 +1,3 @@
-import 'dart:ui' show ImageFilter;
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 import 'package:cupertino_ui/cupertino_ui.dart' as ios;
@@ -200,12 +199,14 @@ class IOSMiniPlayer extends StatelessWidget {
   final PlayerService player;
   final MusicLibrary? library;
   final bool compact;
+  final bool light;
 
   const IOSMiniPlayer({
     super.key,
     required this.player,
     this.library,
     this.compact = false,
+    this.light = false,
   });
 
   void _openFull(BuildContext context) {
@@ -224,41 +225,43 @@ class IOSMiniPlayer extends StatelessWidget {
         final track = player.current;
         if (track == null) return const SizedBox.shrink();
         final artwork = track.artworkUrl;
+        final label = light ? OrchidStyle.libraryLabel : OrchidStyle.musicText;
+        final secondary = light ? OrchidStyle.librarySecondary : OrchidStyle.musicSecondary;
         return glass.GlassContainer(
           useOwnLayer: true,
           quality: glass.GlassQuality.premium,
-          shape: const glass.LiquidRoundedSuperellipse(borderRadius: 29),
-          settings: OrchidStyle.glassSettings,
+          shape: const glass.LiquidRoundedSuperellipse(borderRadius: 28),
+          settings: light ? OrchidStyle.libraryGlassSettings : OrchidStyle.musicGlassSettings,
           clipBehavior: Clip.antiAlias,
           child: Container(
-              height: 58,
-              padding: EdgeInsets.symmetric(horizontal: compact ? 11 : 15),
+              height: compact ? 56 : 52,
+              padding: EdgeInsets.only(left: compact ? 10 : 12, right: 7),
               child: Row(
                 children: [
                   Expanded(
-                    child: GestureDetector(
+                    child: Semantics(
+                      button: true,
+                      label: 'Open Now Playing',
+                      child: GestureDetector(
                       behavior: HitTestBehavior.opaque,
                       onTap: () => _openFull(context),
                       child: Row(children: [
                         ClipRRect(
-                          borderRadius: BorderRadius.circular(13),
+                          borderRadius: BorderRadius.circular(6),
                           child: artwork != null && artwork.isNotEmpty
                               ? CachedNetworkImage(
                                   imageUrl: artwork,
-                                  width: 42,
-                                  height: 42,
+                                  width: 35,
+                                  height: 35,
                                   fit: BoxFit.cover,
                                   errorWidget: (context, url, error) =>
-                                      const SizedBox(
-                                        width: 42,
-                                        height: 42,
-                                        child: Icon(LucideIcons.music2),
-                                      ),
+                                      SizedBox.square(dimension: 35,
+                                        child: Icon(LucideIcons.music2, color: label)),
                                 )
-                              : const SizedBox(
-                                  width: 42,
-                                  height: 42,
-                                  child: Icon(LucideIcons.music2),
+                              : SizedBox(
+                                  width: 35,
+                                  height: 35,
+                                  child: Icon(LucideIcons.music2, color: label),
                                 ),
                         ),
                         const SizedBox(width: 9),
@@ -271,21 +274,19 @@ class IOSMiniPlayer extends StatelessWidget {
                                 track.title,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: Color(0xFFFDFBFF),
+                                style: TextStyle(
+                                  color: label,
                                   fontWeight: FontWeight.w600,
-                                  fontSize: 13,
+                                  fontSize: 14,
                                 ),
                               ),
                               Text(
-                                [track.artist,
-                                  if (!player.resolving && player.qualityLabel != null)
-                                    player.qualityLabel!].join(' · '),
+                                track.artist,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: Color(0xFFC6C2CB),
-                                  fontSize: 11,
+                                style: TextStyle(
+                                  color: secondary,
+                                  fontSize: 12,
                                 ),
                               ),
                             ],
@@ -293,20 +294,34 @@ class IOSMiniPlayer extends StatelessWidget {
                         ),
                       ]),
                     ),
-                  ),
-                  if (player.playbackLoading)
-                    const SizedBox(width: 44, child: Center(child: OrchidLoadingIndicator()))
-                  else ios.CupertinoButton(
-                    padding: EdgeInsets.zero,
-                    onPressed: player.togglePlayPause,
-                    child: Icon(
-                      player.player.playing
-                          ? ios.CupertinoIcons.pause_fill
-                          : ios.CupertinoIcons.play_fill,
-                      size: 23,
-                      color: const Color(0xFFFDFBFF),
                     ),
                   ),
+                  if (player.playbackLoading)
+                    SizedBox(width: 44, child: Center(child: OrchidLoadingIndicator(color: label)))
+                  else Semantics(
+                    label: player.player.playing ? 'Pause' : 'Play',
+                    child: ios.CupertinoButton(
+                      padding: EdgeInsets.zero,
+                      onPressed: player.togglePlayPause,
+                      child: Icon(
+                        player.player.playing
+                            ? ios.CupertinoIcons.pause_fill
+                            : ios.CupertinoIcons.play_fill,
+                        size: 22,
+                        color: label,
+                      ),
+                    ),
+                  ),
+                  if (!compact)
+                    Semantics(
+                      label: 'Next track',
+                      child: ios.CupertinoButton(
+                        padding: EdgeInsets.zero,
+                        onPressed: player.hasNext ? () => player.playNext() : null,
+                        child: Icon(ios.CupertinoIcons.forward_fill,
+                          size: 24, color: player.hasNext ? label : secondary),
+                      ),
+                    ),
                 ],
               ),
             ),

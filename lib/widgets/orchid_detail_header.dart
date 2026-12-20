@@ -26,9 +26,23 @@ class OrchidDetailHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
-      // Match the Playlists page header: artwork on the left and metadata
-      // alongside it, with a stacked fallback only on narrow viewports.
       final narrow = constraints.maxWidth < 540;
+      if (narrow && OrchidStyle.isPaper(context)) {
+        return Column(children: [
+          SizedBox.square(dimension: constraints.maxWidth * .74,
+            child: ClipRRect(borderRadius: BorderRadius.circular(12), child: artwork)),
+          const SizedBox(height: 16),
+          Text(title, textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 24, height: 1.1,
+              color: OrchidStyle.libraryLabel, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 6),
+          subtitleContent ?? Text(subtitle, textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 16, color: OrchidStyle.librarySecondary)),
+          const SizedBox(height: 14),
+          Wrap(alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center,
+            children: [actions, if (trailing != null) trailing!]),
+        ]);
+      }
       const artworkSize = 148.0;
       final details = Column(
         crossAxisAlignment: CrossAxisAlignment.start,

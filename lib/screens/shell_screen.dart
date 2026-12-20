@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb, TargetPlatform;
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 import '../models/addon.dart';
@@ -17,6 +16,7 @@ import 'radio_screen.dart';
 import 'ai_dj_screen.dart';
 import 'all_time_top_songs_screen.dart';
 import '../widgets/mini_player_bar.dart';
+import '../widgets/mobile_music_dock.dart';
 import '../widgets/desktop_sidebar.dart';
 import '../widgets/orchid_style.dart';
 import '../widgets/content_drawer.dart';
@@ -30,7 +30,19 @@ class ShellScreen extends StatefulWidget {
  const ShellScreen({super.key});
  @override State<ShellScreen> createState()=>_ShellScreenState();
 }
+class _MusicDetailObserver extends NavigatorObserver {
+ final top = ValueNotifier<String?>(null);
+
+ @override
+ void didChangeTop(Route<dynamic> topRoute, Route<dynamic>? previousTopRoute) {
+  top.value = topRoute.settings.name;
+ }
+}
+
 class _ShellScreenState extends State<ShellScreen>{
+ final _detailObserver = _MusicDetailObserver();
+ bool _libraryDetail = false;
+ int _libraryRootRevision = 0;
  final _addonService=AddonService();
  final _account=OrchidAccount();
  final _library=MusicLibrary();
@@ -48,8 +60,10 @@ class _ShellScreenState extends State<ShellScreen>{
  bool _iosDockCollapsed=false;
  double _verticalScrollAccum=0;
  bool _onContentScroll(ScrollNotification notification) {
-  if (notification.metrics.axis != Axis.vertical ||
-      notification is! ScrollUpdateNotification) return false;
+  if (_isDesktopLayout(context) || notification.metrics.axis != Axis.vertical ||
+      notification is! ScrollUpdateNotification || notification.depth != 0) {
+   return false;
+  }
   final offset = notification.metrics.pixels;
   if (offset <= 2) {
    _verticalScrollAccum=0;
@@ -57,14 +71,14 @@ class _ShellScreenState extends State<ShellScreen>{
    return false;
   }
   final delta = notification.scrollDelta ?? 0;
-  if (delta <= 0) {
-   _verticalScrollAccum=0;
+  if (_iosDockCollapsed ? delta >= 0 : delta <= 0) {
+   _verticalScrollAccum = 0;
    return false;
   }
-  _verticalScrollAccum=(_verticalScrollAccum+delta).clamp(0.0,120.0);
-  if (!_iosDockCollapsed && _verticalScrollAccum>36) {
-   _verticalScrollAccum=0;
-   setState(()=>_iosDockCollapsed=true);
+  _verticalScrollAccum += delta.abs();
+  if (_verticalScrollAccum > 36) {
+   _verticalScrollAccum = 0;
+   setState(() => _iosDockCollapsed = !_iosDockCollapsed);
   }
   return false;
  }
@@ -90,6 +104,10 @@ class _ShellScreenState extends State<ShellScreen>{
        curve:Curves.easeOutCubic);
   }
   setState(() {
+   if (index == 2 && selected == const ValueKey(2) && !_isDesktopLayout(context)) {
+    _libraryRootRevision++;
+    _libraryDetail = false;
+   }
    selected=ValueKey(index);
    if (index == 4) _selectedPlaylistId = null;
    _initializedTabs.add(index);
@@ -216,6 +234,7 @@ class _ShellScreenState extends State<ShellScreen>{
   _positionSubscription?.cancel();_player.removeListener(_trackChanged);
   _homeScroll.dispose();
   _contentRevision.dispose();
+  _detailObserver.top.dispose();
   OrchidBackgroundAudio.detach();
   _discord.dispose();
   if(identical(OrchidConnect.active,_connect))OrchidConnect.active=null;
@@ -225,124 +244,65 @@ class _ShellScreenState extends State<ShellScreen>{
 
  void _openSettings()=>_selectTab(9);
 
- Widget _glassDockAction(IconData icon, int index, int page) {
-  return glass.GlassButton(
-    icon: Icon(icon, size: 24,
-      color: page == index
-        ? OrchidStyle.pink
-        : const Color(0xFFF8F6FC)),
-    onTap: () {
-      if (_iosDockCollapsed) {
-        setState(() {
-          _iosDockCollapsed = false;
-          _verticalScrollAccum = 0;
-        });
-      } else {
-        _selectTab(index);
-      }
-    },
-    width: 58,
-    height: 58,
-    useOwnLayer: true,
-    quality: glass.GlassQuality.premium,
-    settings: OrchidStyle.glassSettings,
-    shape: const glass.LiquidOval(),
-    style: glass.GlassButtonStyle.filled,
-    stretch: 0.15,
-  );
- }
-
- IconData _pageIcon(int page) => switch(page) {
-  1 => LucideIcons.search,
-  2 => LucideIcons.library,
-  3 => LucideIcons.compass,
-  4 => LucideIcons.listMusic,
-  5 => LucideIcons.audioLines,
-  6 => LucideIcons.radio,
-  7 => LucideIcons.bot,
-  8 => LucideIcons.trophy,
-  9 => LucideIcons.settings,
-  _ => LucideIcons.house,
- };
-
- Widget _iosFloatingDock(int page) {
-  // Keep the dock in the physical safe area; never follow keyboard insets.
-  final bottom=MediaQuery.viewPaddingOf(context).bottom;
-  return Positioned(
-   left:12,right:12,bottom:bottom+8,
-   child:ListenableBuilder(
-    listenable:_player,
-    builder:(context,_) {
-     final hasTrack=_player.current!=null;
-     final collapsed=hasTrack && _iosDockCollapsed;
-     final dockIndex=switch(page) { 3=>1, 2=>2, 1=>3, _=>0 };
-     return AnimatedSize(
-      duration:const Duration(milliseconds:320),
-      curve:Curves.easeInOutCubic,
-      alignment:Alignment.bottomCenter,
-      child:AnimatedSwitcher(
-       duration:const Duration(milliseconds:260),
-       switchInCurve:Curves.easeOutCubic,
-       switchOutCurve:Curves.easeInCubic,
-       transitionBuilder:(child,animation)=>FadeTransition(
-        opacity:animation,
-        child:SlideTransition(
-         position:Tween<Offset>(
-          begin:const Offset(0,.14),end:Offset.zero).animate(animation),
-         child:child,
-        ),
-       ),
-       child:collapsed
-        ? Row(key:const ValueKey('compact-dock'),children:[
-          _glassDockAction(_pageIcon(page),page,page),
-          const SizedBox(width:8),
-          Expanded(child:IOSMiniPlayer(
-           player:_player,library:_library,compact:true)),
-          const SizedBox(width:8),
-          _glassDockAction(LucideIcons.search,1,page),
-         ])
-        : Column(
-         key:const ValueKey('expanded-dock'),
-         mainAxisSize:MainAxisSize.min,
-         children:[
-          if(hasTrack)...[
-           Padding(
-            padding:const EdgeInsets.symmetric(horizontal:4),
-            child:IOSMiniPlayer(player:_player,library:_library),
-           ),
-           const SizedBox(height:6),
-          ],
-          glass.GlassTabBar.bottom(
-           selectedIndex: dockIndex,
-           onTabSelected: (index) => _selectTab([0, 3, 2, 1][index]),
-           horizontalPadding: 0,
-           verticalPadding: 0,
-           barHeight: 60,
-           selectedIconColor: const Color(0xFFF8E4FF),
-           unselectedIconColor: const Color(0xFFCEBEDA),
-           selectedLabelColor: const Color(0xFFF8E4FF),
-           unselectedLabelColor: const Color(0xFFCEBEDA),
-           indicatorColor: const Color(0x807954AB),
-           indicatorSettings: OrchidStyle.glassSettings,
-           glowOpacity: 0,
-           settings: OrchidStyle.glassSettings,
-           quality: glass.GlassQuality.premium,
-           backgroundQuality: glass.GlassQuality.premium,
-           tabs: const [
-             glass.GlassTab(icon: Icon(LucideIcons.house), label: 'Home'),
-             glass.GlassTab(icon: Icon(LucideIcons.compass), label: 'Discover'),
-             glass.GlassTab(icon: Icon(LucideIcons.library), label: 'Library'),
-             glass.GlassTab(icon: Icon(LucideIcons.search), label: 'Search'),
-           ],
-          ),
-         ],
-        ),
+ Widget _iosFloatingDock(int page) => Positioned(
+  left: 0, right: 0, bottom: 0,
+  child: ListenableBuilder(
+   listenable: Listenable.merge([_player, _detailObserver.top]),
+   builder: (context, _) {
+    final hasTrack = _player.current != null;
+    final route = _detailObserver.top.value;
+    final detail = route == orchidMusicDetailRoute || route == orchidAlbumRoute;
+    final compact = hasTrack && (detail || _iosDockCollapsed ||
+      (page == 2 && _libraryDetail) || (page == 4 && _selectedPlaylistId != null));
+    final light = route != orchidMusicDetailRoute;
+    final tint = light ? OrchidStyle.libraryPaper : OrchidStyle.ink;
+    return Stack(children: [
+     Positioned.fill(child: IgnorePointer(child: DecoratedBox(decoration: BoxDecoration(
+      gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter,
+        colors: [tint.withValues(alpha: 0), tint.withValues(alpha: .38), tint.withValues(alpha: .84)],
+        stops: const [0, .55, 1]),
+     )))),
+     Padding(padding: EdgeInsets.fromLTRB(12, 18, 12, MediaQuery.viewPaddingOf(context).bottom + 8),
+     child: AnimatedSize(
+     duration: const Duration(milliseconds: 260),
+     curve: Curves.easeInOutCubic,
+     alignment: Alignment.bottomCenter,
+     child: AnimatedSwitcher(
+      duration: const Duration(milliseconds: 220),
+      layoutBuilder: (current, previous) => Stack(
+       alignment: Alignment.bottomCenter,
+       children: [
+        for (final child in previous) IgnorePointer(child: ExcludeSemantics(child: child)),
+        if (current != null) current,
+       ],
       ),
-     );
-    },
-   ),
-  );
- }
+      child: MobileMusicDock(
+       key: ValueKey(compact),
+       page: page,
+       compact: compact,
+       light: light,
+       onSelect: _selectTab,
+       onCompactLeading: () {
+        if (page == 4 && !detail) {
+         _selectTab(0);
+         return;
+        }
+        if (detail) orchidContentNavigatorKey.currentState?.popUntil((r) => r.isFirst);
+        setState(() {
+         if (page == 2) _libraryDetail = false;
+         _iosDockCollapsed = false;
+         _verticalScrollAccum = 0;
+        });
+       },
+       player: hasTrack ? IOSMiniPlayer(
+        player: _player, library: _library, compact: compact, light: light) : null,
+      ),
+     ),
+    )),
+    ]);
+   },
+  ),
+ );
  Widget _topBar(BuildContext context) {
   return ColoredBox(
         color:const Color(0x00000000),
@@ -351,13 +311,7 @@ class _ShellScreenState extends State<ShellScreen>{
          child:Padding(
           padding:EdgeInsets.fromLTRB(0,OrchidStyle.compact(context,12),0,OrchidStyle.compact(context,6)),
           child:Row(children:[
-         Icon(LucideIcons.music2, size:OrchidStyle.compact(context,20), color:OrchidStyle.violet),
-         SizedBox(width:OrchidStyle.compact(context,9)),
-         const Text('Orchid', style: TextStyle(
-           fontSize: 16,
-           fontWeight: FontWeight.w600,
-           color: Color(0xFFF7EDFF),
-         )),
+         const Text('Home', style: OrchidStyle.heading),
          const Spacer(),
          MouseRegion(
           cursor:SystemMouseCursors.click,
@@ -367,8 +321,8 @@ class _ShellScreenState extends State<ShellScreen>{
            child:ClipOval(child:SizedBox(width:36,height:36,
             child:_account.avatarUrl==null
              ? const ColoredBox(
-                color:Color(0xFF473259),
-                child:Icon(LucideIcons.user,color:OrchidStyle.lilac,size:20))
+                color:OrchidStyle.inset,
+                child:Icon(LucideIcons.user,color:OrchidStyle.libraryAccent,size:20))
              : Image.network(_account.avatarUrl!,fit:BoxFit.cover,
                errorBuilder:(_,__,___)=>const Icon(
                 LucideIcons.user,color:OrchidStyle.lilac,size:20)),
@@ -404,8 +358,7 @@ class _ShellScreenState extends State<ShellScreen>{
   crossAxisAlignment:CrossAxisAlignment.start,
   children:[
    _topBar(context),
-   const SizedBox(height:12),
-   _desktopGreeting(),
+   const SizedBox(height:14),
   ],
  );
 
@@ -427,7 +380,7 @@ class _ShellScreenState extends State<ShellScreen>{
 
   Widget _buildBrowsing(bool desktop) {
   final page=(selected as ValueKey<int>?)?.value??0;
-  return NotificationListener<ScrollNotification>(
+  final pages = NotificationListener<ScrollNotification>(
     onNotification:_onContentScroll,
     child:IndexedStack(
       index:page.clamp(0,9),
@@ -450,6 +403,7 @@ class _ShellScreenState extends State<ShellScreen>{
       SearchScreen(header:const SizedBox.shrink(),addonService:_addonService,player:_player,addons:_addons,library:_library,account:_account)
      else const SizedBox.shrink(),
      if(_initializedTabs.contains(2)) LibraryScreen(
+      key:ValueKey(_libraryRootRevision), active:page==2,
       header:const SizedBox.shrink(),
       library:_library,
       account:_account,
@@ -457,6 +411,8 @@ class _ShellScreenState extends State<ShellScreen>{
       addonService:_addonService,
       addons:_addons,
       openExplore:()=>_selectTab(1),
+      openProfile:_openProfile,
+      onDetailChanged:(value) => setState(() => _libraryDetail = value),
      ) else const SizedBox.shrink(),
      if(_initializedTabs.contains(3)) DiscoverScreen(
        header:const SizedBox.shrink(),
@@ -464,19 +420,26 @@ class _ShellScreenState extends State<ShellScreen>{
        addons:_addons,library:_library,
      ) else const SizedBox.shrink(),
      if(_initializedTabs.contains(4)) LibraryScreen(
+       active:page==4,
        header:const SizedBox.shrink(),
        library:_library,account:_account,player:_player,
        addonService:_addonService,addons:_addons,
        openExplore:()=>_selectTab(3),
        playlistsOnly:true,
        selectedPlaylistId:_selectedPlaylistId,
-       onPlaylistSelected:_selectPlaylist,
+       onPlaylistSelected: (id) {
+         if (!desktop && id == null) {
+           _selectTab(0);
+         } else {
+           _selectPlaylist(id);
+         }
+       },
      ) else const SizedBox.shrink(),
      if(_initializedTabs.contains(5))
       _featurePage(ReplayScreen(account:_account),desktop)
      else const SizedBox.shrink(),
      if(_initializedTabs.contains(6))
-      _featurePage(RadioScreen(account:_account,player:_player,addons:_addons),desktop)
+      RadioScreen(account:_account,player:_player,addons:_addons)
      else const SizedBox.shrink(),
      if(_initializedTabs.contains(7))
       _featurePage(AiDjScreen(account:_account),desktop)
@@ -487,7 +450,7 @@ class _ShellScreenState extends State<ShellScreen>{
      if(_initializedTabs.contains(9))
       SettingsScreen(
        account:_account,addonService:_addonService,addons:_addons,
-       discord:_discord,onBack:()=>_selectTab(0),
+       active:page==9,discord:_discord,onBack:()=>_selectTab(0),
        onAddonsChanged:(list) {
         if(!mounted)return;
         setState(()=>_addons=list);
@@ -500,6 +463,7 @@ class _ShellScreenState extends State<ShellScreen>{
       ],
     ),
   );
+  return desktop ? pages : OrchidMusicSurface(child: pages);
   }
 
  @override Widget build(BuildContext context){
@@ -543,6 +507,7 @@ class _ShellScreenState extends State<ShellScreen>{
 
   final browsing = Navigator(
     key: orchidContentNavigatorKey,
+    observers: [_detailObserver],
     onGenerateRoute: (_) => ShadcnPageRoute<void>(
       builder: (_) => ListenableBuilder(
         listenable: _contentRevision,
@@ -611,7 +576,10 @@ class _ShellScreenState extends State<ShellScreen>{
        child: MediaQuery.removePadding(
          context: context,
          removeBottom: true,
-         child: browsing,
+         child: NavigatorPopHandler<Object?>(
+           onPopWithResult: (_) => orchidContentNavigatorKey.currentState?.maybePop(),
+           child: browsing,
+         ),
        ),
      ),
      if (keyboardInset == 0) _iosFloatingDock(page),

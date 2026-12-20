@@ -202,13 +202,16 @@ class LyricsResult {
 
   int lineIndexAt(double t) {
     if (lines.isEmpty) return -1;
-    var lastStarted = -1;
+    // A held note can overlap the next vocal. Follow its new onset instead
+    // of waiting for the previous line's end (which can be seconds later).
+    var latest = -1;
     for (var i = 0; i < lines.length; i++) {
-      final line = lines[i];
-      if (t >= line.start) lastStarted = i;
-      if (line.activeAt(t)) return i;
+      final start = lines[i].start;
+      if (start <= t && (latest < 0 || start > lines[latest].start)) {
+        latest = i;
+      }
     }
-    return lastStarted;
+    return latest;
   }
 }
 

@@ -4,6 +4,7 @@ import 'orchid_style.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/lyrics_service.dart';
+import '../services/lyrics_appearance.dart';
 import '../services/player_service.dart';
 
 /// In-app floating lyrics (Sweet Lyrics–style PiP strip).
@@ -170,7 +171,7 @@ class _FloatingLyricsBubbleState extends State<_FloatingLyricsBubble>
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final player = widget.player;
-    final t = player.player.position.inMilliseconds / 1000.0;
+    final t = LyricsAppearance.instance.lyricTime(player.player.lyricPosition);
     final line = _currentLine(player.lyrics, t);
     final next = _nextLine(player.lyrics, t);
     final track = player.current;

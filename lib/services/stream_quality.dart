@@ -6,7 +6,9 @@ import '../models/addon.dart';
 class FlacStreamInfo {
   final int bitDepth;
   final int sampleRate;
-  const FlacStreamInfo(this.bitDepth, this.sampleRate);
+  final bool possibleShortFinalBlock;
+  const FlacStreamInfo(this.bitDepth, this.sampleRate,
+      {this.possibleShortFinalBlock = false});
 
   static const headerLength = 42;
 
@@ -26,22 +28,31 @@ class FlacStreamInfo {
     final rate = (bytes[18] << 12) | (bytes[19] << 4) | (bytes[20] >> 4);
     final bits = (((bytes[20] & 1) << 4) | (bytes[21] >> 4)) + 1;
     if (rate < 1000 || rate > 768000 || bits < 4) return null;
-    return FlacStreamInfo(bits, rate);
+    final min = bytes[8] << 8 | bytes[9];
+    final max = bytes[10] << 8 | bytes[11];
+    final samples = bytes
+        .sublist(22, 26)
+        .fold<int>(bytes[21] & 0xf, (value, byte) => value * 256 + byte);
+    // Some encoders incorrectly count the short final frame when reporting
+    // a fixed-block stream's minimum. Confirm the frame strategy before use.
+    return FlacStreamInfo(bits, rate,
+        possibleShortFinalBlock:
+            min > 0 && min < max && samples > max && samples % max == min);
   }
 }
 
-/// Read only the FLAC header. Never block playback or log the stream URL.
+bool isRemoteFlac(StreamInfo stream, Uri uri) =>
+    const ['https', 'http'].contains(uri.scheme) &&
+    uri.host.isNotEmpty &&
+    (stream.codec?.trim().toLowerCase() == 'flac' ||
+        stream.format?.trim().toLowerCase() == 'flac' ||
+        uri.path.toLowerCase().endsWith('.flac'));
+
+/// Read only the FLAC header. Never log the stream URL.
 Future<FlacStreamInfo?> verifyFlacStream(StreamInfo stream,
     {http.Client? client}) async {
   final uri = Uri.tryParse(stream.url);
-  if (uri == null ||
-      !const ['https', 'http'].contains(uri.scheme) ||
-      uri.host.isEmpty ||
-      !(stream.codec?.trim().toLowerCase() == 'flac' ||
-          stream.format?.trim().toLowerCase() == 'flac' ||
-          uri.path.toLowerCase().endsWith('.flac'))) {
-    return null;
-  }
+  if (uri == null || !isRemoteFlac(stream, uri)) return null;
 
   final transport = client ?? http.Client();
   try {

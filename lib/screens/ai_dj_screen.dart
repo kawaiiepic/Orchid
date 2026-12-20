@@ -113,7 +113,7 @@ class _AiDjScreenState extends State<AiDjScreen> {
           ?Center(child:Padding(
             padding:const EdgeInsets.all(24),
             child:Column(mainAxisSize:MainAxisSize.min,children:[
-              const Icon(LucideIcons.messageCircle,size:34,color:OrchidStyle.lilac),
+              Icon(LucideIcons.messageCircle,size:34,color:Theme.of(context).colorScheme.primary),
               const SizedBox(height:12),
               const Text('Start a conversation').large().semiBold(),
               const SizedBox(height:6),
@@ -131,8 +131,11 @@ class _AiDjScreenState extends State<AiDjScreen> {
                 padding:const EdgeInsets.only(bottom:12),
                 child:ChatBubble(
                   alignment:item.fromUser?AxisAlignment.right:AxisAlignment.left,
-                  color:item.fromUser?OrchidStyle.violet:OrchidStyle.panel,
-                  child:pending?Text(item.text).muted():Text(item.text),
+                  color:item.fromUser ? Theme.of(context).colorScheme.primary
+                    : Theme.of(context).colorScheme.background,
+                  child:pending ? Text(item.text).muted() : Text(item.text,
+                    style:TextStyle(color:item.fromUser ? Theme.of(context).colorScheme.primaryForeground
+                      : Theme.of(context).colorScheme.foreground)),
                 ),
               );
             },

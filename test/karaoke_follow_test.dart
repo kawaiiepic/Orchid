@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:miniaudio_player/miniaudio_player.dart' show VisualizerData;
 import 'package:orchid/services/lyrics_service.dart';
+import 'package:orchid/services/lyrics_appearance.dart';
 import 'package:orchid/services/orchid_audio_player.dart';
 import 'package:orchid/widgets/karaoke_lyrics.dart';
 import 'package:super_sliver_list/super_sliver_list.dart';
@@ -31,6 +32,27 @@ class _ClockPlayer extends OrchidAudioPlayer {
 }
 
 void main() {
+  test('lyrics follow the new vocal even while the previous note is held', () {
+    const result = LyricsResult(lines: [
+      LyricLine(start: 1, end: 7),
+      LyricLine(start: 4, end: 6),
+    ]);
+    expect(result.lineIndexAt(0), -1);
+    expect(result.lineIndexAt(3.99), 0);
+    expect(result.lineIndexAt(4), 1);
+    expect(result.lineIndexAt(6.5), 1);
+  });
+
+  test('lyrics timing supports both earlier and later presentation', () {
+    final settings = LyricsAppearance.instance;
+    final initial = settings.timingLeadMs;
+    addTearDown(() => settings.timingLeadMs = initial);
+    settings.timingLeadMs = 150;
+    expect(settings.lyricTime(const Duration(seconds: 1)), 1.15);
+    settings.timingLeadMs = -250;
+    expect(settings.lyricTime(const Duration(seconds: 1)), 0.75);
+  });
+
   testWidgets('interlude dots react to local audio and stop pulsing on pause',
       (tester) async {
     SharedPreferences.setMockInitialValues({});

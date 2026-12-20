@@ -325,8 +325,8 @@ class _KaraokeLyricsState extends State<KaraokeLyrics> with SingleTickerProvider
 
     final a = _appearance;
     final hasDuets = result.lines.any((l) => l.oppositeAligned);
-    final mediaT = widget.player.position.inMilliseconds / 1000.0;
-    final t = mediaT + _presentationLead;
+    final t = a.lyricTime(widget.player.lyricPosition) +
+        (widget.player.playing ? _presentationLead : 0.0);
     final focusIdx = result.lineIndexAt(t);
     final beat = widget.player.playing ? _beat.strengthAt(_beatTime) : 0.0;
     final fontSize = a.fontSize * _pinchScale * widget.fontScale;

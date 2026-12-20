@@ -1,4 +1,5 @@
 import 'dart:ui' show ImageFilter;
+import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:flutter/cupertino.dart' show CupertinoActivityIndicator;
 import 'package:shadcn_flutter/shadcn_flutter_experimental.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
@@ -6,14 +7,15 @@ import 'package:sizer/sizer.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb, TargetPlatform;
 
 class OrchidLoadingIndicator extends StatelessWidget {
-  const OrchidLoadingIndicator({super.key, this.color = const Color(0xFFF7EDFF)});
+  const OrchidLoadingIndicator({super.key, this.color});
 
-  final Color color;
+  final Color? color;
 
   @override
   Widget build(BuildContext context) => Semantics(
     label: 'Loading',
-    child: CupertinoActivityIndicator(radius: 9, color: color),
+    child: CupertinoActivityIndicator(radius: 9,
+      color: color ?? Theme.of(context).colorScheme.foreground),
   );
 }
 
@@ -27,14 +29,15 @@ class OrchidBackButton extends StatelessWidget {
   Widget build(BuildContext context) => SizedBox.square(
     dimension: 48,
     child: glass.GlassButton(
-      icon: const Icon(LucideIcons.chevronLeft,
-        size: 25, color: Color(0xFFF7EDFF)),
+      icon: Icon(LucideIcons.chevronLeft,
+        size: 23, color: Theme.of(context).colorScheme.foreground),
       onTap: onPressed,
       width: 48,
       height: 48,
       useOwnLayer: true,
       quality: glass.GlassQuality.premium,
-      settings: OrchidStyle.glassSettings,
+      settings: OrchidStyle.isPaper(context)
+        ? OrchidStyle.libraryGlassSettings : OrchidStyle.musicGlassSettings,
       shape: const glass.LiquidOval(),
       style: glass.GlassButtonStyle.filled,
       stretch: 0.1,
@@ -59,7 +62,7 @@ abstract final class OrchidStyle {
     if (MediaQuery.sizeOf(context).width >= 850 &&
         (kIsWeb || (defaultTargetPlatform != TargetPlatform.iOS &&
           defaultTargetPlatform != TargetPlatform.android))) return 0;
-    return 104 + MediaQuery.viewPaddingOf(context).bottom;
+    return 124 + MediaQuery.viewPaddingOf(context).bottom;
   }
 
   // Match Petal's dark gray, blue-accented browsing theme.
@@ -74,6 +77,44 @@ abstract final class OrchidStyle {
     background: () => ink,
     card: () => panel,
     popover: () => panelLight,
+  );
+
+  // Light library and artwork-backed music surfaces share the same geometry.
+  static bool isPaper(BuildContext context) =>
+      Theme.of(context).colorScheme.brightness == Brightness.light;
+  static const libraryPaper = Color(0xFFFFFFFF);
+  static const inset = Color(0xFFF2F2F6);
+  static const separator = Color(0x30000000);
+  static const heading = TextStyle(fontSize: 37, fontWeight: FontWeight.w700,
+    letterSpacing: -1.1, height: 1.12, color: libraryLabel);
+  static final paperScheme = ColorSchemes.lightNeutral.copyWith(
+    background: () => libraryPaper, foreground: () => libraryLabel,
+    primary: () => libraryAccent, primaryForeground: () => libraryPaper,
+    muted: () => inset, mutedForeground: () => librarySecondary,
+    card: () => inset, ring: () => libraryAccent,
+  );
+  static const libraryLabel = Color(0xFF111114);
+  static const librarySecondary = Color(0xFF64646C);
+  static const libraryAccent = Color(0xFFE51943);
+  static const libraryGlassSettings = glass.LiquidGlassSettings(
+    glassColor: Color(0xA8F7F7F9),
+    blur: 14,
+    thickness: 18,
+    chromaticAberration: 0.008,
+    lightIntensity: 0.4,
+  );
+
+  static const musicText = Color(0xFFFAFAFC);
+  static const musicSecondary = Color(0xFFB4B4BD);
+  static const musicAccent = Color(0xFFFF506D);
+  static const musicDivider = Color(0x24FFFFFF);
+
+  static const musicGlassSettings = glass.LiquidGlassSettings(
+    glassColor: Color(0x692D2D34),
+    blur: 14,
+    thickness: 18,
+    chromaticAberration: 0.008,
+    lightIntensity: 0.35,
   );
 
   /// Shared neutral glass material for Orchid's floating chrome.
@@ -130,6 +171,27 @@ abstract final class OrchidStyle {
       );
 }
 
+/// Theme only the browsing route. Artwork pages, overlays, and the player
+/// keep their own contrast and don't inherit the white canvas.
+class OrchidMusicSurface extends StatelessWidget {
+  const OrchidMusicSurface({super.key, required this.child, this.color = OrchidStyle.libraryPaper});
+  final Widget child;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
+    value: SystemUiOverlayStyle.dark,
+    child: Theme(
+      data: Theme.of(context).copyWith(colorScheme: () => OrchidStyle.paperScheme),
+      child: ColoredBox(color: color, child: DefaultTextStyle.merge(
+        style: const TextStyle(color: OrchidStyle.libraryLabel, fontSize: 16),
+        child: IconTheme.merge(data: const IconThemeData(color: OrchidStyle.libraryAccent),
+          child: child),
+      )),
+    ),
+  );
+}
+
 class OrchidSectionHeader extends StatelessWidget {
   final String title;
   final String? subtitle;
@@ -143,25 +205,26 @@ class OrchidSectionHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final compact = MediaQuery.sizeOf(context).width < 850;
     return Padding(
-    padding: EdgeInsets.only(bottom: compact ? 18 : 14),
+    padding: EdgeInsets.only(bottom: compact ? 11 : 14),
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        Container(
+        if (!compact) Container(
           width: 4, height: OrchidStyle.compact(context, 24),
           decoration: BoxDecoration(
             color: OrchidStyle.violet,
             borderRadius: BorderRadius.circular(4),
           ),
         ),
-        SizedBox(width: OrchidStyle.compact(context, 12)),
+        if (!compact) SizedBox(width: OrchidStyle.compact(context, 12)),
         Expanded(child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(title, style: TextStyle(
-              fontSize: titleSize ?? (compact ? 15 : 18),
-              fontWeight: FontWeight.w600,
-              color: const Color(0xFFF7EDFF),
+              fontSize: compact ? 24 : titleSize ?? 18,
+              letterSpacing: compact ? -.55 : null,
+              fontWeight: compact ? FontWeight.w700 : FontWeight.w600,
+              color: Theme.of(context).colorScheme.foreground,
             )),
             if (subtitle != null) ...[
               const SizedBox(height: 3),
@@ -203,14 +266,15 @@ class OrchidHero extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(title, style: TextStyle(
-          color: const Color(0xFFF9F5FF),
-          fontSize: compact ? 22 : 26,
+          color: Theme.of(context).colorScheme.foreground,
+          letterSpacing: compact ? -1 : null,
+          fontSize: compact ? 36 : 26,
           fontWeight: FontWeight.w700,
         )),
         const SizedBox(height: 7),
         Text(description, style: TextStyle(
-          color: const Color(0xFFBCB0CA),
-          fontSize: compact ? 11 : 12,
+          color: Theme.of(context).colorScheme.mutedForeground,
+          fontSize: compact ? 15 : 12,
         )),
         if (action != null) ...[
           const SizedBox(height: 12),
@@ -244,6 +308,14 @@ class OrchidGlassPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final desktop = MediaQuery.sizeOf(context).width >= 850;
     if (transparentOnDesktop && desktop) return child;
+    if (!desktop && OrchidStyle.isPaper(context)) {
+      return Container(
+        decoration: BoxDecoration(color: OrchidStyle.inset,
+          borderRadius: BorderRadius.circular(radius)),
+        clipBehavior: Clip.antiAlias,
+        child: child,
+      );
+    }
     if (desktop && desktopLiquidGlass) {
       // Keep controls above a low-distortion shader backdrop. Cropping the
       // oversized shape removes the bright outline without suppressing blur.

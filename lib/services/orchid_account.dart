@@ -238,7 +238,13 @@ class OrchidAccount extends ChangeNotifier {
     _request('GET','/top-songs');
  Future<Map<String,dynamic>> radioSongs({
   required String type,required String choice,required int offset,
- }) => _request('GET','/radio?type=${Uri.encodeQueryComponent(type)}&choice=${Uri.encodeQueryComponent(choice)}&offset=$offset');
+ }) {
+  // The API validates lowercase station types, not their display labels.
+  final uri = Uri(path: '/radio', queryParameters: {
+    'type': type.trim().toLowerCase(), 'choice': choice, 'offset': '$offset',
+  });
+  return _request('GET', uri.toString());
+ }
  Future<Map<String,dynamic>> replay({required int year,required int month}) async {
   if(!signedIn)throw StateError('Sign in first');
   return _request('GET','/replay?year=$year&month=$month');

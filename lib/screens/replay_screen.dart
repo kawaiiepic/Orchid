@@ -99,11 +99,11 @@ class _ReplayScreenState extends State<ReplayScreen> {
     return OrchidGlassPanel(
       radius:16,
       child:SizedBox(
-        width:164,height:105,
+        width: ((MediaQuery.sizeOf(context).width - 58) / 2).clamp(100.0, 164.0), height:105,
         child:Padding(
           padding:const EdgeInsets.all(14),
           child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-        Icon(icon,size:19,color:OrchidStyle.lilac),
+        Icon(icon,size:21,color:OrchidStyle.isPaper(context) ? OrchidStyle.libraryAccent : OrchidStyle.lilac),
         const Spacer(),
         Text(number).large().semiBold(),
         Text(title).xSmall().muted(),
@@ -234,7 +234,7 @@ class _ReplayScreenState extends State<ReplayScreen> {
         description:'Your listening story, month by month and year by year.',
         icon:LucideIcons.audioLines,
       ),
-      const SizedBox(height:22),
+      const SizedBox(height:6),
       const Text('Choose your year').small().muted(),
       const SizedBox(height:8),
       Wrap(spacing:8,runSpacing:8,children:[

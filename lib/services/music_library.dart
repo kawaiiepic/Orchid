@@ -122,6 +122,15 @@ class MusicLibrary extends ChangeNotifier {
     if (_includeInLibrary(song)) await _save();
   }
 
+  /// Insert a whole album in track order with one sync, preserving existing saves.
+  Future<void> addAlbumToLibrary(List<SavedSong> tracks) async {
+    var changed = false;
+    for (final track in tracks.reversed) {
+      if (_includeInLibrary(track)) changed = true;
+    }
+    if (changed) await _save();
+  }
+
   Future<void> removeFromLibrary(SavedSong song) async {
     final existing = playlists.where((p) => p.id == libraryPlaylistId);
     if (existing.isEmpty) return;

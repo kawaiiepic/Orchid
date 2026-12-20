@@ -96,8 +96,10 @@ class _OrchidHoverMenuState extends State<OrchidHoverMenu> {
   }
 
   void _openMobileSheet() {
+    final height = 56 * widget.actions.length + 52 + MediaQuery.viewPaddingOf(context).bottom;
     showOrchidActionDrawer(
       context,
+      maxHeightFraction: height / MediaQuery.sizeOf(context).height,
       builder: (drawerContext, close) => ListView(
         shrinkWrap: true,
         padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
@@ -113,7 +115,7 @@ class _OrchidHoverMenuState extends State<OrchidHoverMenu> {
                 padding: const EdgeInsets.symmetric(
                   horizontal: 12, vertical: 16),
                 child: Row(children: [
-                  Icon(action.icon, size: 21, color: OrchidStyle.lilac),
+                  Icon(action.icon, size: 21, color: OrchidStyle.musicText),
                   const SizedBox(width: 16),
                   Expanded(child: Text(action.label,
                     style: const TextStyle(

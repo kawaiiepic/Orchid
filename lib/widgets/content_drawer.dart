@@ -4,10 +4,13 @@ import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb, Tar
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 import 'orchid_style.dart';
 
-PageRoute<void> _orchidPageRoute(WidgetBuilder builder) =>
+PageRoute<void> _orchidPageRoute(WidgetBuilder builder, RouteSettings settings) =>
     !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS
-        ? CupertinoPageRoute<void>(builder: builder)
-        : ShadcnPageRoute<void>(builder: builder);
+        ? CupertinoPageRoute<void>(builder: builder, settings: settings)
+        : ShadcnPageRoute<void>(builder: builder, settings: settings);
+
+const orchidMusicDetailRoute = 'orchid-music-detail';
+const orchidAlbumRoute = 'orchid-album';
 
 /// Shared content navigator keeps sidebar and mini-player outside page routes.
 final orchidContentNavigatorKey = GlobalKey<NavigatorState>();
@@ -20,11 +23,27 @@ void showContentDrawer(
   required WidgetBuilder builder,
   double preferredWidth = 600,
   bool fullWidth = true,
+  bool musicDetail = false,
+  bool paper = false,
 }) {
   (orchidContentNavigatorKey.currentState ?? Navigator.of(context))
-      .push(_orchidPageRoute(
-    // Detail pages share the background of the app shell.
-    (pageContext) => SafeArea(
+      .push(_orchidPageRoute((pageContext) {
+    if (musicDetail && MediaQuery.sizeOf(pageContext).width < 600) {
+      final page = Stack(children: [
+          Positioned.fill(child: Builder(builder: builder)),
+          Positioned(
+            top: MediaQuery.paddingOf(pageContext).top + 6,
+            left: 16,
+            child: Semantics(
+              label: 'Back',
+              child: OrchidBackButton(onPressed: () => dismissContentDrawer(pageContext)),
+            ),
+          ),
+        ]);
+      return paper ? OrchidMusicSurface(child: page)
+          : ColoredBox(color: OrchidStyle.ink, child: page);
+    }
+    return SafeArea(
       bottom: false,
       child: Padding(
         padding: EdgeInsets.only(bottom: _detailBottomPadding(pageContext)),
@@ -42,8 +61,8 @@ void showContentDrawer(
           Expanded(child: Builder(builder: builder)),
         ]),
       ),
-    ),
-  ));
+    );
+  }, RouteSettings(name: paper ? orchidAlbumRoute : musicDetail ? orchidMusicDetailRoute : null)));
 }
 
 double _detailBottomPadding(BuildContext context) {
@@ -86,15 +105,17 @@ void showOrchidActionDrawer(
   required Widget Function(BuildContext context, VoidCallback close) builder,
   double maxHeightFraction = .84,
 }) {
+  final fraction = maxHeightFraction.clamp(.2, .85);
   glass.GlassModalSheet.show<void>(
     context: context,
     useRootNavigator: true,
-    halfSize: maxHeightFraction.clamp(.35, .85).toDouble(),
+    halfSize: fraction,
     initialState: glass.GlassSheetState.half,
-    settings: OrchidStyle.glassSettings,
+    settings: const glass.LiquidGlassSettings(
+      glassColor: Color(0xCF1D1D23), blur: 20, thickness: 18, lightIntensity: .3,
+    ),
     builder: (sheetContext) => SizedBox(
-      height: MediaQuery.sizeOf(sheetContext).height *
-          maxHeightFraction.clamp(.35, .85).toDouble(),
+      height: MediaQuery.sizeOf(sheetContext).height * fraction,
       child: builder(
         sheetContext,
         () => Navigator.of(sheetContext, rootNavigator: true).pop(),

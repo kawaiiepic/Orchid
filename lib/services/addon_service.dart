@@ -18,6 +18,7 @@ class AddonService {
   final http.Client _client;
   final DateTime Function() _now;
   final _cooldowns = <String, DateTime>{};
+  final _pendingStreams = <(String, String), Future<StreamInfo>>{};
   final _pendingSearches = <(String, String), Future<List<Map<String, dynamic>>>>{};
   final _recentSearches = <(String, String), (DateTime, List<Map<String, dynamic>>)>{};
   OrchidAccount? _account;
@@ -30,6 +31,7 @@ class AddonService {
     _searchEpoch++;
     _recentSearches.clear();
     _pendingSearches.clear();
+    _pendingStreams.clear();
   }
 
   /// Last resolve steps for UI (newest last).
@@ -563,7 +565,21 @@ class AddonService {
     return score;
   }
 
-  Future<StreamInfo> _streamFromAddon(String baseUrl, String id) async {
+  // A tap can race next-track prefetch. Share the in-flight request only;
+  // signed stream URLs may expire or be single-use.
+  Future<StreamInfo> _streamFromAddon(String baseUrl, String id) {
+    final key = (baseUrl, id);
+    final epoch = _searchEpoch;
+    return _pendingStreams.putIfAbsent(key, () async {
+      try {
+        return await _fetchStream(baseUrl, id);
+      } finally {
+        if (epoch == _searchEpoch) _pendingStreams.remove(key);
+      }
+    });
+  }
+
+  Future<StreamInfo> _fetchStream(String baseUrl, String id) async {
     final uri = Uri.parse('$baseUrl/stream/${Uri.encodeComponent(id)}');
     final res = await _getWithRetry(uri);
     _log('  stream HTTP ${res.statusCode}');

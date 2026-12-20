@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'package:flutter/widgets.dart' as fw;
-import 'package:flutter/services.dart' show TextEditingValue;
+import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import '../services/spotify_service.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 import '../widgets/orchid_hover_zoom.dart';
@@ -19,6 +19,9 @@ import '../widgets/orchid_style.dart';
 import '../widgets/song_context_menu.dart';
 import '../widgets/track_duration.dart';
 import '../widgets/orchid_hover_menu.dart';
+import '../widgets/mobile_catalog_header.dart';
+import '../widgets/mobile_section_navigation.dart';
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 
 class LibraryScreen extends StatefulWidget {
   final Widget header;
@@ -28,6 +31,9 @@ class LibraryScreen extends StatefulWidget {
   final AddonService addonService;
   final List<InstalledAddon> addons;
   final VoidCallback openExplore;
+  final VoidCallback? openProfile;
+  final ValueChanged<bool>? onDetailChanged;
+  final bool active;
   final bool playlistsOnly;
   final String? selectedPlaylistId;
   final ValueChanged<String?>? onPlaylistSelected;
@@ -40,6 +46,9 @@ class LibraryScreen extends StatefulWidget {
     required this.addonService,
     required this.addons,
     required this.openExplore,
+    this.openProfile,
+    this.onDetailChanged,
+    this.active = true,
     this.playlistsOnly = false,
     this.selectedPlaylistId,
     this.onPlaylistSelected,
@@ -74,8 +83,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
       _leaveMobileSelection();
     } else if (_selectedAlbumKey != null) {
       setState(() => _selectedAlbumKey = null);
+      widget.onDetailChanged?.call(_selectedArtist != null);
     } else if (_selectedArtist != null) {
       setState(() => _selectedArtist = null);
+      widget.onDetailChanged?.call(false);
     } else if (_mobilePlaylistId != null) {
       _selectMobilePlaylist(null);
     } else if (_playlistFolderId != null) {
@@ -121,9 +132,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 12),
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: const Color(0x554A365D),
+        color: OrchidStyle.inset,
         borderRadius: BorderRadius.circular(23),
-        border: Border.all(color: const Color(0x225D4F69)),
       ),
       child: child,
     ),
@@ -135,20 +145,13 @@ class _LibraryScreenState extends State<LibraryScreen> {
   }) => SizedBox(
     height: 62,
     child: Row(children: [
-      SizedBox(
-        width: 76,
-        child: Align(
-          alignment: Alignment.centerLeft,
-          child: OrchidBackButton(onPressed: _mobileBack),
-        ),
-      ),
       Expanded(child: Text(title,
-        textAlign: TextAlign.center,
+        textAlign: TextAlign.start,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: const TextStyle(
-          color: Color(0xFFF8F1FF),
-          fontSize: 19, fontWeight: FontWeight.w700,
+          color: OrchidStyle.libraryLabel,
+          fontSize: 30, fontWeight: FontWeight.w700, letterSpacing: -1,
         ))),
       SizedBox(
         width: 76,
@@ -170,7 +173,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
       padding: const EdgeInsets.only(bottom: 18),
       child: Row(children: [
         Expanded(child: Text('$count selected',
-          style: const TextStyle(color: Color(0xFFB8A9C6),
+          style: const TextStyle(color: OrchidStyle.librarySecondary,
             fontSize: 13))),
         OrchidAdaptiveControls.button(
           onPressed: count == 0 ? null : () => _applyMobileSelection(albums),
@@ -194,9 +197,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
     _queryController.clear();
   });
 
-  void _selectMobilePlaylist(String? id) => setState(() {
-    _mobilePlaylistId = id;
-  });
+  void _selectMobilePlaylist(String? id) {
+    setState(() => _mobilePlaylistId = id);
+    widget.onDetailChanged?.call(id != null);
+  }
 
   Widget _mobileLibraryLanding(BuildContext context) {
     final songs = widget.library.librarySongs;
@@ -206,50 +210,200 @@ class _LibraryScreenState extends State<LibraryScreen> {
     }..remove('');
     final albums = _libraryAlbums();
     final playlists = widget.library.visiblePlaylists;
-    final entries = <({String title, String count, IconData icon})>[
-      (title: 'Artists', count: '${artists.length}', icon: LucideIcons.users),
-      (title: 'Songs', count: '${songs.length}', icon: LucideIcons.music2),
-      (title: 'Albums', count: '${albums.length}', icon: LucideIcons.library),
-      (title: 'Playlists', count: '${playlists.length}', icon: LucideIcons.listMusic),
+    final entries = [
+      (title: 'Playlists', count: playlists.length, icon: LucideIcons.listMusic),
+      (title: 'Artists', count: artists.length, icon: LucideIcons.micVocal),
+      (title: 'Albums', count: albums.length, icon: LucideIcons.library),
+      (title: 'Songs', count: songs.length, icon: LucideIcons.music2),
     ];
-    return ListView(
+    final shortcuts = [
+      ...playlists.where((playlist) => playlist.pinned),
+      ...widget.library.savedPlaylists.where((playlist) => !playlist.pinned),
+    ].take(6).toList();
+    final portraits = widget.library.savedArtists.entries.take(6 - shortcuts.length).toList();
+    final spaces = 6 - shortcuts.length - portraits.length;
+    final morePlaylists = playlists.where((p) => p.songs.isNotEmpty && !shortcuts.contains(p))
+        .take(shortcuts.isEmpty ? spaces : 0).toList();
+    final showFavorites = widget.library.favorites.isNotEmpty && morePlaylists.length < spaces;
+    final recent = <SavedSong>[];
+    final seen = <String>{};
+    // Library songs are stored newest first. Show one tile per album.
+    for (final song in songs) {
+      final key = song.album?.trim().isNotEmpty == true
+          ? 'album:${_albumKey(song)}' : 'song:${song.key}';
+      if (seen.add(key)) recent.add(song);
+      if (recent.length == 8) break;
+    }
+    final avatar = widget.account.avatarUrl;
+    return fw.AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.dark,
+      child: ColoredBox(color: OrchidStyle.libraryPaper, child: ListView(
       padding: EdgeInsets.fromLTRB(20,
-        24 + MediaQuery.paddingOf(context).top, 20,
-        OrchidStyle.iosDockClearance(context) + 24),
+        13 + MediaQuery.paddingOf(context).top, 20,
+        OrchidStyle.iosDockClearance(context) + 20),
       children: [
-        const Text('Library', style: TextStyle(
-          fontSize: 34, fontWeight: FontWeight.w700,
-          color: Color(0xFFF9F4FF),
-        )),
-        const SizedBox(height: 24),
-        for (final entry in entries)
-          GestureDetector(
+        Row(children: [
+          const Expanded(child: Text('Library', style: TextStyle(
+            fontSize: 37, letterSpacing: -1.1, fontWeight: FontWeight.w700,
+            color: OrchidStyle.libraryLabel,
+          ))),
+          Semantics(button: true, label: 'Library options', child: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: () => _openMobileSection(entry.title),
-            child: Container(
-              padding: const EdgeInsets.symmetric(vertical: 17, horizontal: 6),
-              decoration: const BoxDecoration(border: Border(
-                bottom: BorderSide(color: Color(0x335F496D)),
-              )),
-              child: Row(children: [
-                Icon(entry.icon, size: 24, color: OrchidStyle.pink),
-                const SizedBox(width: 18),
-                Expanded(child: Text(entry.title, style: const TextStyle(
-                  fontSize: 18, color: Color(0xFFF6EDFF),
-                  fontWeight: FontWeight.w500,
-                ))),
-                Text(entry.count, style: const TextStyle(
-                  fontSize: 14, color: Color(0xFFB3A5C1),
+            onTap: _showMobilePlaylistAddMenu,
+            child: const SizedBox.square(dimension: 48,
+              child: Icon(LucideIcons.ellipsis, size: 23, color: OrchidStyle.libraryLabel)),
+          )),
+          if (widget.openProfile != null)
+            Semantics(
+              button: true,
+              label: 'Account settings',
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: widget.openProfile,
+                child: SizedBox.square(dimension: 48, child: Center(
+                  child: ClipOval(child: SizedBox.square(dimension: 36,
+                    child: avatar == null ? _libraryAvatarFallback : Image.network(
+                      avatar, fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => _libraryAvatarFallback),
+                  )),
                 )),
-                const SizedBox(width: 12),
-                const Icon(LucideIcons.chevronRight, size: 20,
-                  color: Color(0xFFB3A5C1)),
-              ]),
+              ),
+            ),
+        ]),
+        const SizedBox(height: 17),
+        if (shortcuts.isNotEmpty || morePlaylists.isNotEmpty || portraits.isNotEmpty || showFavorites) ...[
+          _landingGrid(3, [
+            if (showFavorites)
+              _landingTile('Favorites', _playlistArtwork(widget.library.favorites, favorite: true), () {
+                _openMobileSection('Playlists');
+                _selectMobilePlaylist('favorites');
+              }, centered: true),
+            for (final playlist in [...shortcuts, ...morePlaylists])
+              _landingTile(playlist.name, _playlistArtwork(playlist.songs), () {
+                _openMobileSection('Playlists');
+                _selectMobilePlaylist(playlist.id);
+              }, centered: true),
+            for (final artist in portraits)
+              _landingTile(artist.key, ClipOval(child: ArtistArtwork(
+                artist: artist.key, fallbackUrl: artist.value, size: 110, radius: 0,
+              )), () => openArtistPage(context,
+                artist: artist.key, artwork: artist.value, account: widget.account,
+                player: widget.player, library: widget.library, addons: widget.addons,
+                addonService: widget.addonService), centered: true),
+          ]),
+          const SizedBox(height: 12),
+        ],
+        for (final entry in entries)
+          Semantics(
+            button: true,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => _openMobileSection(entry.title),
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 50),
+                padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 3),
+                decoration: const BoxDecoration(border: Border(
+                  bottom: BorderSide(color: Color(0x30000000), width: .5),
+                )),
+                child: Row(children: [
+                  Icon(entry.icon, size: 22, color: OrchidStyle.libraryAccent),
+                  const SizedBox(width: 16),
+                  Expanded(child: Text(entry.title, style: const TextStyle(
+                    fontSize: 17, color: OrchidStyle.libraryLabel,
+                    fontWeight: FontWeight.w500,
+                  ))),
+                  Text('${entry.count}', style: const TextStyle(
+                    fontSize: 13, color: OrchidStyle.librarySecondary,
+                  )),
+                  const SizedBox(width: 10),
+                  const Icon(LucideIcons.chevronRight, size: 17,
+                    color: OrchidStyle.librarySecondary),
+                ]),
+              ),
             ),
           ),
+        const SizedBox(height: 18),
+        const Text('Recently Added', style: TextStyle(
+          color: OrchidStyle.libraryLabel, fontWeight: FontWeight.w700,
+          fontSize: 24, letterSpacing: -.5,
+        )),
+        const SizedBox(height: 12),
+        if (recent.isEmpty)
+          Align(alignment: Alignment.centerLeft, child: Semantics(button: true,
+            child: GestureDetector(onTap: widget.openExplore,
+              behavior: HitTestBehavior.opaque,
+              child: const Padding(padding: EdgeInsets.symmetric(vertical: 14),
+                child: Text('Find music to add', style: TextStyle(
+                  color: OrchidStyle.libraryAccent, fontSize: 17))),
+            ),
+          ))
+        else
+          _landingGrid(2, [
+            for (final song in recent)
+              _landingTile(song.album?.trim().isNotEmpty == true ? song.album! : song.title,
+                _landingCover(song.artwork), () {
+                  if (song.album?.trim().isNotEmpty == true) {
+                    openAlbumPage(context, artist: song.artist, album: song.album!,
+                      artwork: song.artwork, player: widget.player,
+                      addonService: widget.addonService, addons: widget.addons,
+                      library: widget.library);
+                  } else {
+                    _openSong(song);
+                  }
+                }, subtitle: song.artist),
+          ]),
       ],
+    )),
     );
   }
+
+  static const _libraryAvatarFallback = ColoredBox(
+    color: Color(0xFFF8DFEC),
+    child: Icon(LucideIcons.user, color: OrchidStyle.libraryAccent, size: 19),
+  );
+
+  Widget _landingCover(String? artwork) {
+    const fallback = ColoredBox(color: OrchidStyle.panel,
+      child: Center(child: Icon(LucideIcons.music2, color: OrchidStyle.musicSecondary)));
+    if (artwork == null || artwork.isEmpty) return fallback;
+    return Image.network(artwork, fit: BoxFit.cover,
+      errorBuilder: (_, __, ___) => fallback);
+  }
+
+  Widget _landingGrid(int columns, List<Widget> tiles) => LayoutBuilder(
+    builder: (context, bounds) {
+      const spacing = 10.0;
+      final width = (bounds.maxWidth - spacing * (columns - 1)) / columns;
+      return Wrap(spacing: spacing, runSpacing: 16, children: [
+        for (final tile in tiles) SizedBox(width: width, child: tile),
+      ]);
+    },
+  );
+
+  Widget _landingTile(String title, Widget artwork, VoidCallback onTap, {
+    String? subtitle, bool centered = false,
+  }) => Semantics(
+    button: true,
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Column(
+        crossAxisAlignment: centered ? CrossAxisAlignment.center : CrossAxisAlignment.start,
+        children: [
+          AspectRatio(aspectRatio: 1, child: ClipRRect(
+            borderRadius: BorderRadius.circular(8), child: artwork,
+          )),
+          const SizedBox(height: 5),
+          Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600,
+              color: OrchidStyle.libraryLabel)),
+          if (subtitle != null)
+            Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 13, color: OrchidStyle.librarySecondary)),
+        ],
+      ),
+    ),
+  );
 
   String? _selectedAlbumKey;
   String? _selectedArtist;
@@ -270,7 +424,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
   void _showMobilePlaylistAddMenu() {
     _closeMobilePlaylistAddMenu();
     final screen = MediaQuery.sizeOf(context);
-    final top = MediaQuery.paddingOf(context).top + 100;
+    final top = MediaQuery.paddingOf(context).top + (_mobileSection == null ? 65 : 100);
     const menuWidth = 230.0;
     final right = 18.0;
     final actions = <OrchidHoverAction>[
@@ -530,6 +684,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
   }
 
   Widget _songRow(SavedSong song, int number, {MusicPlaylist? playlist}) {
+    final mobile = MediaQuery.sizeOf(context).width < 850;
+    final numbered = mobile && _selectedAlbumKey != null;
     var hovered = false;
     return StatefulBuilder(builder: (context, updateHover) => MouseRegion(
       onEnter: (_) => updateHover(() => hovered = true),
@@ -553,35 +709,39 @@ class _LibraryScreenState extends State<LibraryScreen> {
               debugPrint('[Orchid Library] Playback failed: $e');
             });
           },
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 8),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 48),
+            decoration: mobile ? const BoxDecoration(border: Border(bottom:
+              BorderSide(color: OrchidStyle.separator, width: .5))) : null,
+            padding: EdgeInsets.symmetric(vertical: 6, horizontal: mobile ? 0 : 8),
             child: Row(children: [
+              if (!mobile || numbered || _mobileSelecting) ...[
               SizedBox(width: 30, child: Center(
                 child: MediaQuery.sizeOf(context).width < 850 &&
                     _mobileSelecting && _mobileSection == 'Songs'
                   ? Icon(_mobileSelected.contains(_songSelectionKey(song))
                         ? LucideIcons.check
                         : LucideIcons.circle,
-                      size: 20, color: OrchidStyle.pink)
+                      size: 20, color: OrchidStyle.libraryAccent)
                   : hovered
                     ? const Icon(LucideIcons.play, size: 16)
                     : Text('$number').small().muted(),
               )),
-              const SizedBox(width: 10),
-              AppleCover(artist: song.artist, name: song.title,
-                album: song.album, fallbackUrl: song.artwork,
-                size: 42, radius: 7),
-              const SizedBox(width: 12),
+              const SizedBox(width: 6),
+              ],
+              if (!numbered) ...[
+                AppleCover(artist: song.artist, name: song.title,
+                  album: song.album, fallbackUrl: song.artwork,
+                  size: 44, radius: 6),
+                const SizedBox(width: 12),
+              ],
               Expanded(child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(song.title, maxLines: 1,
-                    overflow: TextOverflow.ellipsis).semiBold(),
-                  Text(
-                    MediaQuery.sizeOf(context).width < 720 &&
-                        song.album?.isNotEmpty == true
-                      ? '${song.artist} · ${song.album}'
-                      : song.artist,
+                  Text(song.title, maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: mobile ? 16 : null,
+                      fontWeight: mobile ? FontWeight.w500 : FontWeight.w600)),
+                  if (!numbered) Text(song.artist,
                     maxLines: 1, overflow: TextOverflow.ellipsis).small().muted(),
                 ],
               )),
@@ -592,7 +752,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   maxLines: 1, overflow: TextOverflow.ellipsis).small().muted()),
                 const SizedBox(width: 14),
               ],
-              SizedBox(width: 64, child: Text(
+              if (!mobile) SizedBox(width: 64, child: Text(
                 trackDurationLabel(song.duration) ?? '—',
                 textAlign: TextAlign.end).small().muted()),
               const SizedBox(width: 38),
@@ -644,8 +804,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Row(children: [
-              const Icon(LucideIcons.search,
-                size: 18, color: Color(0xFFCDBAE2)),
+              Icon(LucideIcons.search,
+                size: 18, color: Theme.of(context).colorScheme.mutedForeground),
               const SizedBox(width: 12),
               Expanded(
                 child: ValueListenableBuilder<TextEditingValue>(
@@ -654,24 +814,24 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     alignment: Alignment.centerLeft,
                     children: [
                       if (value.text.isEmpty)
-                        const IgnorePointer(
+                        IgnorePointer(
                           child: Text('Search your library…',
                             style: TextStyle(
-                              fontSize: 14,
-                              color: Color(0xFFB8A9C6),
+                              fontSize: 15,
+                              color: Theme.of(context).colorScheme.mutedForeground,
                             ),
                           ),
                         ),
                       fw.EditableText(
                         controller: _queryController,
                         focusNode: _librarySearchFocus,
-                        style: const TextStyle(
-                          color: Color(0xFFF7F0FF),
-                          fontSize: 14,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.foreground,
+                          fontSize: 15,
                           height: 1.25,
                         ),
-                        cursorColor: OrchidStyle.lilac,
-                        backgroundCursorColor: OrchidStyle.lilac,
+                        cursorColor: Theme.of(context).colorScheme.primary,
+                        backgroundCursorColor: Theme.of(context).colorScheme.primary,
                         selectionColor: const Color(0x665F4391),
                         maxLines: 1,
                         keyboardType: fw.TextInputType.text,
@@ -853,6 +1013,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   _toggleMobileSelection(entry.key);
                 } else {
                   setState(() => _selectedAlbumKey = entry.key);
+                  widget.onDetailChanged?.call(true);
                 }
               },
               child: Column(
@@ -892,8 +1053,39 @@ class _LibraryScreenState extends State<LibraryScreen> {
     });
   }
 
+  Widget _mobileCollection({required List<SavedSong> songs, required String title,
+      required Widget artwork, String? artist, Widget? menu}) {
+    final side = (MediaQuery.sizeOf(context).width * .68).clamp(150.0, 345.0);
+    return MobileAlbumHeader(
+      title: title, artist: artist ?? '',
+      openArtist: artist == null ? null : () => openArtistPage(context,
+        artist: artist, account: widget.account, player: widget.player,
+        addonService: widget.addonService, addons: widget.addons, library: widget.library),
+      metadata: '${songs.length} ${songs.length == 1 ? 'song' : 'songs'}',
+      cover: ClipRRect(borderRadius: BorderRadius.circular(11),
+        child: SizedBox.square(dimension: side, child: artwork)),
+      play: songs.isEmpty ? null : () => _playCollection(songs),
+      shuffle: songs.isEmpty ? null : () => _playCollection([...songs]..shuffle()),
+      enqueue: songs.isEmpty ? null : () {
+        for (final song in songs) {
+          widget.player.addToQueue(_track(song));
+        }
+      },
+      trailing: menu,
+    );
+  }
+
   Widget _savedAlbumDetail(List<SavedSong> songs) {
     final album = songs.first;
+    if (MediaQuery.sizeOf(context).width < 850) {
+      return Column(children: [
+        _mobileCollection(songs: songs, title: album.album!, artist: album.artist,
+          artwork: AppleCover(artist: album.artist, name: album.album!,
+            isAlbum: true, fallbackUrl: album.artwork, size: 320, radius: 0)),
+        const SizedBox(height: 20),
+        for (var i = 0; i < songs.length; i++) _songRow(songs[i], i + 1),
+      ]);
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -970,8 +1162,18 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 _selectedAlbumKey = null;
               }),
               icon: const Icon(LucideIcons.arrowLeft))),
-        const SizedBox(height: 12),
-        LayoutBuilder(builder: (context, bounds) {
+        if (MediaQuery.sizeOf(context).width < 850)
+          MobileArtistHeader(artist: artist, artwork: art,
+            play: songs.isEmpty ? null : () => _playCollection(songs), radio: null,
+            discography: () => openArtistPage(context, artist: artist, artwork: art,
+              account: widget.account, player: widget.player, addonService: widget.addonService,
+              addons: widget.addons, library: widget.library),
+            follow: CatalogGlassAction(widget.library.isArtistSaved(artist)
+                ? CupertinoIcons.star_fill : CupertinoIcons.star,
+              widget.library.isArtistSaved(artist) ? 'Unfollow artist' : 'Follow artist',
+              () => widget.library.toggleArtistSaved(artist, artwork: art)),
+          )
+        else LayoutBuilder(builder: (context, bounds) {
           final artwork = ArtistArtwork(
             artist: artist, fallbackUrl: art, size: 168, radius: 84);
           final details = Column(
@@ -1096,13 +1298,14 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     _selectedArtist = artist;
                     _selectedAlbumKey = null;
                   });
+                  widget.onDetailChanged?.call(true);
                 }
               },
               child: Column(children: [
                 Expanded(child: LayoutBuilder(builder: (context, bounds) {
                   final available = bounds.maxWidth < bounds.maxHeight
                       ? bounds.maxWidth : bounds.maxHeight;
-                  final diameter = compact ? available * 0.76 : available;
+                  final diameter = available;
                   return Center(child: ClipOval(
                     child: ArtistArtwork(artist: artist, size: diameter,
                       radius: diameter / 2, zoomOnHover: true),
@@ -1112,11 +1315,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 if (compact && _mobileSelecting && _mobileSection == 'Artists')
                   Icon(_mobileSelected.contains(artist)
                       ? LucideIcons.check : LucideIcons.circle,
-                    size: 18, color: OrchidStyle.pink),
+                    size: 18, color: OrchidStyle.libraryAccent),
                 Text(artist, maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: compact ? 12 : 14,
+                    fontSize: compact ? 15 : 14,
                     fontWeight: FontWeight.w600,
                   )),
                 const SizedBox(height: 3),
@@ -1311,9 +1514,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
           child: Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: const Color(0x553F3050),
-              borderRadius: BorderRadius.circular(21),
-              border: Border.all(color: const Color(0x225E4A6C)),
+              color: OrchidStyle.inset,
+              borderRadius: BorderRadius.circular(16),
             ),
             child: Row(children: [
               SizedBox(width: 86, height: 86,
@@ -1332,11 +1534,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   const SizedBox(height: 8),
                   Text('${widget.library.favorites.length} songs',
                     style: const TextStyle(fontSize: 13,
-                      color: Color(0xFFBAACCA))),
+                      color: OrchidStyle.librarySecondary)),
                 ],
               )),
               const Icon(LucideIcons.chevronRight, size: 21,
-                color: Color(0xFFC1B2D0)),
+                color: OrchidStyle.librarySecondary),
             ]),
           ),
         ),
@@ -1351,10 +1553,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(15),
-            color: const Color(0x554A385F),
+            color: OrchidStyle.inset,
           ),
           child: Text('${sorted.length}', style: const TextStyle(
-            fontSize: 12, color: Color(0xFFBCAEC9),
+            fontSize: 13, color: OrchidStyle.librarySecondary,
           )),
         ),
         const Spacer(),
@@ -1373,10 +1575,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
             padding: const EdgeInsets.symmetric(vertical: 8),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
               const Icon(LucideIcons.arrowDownUp, size: 16,
-                color: Color(0xFFC5B8D0)),
+                color: OrchidStyle.libraryAccent),
               const SizedBox(width: 6),
               Text(_playlistSort, style: const TextStyle(
-                fontSize: 12, color: Color(0xFFC5B8D0))),
+                fontSize: 13, color: OrchidStyle.librarySecondary)),
             ]),
           ),
         ),
@@ -1389,7 +1591,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
             padding: const EdgeInsets.all(6),
             child: Icon(_mobilePlaylistListMode
                 ? LucideIcons.layoutGrid : LucideIcons.list,
-              color: OrchidStyle.lilac, size: 20),
+              color: OrchidStyle.libraryAccent, size: 20),
           ),
         ),
       ]),
@@ -1432,11 +1634,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
                       ? '${entry.playlist!.songs.length} songs'
                       : 'Folder',
                       style: const TextStyle(
-                        fontSize: 12, color: Color(0xFFBCAEC9))),
+                        fontSize: 13, color: OrchidStyle.librarySecondary)),
                   ],
                 )),
                 const Icon(LucideIcons.chevronRight, size: 18,
-                  color: Color(0xFFC1B2D0)),
+                  color: OrchidStyle.librarySecondary),
               ]),
             ),
           )
@@ -1579,33 +1781,26 @@ class _LibraryScreenState extends State<LibraryScreen> {
         : activePlaylist?.songs ?? <SavedSong>[];
       final selectedTitle = id == 'favorites'
         ? 'Favorites' : activePlaylist?.name ?? 'Playlists';
-      return ListView(
-        padding: EdgeInsets.fromLTRB(24,
-          24 + MediaQuery.paddingOf(context).top, 30,
+      final collection = mobile && (selected || activeAlbumSongs != null || activeArtist != null);
+      final page = ListView(
+        key: ValueKey([_mobileSection, id, _selectedAlbumKey, activeArtist, _playlistFolderId].join('|')),
+        padding: EdgeInsets.fromLTRB(mobile ? 18 : 24,
+          collection ? (activeArtist != null && activeAlbumSongs == null ? 0 : 16 + MediaQuery.paddingOf(context).top)
+            : (mobile ? 8 : 24) + MediaQuery.paddingOf(context).top, mobile ? 18 : 30,
           28 + OrchidStyle.iosDockClearance(context) +
           (MediaQuery.sizeOf(context).width >= 850 ? 104 : 0)),
         children: [
           widget.header,
-          if (mobile && !widget.playlistsOnly) ...[
+          if (mobile && !widget.playlistsOnly && !collection) ...[
             _mobilePageHeader(
-              _mobilePlaylistId != null
-                  ? selectedTitle
-                  : _selectedAlbumKey != null
-                      ? (activeAlbumSongs?.first.album ?? 'Album')
-                      : activeArtist ?? (_playlistFolderId != null
-                          ? widget.library.playlistFolders
-                              .where((folder) => folder.id == _playlistFolderId)
-                              .map((folder) => folder.name)
-                              .firstOrNull ?? 'Folder'
-                          : _mobileSection ?? 'Library'),
+              _playlistFolderId != null
+                ? widget.library.playlistFolders
+                    .where((folder) => folder.id == _playlistFolderId)
+                    .map((folder) => folder.name)
+                    .firstOrNull ?? 'Folder'
+                : _mobileSection ?? 'Library',
               action: () {
-                if (_mobilePlaylistId != null) {
-                  if (selectedSongs.isNotEmpty) _playCollection(selectedSongs);
-                } else if (_selectedAlbumKey != null) {
-                  if (activeAlbumSongs != null) _playCollection(activeAlbumSongs);
-                } else if (activeArtist != null) {
-                  widget.library.toggleArtistSaved(activeArtist);
-                } else if (showingPlaylists) {
+                if (showingPlaylists) {
                   _showMobilePlaylistAddMenu();
                 } else {
                   setState(() {
@@ -1614,24 +1809,16 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   });
                 }
               },
-              actionChild: _mobilePlaylistId != null ||
-                           _selectedAlbumKey != null
-                  ? const Icon(LucideIcons.play, size: 21,
-                      color: OrchidStyle.pink)
-                  : activeArtist != null
-                      ? Icon(widget.library.isArtistSaved(activeArtist)
-                          ? LucideIcons.check : LucideIcons.plus,
-                          size: 21, color: OrchidStyle.pink)
-                      : showingPlaylists
+              actionChild: showingPlaylists
                           ? const Icon(LucideIcons.plus, size: 24,
-                              color: OrchidStyle.pink)
+                              color: OrchidStyle.libraryAccent)
                           : Text(_mobileSelecting ? 'Done' : 'Select',
                               style: const TextStyle(
-                                fontSize: 13,
-                                color: OrchidStyle.pink,
+                                fontSize: 14,
+                                color: OrchidStyle.libraryAccent,
                                 fontWeight: FontWeight.w600)),
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 8),
             _mobileSelectionBar(albums),
           ],
           if (!showingPlaylists) ...[
@@ -1662,7 +1849,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 _songList(widget.library.librarySongs),
             ],
           ] else if (selected) ...[
-            if (widget.playlistsOnly && widget.onPlaylistSelected != null)
+            if (!mobile && widget.playlistsOnly && widget.onPlaylistSelected != null)
               Align(alignment: Alignment.centerLeft,
                 child: IconButton.ghost(
                   onPressed: () => widget.onPlaylistSelected!(null),
@@ -1673,26 +1860,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 child: ClipRRect(borderRadius: BorderRadius.circular(12),
                   child: _playlistArtwork(selectedSongs,
                     favorite: id == 'favorites')));
-              final details = Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('Playlist').small().muted(),
-                  const SizedBox(height: 5),
-                  Text(selectedTitle).x2Large().semiBold(),
-                  const SizedBox(height: 6),
-                  Text('${selectedSongs.length} songs').small().muted(),
-                  const SizedBox(height: 14),
-                  Wrap(spacing: 8, runSpacing: 8, children: [
-                    OrchidAdaptiveControls.button(
-                      prominent: true,
-                      onPressed: selectedSongs.isEmpty ? null :
-                        () => _playCollection(selectedSongs),
-                      child: const Row(mainAxisSize: MainAxisSize.min, children: [
-                        Icon(LucideIcons.play, size: 17),
-                        SizedBox(width: 7), Text('Play all')]),
-                    ),
-                    if (selected)
-                      OrchidHoverMenu(
+              final menu = OrchidHoverMenu(
                         showHoverButton: false,
                         openOnTap: true,
                         actions: [
@@ -1716,7 +1884,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                             activePlaylist.pinned ? 'Unpin from Home' : 'Pin to Home',
                             LucideIcons.pin,
                             () => widget.library.setPlaylistPinned(
-                              activePlaylist!, !activePlaylist!.pinned)),
+                              activePlaylist!, !activePlaylist.pinned)),
                           OrchidHoverAction('Delete playlist', LucideIcons.trash2,
                             () async {
                               await widget.library.deletePlaylist(activePlaylist!);
@@ -1728,9 +1896,32 @@ class _LibraryScreenState extends State<LibraryScreen> {
                             }),
                           ],
                         ],
-                        child: const SizedBox(width: 42, height: 42,
+                        child: const SizedBox(width: 48, height: 48,
                           child: Center(child: Icon(LucideIcons.ellipsis))),
-                      ),
+                      );
+              if (mobile) {
+                return _mobileCollection(songs: selectedSongs, title: selectedTitle,
+                  menu: menu, artwork: _playlistArtwork(selectedSongs, favorite: id == 'favorites'));
+              }
+              final details = Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Playlist').small().muted(),
+                  const SizedBox(height: 5),
+                  Text(selectedTitle).x2Large().semiBold(),
+                  const SizedBox(height: 6),
+                  Text('${selectedSongs.length} songs').small().muted(),
+                  const SizedBox(height: 14),
+                  Wrap(spacing: 8, runSpacing: 8, children: [
+                    OrchidAdaptiveControls.button(
+                      prominent: true,
+                      onPressed: selectedSongs.isEmpty ? null :
+                        () => _playCollection(selectedSongs),
+                      child: const Row(mainAxisSize: MainAxisSize.min, children: [
+                        Icon(LucideIcons.play, size: 17),
+                        SizedBox(width: 7), Text('Play all')]),
+                    ),
+                    menu,
                   ]),
                 ],
               );
@@ -1755,6 +1946,16 @@ class _LibraryScreenState extends State<LibraryScreen> {
             ],
           ],
         ],
+      );
+      if (!mobile) return page;
+      return MobileSectionNavigation(
+        active: widget.active,
+        onBack: widget.playlistsOnly
+            ? () => widget.onPlaylistSelected?.call(null) : _mobileBack,
+        child: collection ? AlbumPaper(
+          artwork: activeAlbumSongs?.first.artwork ?? selectedSongs.firstOrNull?.artwork,
+          child: page,
+        ) : page,
       );
     },
   );

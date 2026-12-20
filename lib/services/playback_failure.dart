@@ -24,8 +24,13 @@ class PlaybackFailure implements Exception {
       }
       if (status == 429) {
         final wait = cause.retryAfter;
-        final minutes = wait == null ? 0 : (wait.inSeconds / 60).ceil();
-        final when = minutes <= 1 ? 'in a moment' : 'in about $minutes minutes';
+        final seconds = wait == null ? 0 : (wait.inMilliseconds / 1000).ceil();
+        final when = switch (seconds) {
+          <= 0 => 'in a moment',
+          1 => 'in 1 second',
+          <= 60 => 'in $seconds seconds',
+          _ => 'in about ${(seconds / 60).ceil()} minutes',
+        };
         return PlaybackFailure(
           '$name is rate limiting requests (HTTP 429). Try again $when or use another source.',
         );

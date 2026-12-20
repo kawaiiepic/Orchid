@@ -113,7 +113,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                   library: widget.library,
                   addonService: widget.addonService,
                   addons: widget.addons,
-                  showMenuButton: true,
+                  showMenuButton: MediaQuery.sizeOf(context).width >= 850,
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onTap: () => _play(item),
@@ -150,7 +150,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     if (artists.isEmpty) return const SizedBox.shrink();
     final compact = MediaQuery.sizeOf(context).width < 850;
     return SizedBox(
-      height: compact ? 152 : 177,
+      height: compact ? 144 : 177,
       child: ListView(
         scrollDirection: Axis.horizontal,
         padding: EdgeInsets.symmetric(
@@ -166,18 +166,17 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                 player: widget.player, addonService: widget.addonService,
                 addons: widget.addons, library: widget.library),
               child: SizedBox(
-                width: compact ? 110 : 128,
+                width: compact ? 116 : 128,
                 child: Column(children: [
                   ClipOval(child: ArtistArtwork(
                     artist: (item['name'] ?? '').toString(),
                     fallbackUrl: item['image']?.toString(),
-                    size: compact ? 82 : 102,
-                    radius: compact ? 41 : 50, zoomOnHover: true)),
-                  SizedBox(height: compact ? 12 : 9),
+                    size: 102, radius: 51, zoomOnHover: true)),
+                  const SizedBox(height: 7),
                   Text((item['name'] ?? '').toString(),
                     textAlign: TextAlign.center,
                     maxLines: 2, overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: compact ? 11 : 12)),
+                    style: TextStyle(fontSize: compact ? 14 : 12)),
                 ]),
               ),
             ),
@@ -189,8 +188,10 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   Widget _albums() {
     final albums = _items('featuredAlbums');
     if (albums.isEmpty) return const SizedBox.shrink();
+    final compact = MediaQuery.sizeOf(context).width < 850;
+    final side = compact ? (MediaQuery.sizeOf(context).width * .425).clamp(125.0, 216.0) : 130.0;
     return SizedBox(
-      height: 192,
+      height: side + 57,
       child: ListView(
         scrollDirection: Axis.horizontal,
         padding: EdgeInsets.symmetric(
@@ -208,7 +209,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                 addons: widget.addons, library: widget.library,
               ),
               child: SizedBox(
-                width: 150,
+                width: side + (compact ? 12 : 20),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -217,14 +218,14 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                       name: (item['name'] ?? '').toString(),
                       isAlbum: true,
                       fallbackUrl: item['image']?.toString(),
-                      size: 130, radius: 11, zoomOnHover: true,
+                      size: side, radius: 9, zoomOnHover: true,
                     ),
-                    const SizedBox(height: 7),
-                    SizedBox(width: 130, child: Text(
+                    const SizedBox(height: 6),
+                    SizedBox(width: side, child: Text(
                       (item['name'] ?? '').toString(),
-                      style: const TextStyle(fontSize: 13),
+                      style: TextStyle(fontSize: compact ? 16 : 13),
                       maxLines: 1, overflow: TextOverflow.ellipsis)),
-                    SizedBox(width: 130, child: Text(
+                    SizedBox(width: side, child: Text(
                       (item['artist'] ?? '').toString(),
                       maxLines: 1, overflow: TextOverflow.ellipsis).small().muted()),
                   ],
@@ -254,7 +255,9 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
           ? 136 : 24 + OrchidStyle.iosDockClearance(context)),
     children: [
       widget.header,
-      _pageInset(const OrchidHero(
+      if (MediaQuery.sizeOf(context).width < 850)
+        _pageInset(const Text('New', style: OrchidStyle.heading))
+      else _pageInset(const OrchidHero(
         eyebrow: 'Find your next favorite',
         title: 'Discover',
         description: 'Fresh tracks, popular releases and artists worth exploring.',
@@ -272,18 +275,17 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         OutlineButton(onPressed: _refresh, child: const Text('Try again')),
       ],
       if (home != null) ...[
-        _pageInset(const OrchidSectionHeader(title: 'Artists to Explore', titleSize: 14)),
-        const SizedBox(height: 12),
-        _artists(),
-        SizedBox(height: MediaQuery.sizeOf(context).width < 850 ? 30 : 22),
+        if (_items('artists').isNotEmpty) ...[
+          _pageInset(const OrchidSectionHeader(title: 'Artists to Explore', titleSize: 14)),
+          _artists(),
+          const SizedBox(height: 20),
+        ],
         if (_items('featuredAlbums').isNotEmpty) ...[
           _pageInset(const OrchidSectionHeader(title: 'Featured Albums', titleSize: 14)),
-          const SizedBox(height: 12),
           _albums(),
-          const SizedBox(height: 22),
+          const SizedBox(height: 16),
         ],
         _pageInset(const OrchidSectionHeader(title: 'Popular Right Now', titleSize: 14)),
-        const SizedBox(height: 8),
         _tracks(),
       ],
     ],

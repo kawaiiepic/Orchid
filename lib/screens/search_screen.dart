@@ -14,6 +14,8 @@ import '../services/music_library.dart';
 import '../services/player_service.dart';
 import '../widgets/artist_artwork.dart';
 import '../widgets/orchid_style.dart';
+import '../widgets/music_category_grid.dart';
+import '../widgets/mobile_catalog_header.dart';
 import '../widgets/song_context_menu.dart';
 import '../widgets/track_duration.dart';
 import 'music_detail_pages.dart';
@@ -337,8 +339,10 @@ class _SearchScreenState extends State<SearchScreen> {
     child: GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () => _play(t),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 13),
+      child: Container(
+        decoration: _mobileSearch ? const BoxDecoration(border: Border(bottom:
+          BorderSide(width: .5, color: OrchidStyle.separator))) : null,
+        padding: EdgeInsets.symmetric(horizontal: 5, vertical: _mobileSearch ? 7 : 13),
         child: Row(children: [
           AppleCover(
             artist: t.artist,
@@ -346,22 +350,19 @@ class _SearchScreenState extends State<SearchScreen> {
             album: t.album,
             fallbackUrl: t.artworkUrl,
             preferredUrl: t.sourceId == 'apple-music' ? t.artworkUrl : null,
-            size: 58,
-            radius: 9,
+            size: _mobileSearch ? 48 : 58,
+            radius: 6,
           ),
           const SizedBox(width: 14),
           Expanded(child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(t.title, maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 15, fontWeight: FontWeight.w600,
-                  color: Color(0xFFF8EDFF))),
+                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500)),
               const SizedBox(height: 4),
               Text(t.artist, maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 13, color: Color(0xFFD1C2DB))),
-              if (t.album?.trim().isNotEmpty == true) ...[
+                style: TextStyle(fontSize: 14, color: Theme.of(context).colorScheme.mutedForeground)),
+              if (!_mobileSearch && t.album?.trim().isNotEmpty == true) ...[
                 const SizedBox(height: 3),
                 Text(t.album!, maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -433,8 +434,7 @@ class _SearchScreenState extends State<SearchScreen> {
         Text(artist, textAlign: TextAlign.center,
           maxLines: 2, overflow: TextOverflow.ellipsis,
           style: const TextStyle(
-            fontSize: 12, fontWeight: FontWeight.w600,
-            color: Color(0xFFF3EAF9))),
+            fontSize: 13, fontWeight: FontWeight.w600)),
       ]),
     ),
   );
@@ -544,7 +544,7 @@ class _SearchScreenState extends State<SearchScreen> {
     final id = item['id']?.toString() ?? '';
     if(id.isEmpty) return;
     final future = widget.account.applePlaylist(id);
-    showContentDrawer(context,builder:(sheetContext) =>
+    showContentDrawer(context, musicDetail: true, paper: true, builder:(sheetContext) =>
       FutureBuilder<Map<String,dynamic>>(
         future:future,
         builder:(context,snapshot) {
@@ -555,14 +555,34 @@ class _SearchScreenState extends State<SearchScreen> {
                   .toList()
               : <TrackResult>[]);
           final name = (raw?['name'] ?? item['name'] ?? 'Apple Music playlist').toString();
-          return Scaffold(
-            child:ListView(
-              padding:const EdgeInsets.all(20),
+          final width = MediaQuery.sizeOf(context).width;
+          final mobile = width < 600;
+          final curator = (raw?['curator'] ?? item['curator'] ?? 'Apple Music').toString();
+          final artwork = (raw?['image'] ?? item['image'])?.toString();
+          void play({bool shuffle = false}) {
+            final queue = [...songs];
+            if (shuffle) queue.shuffle();
+            widget.player.setAddons(widget.addons);
+            widget.player.playTrack(queue.first, fromQueue: queue).catchError(
+              (Object e) => debugPrint('[Orchid Apple Playlist] Playback failed: $e'));
+          }
+          final content = ListView(
+              padding: mobile ? EdgeInsets.fromLTRB(18, 60 + MediaQuery.paddingOf(context).top,
+                18, OrchidStyle.iosDockClearance(context) + 20) : const EdgeInsets.all(20),
               children:[
-                const SizedBox(height:12),
-                Text(name).x2Large().semiBold(),
-                const SizedBox(height:5),
-                Text((raw?['curator'] ?? item['curator'] ?? 'Apple Music').toString()).muted(),
+                if (mobile) MobileAlbumHeader(
+                  cover: SizedBox.square(dimension: width * .68, child: _playlistCover(artwork)),
+                  title: name, artist: curator, openArtist: null,
+                  metadata: songs.isEmpty ? '' : '${songs.length} songs',
+                  play: songs.isEmpty ? null : () => play(),
+                  shuffle: songs.isEmpty ? null : () => play(shuffle: true),
+                  enqueue: songs.isEmpty ? null : () => songs.forEach(widget.player.addToQueue),
+                ) else ...[
+                  const SizedBox(height:12),
+                  Text(name).x2Large().semiBold(),
+                  const SizedBox(height:5),
+                  Text(curator).muted(),
+                ],
                 const SizedBox(height:14),
                 if(snapshot.connectionState != ConnectionState.done)
                   const Text('Loading Apple Music tracks…').muted()
@@ -571,21 +591,15 @@ class _SearchScreenState extends State<SearchScreen> {
                 else if(songs.isEmpty)
                   const Text('No playable song metadata found.').muted()
                 else ...[
-                  OrchidAdaptiveControls.button(prominent: true, 
-                    onPressed:(){
-                      widget.player.setAddons(widget.addons);
-                      widget.player.playTrack(songs.first,fromQueue:songs).catchError(
-                        (Object e)=>debugPrint('[Orchid Apple Playlist] Playback failed: $e'));
-                    },
-                    child:const Text('Play all'),
-                  ),
+                  if (!mobile) OrchidAdaptiveControls.button(prominent: true,
+                    onPressed: () => play(), child:const Text('Play all')),
                   const SizedBox(height:12),
                   for(final song in songs)
                     _trackTile(song),
                 ],
               ],
-            ),
           );
+          return mobile ? AlbumPaper(artwork: artwork, child: content) : Scaffold(child: content);
         },
       ),
     );
@@ -654,17 +668,16 @@ class _SearchScreenState extends State<SearchScreen> {
     padding: const EdgeInsets.fromLTRB(18, 12, 18, 10),
     child: Row(children: [
       Expanded(child: Container(
-        height: 52,
+        height: 46,
         decoration: BoxDecoration(
-          color: const Color(0x665B4269),
-          borderRadius: BorderRadius.circular(28),
-          border: Border.all(color: const Color(0x556F597D)),
+          color: OrchidStyle.inset,
+          borderRadius: BorderRadius.circular(14),
         ),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 17),
           child: Row(children: [
-            const Icon(LucideIcons.search, size: 22,
-              color: Color(0xFFF4E7FF)),
+            const Icon(LucideIcons.search, size: 20,
+              color: OrchidStyle.librarySecondary),
             const SizedBox(width: 12),
             Expanded(child: ValueListenableBuilder<TextEditingValue>(
               valueListenable: _controller,
@@ -672,18 +685,17 @@ class _SearchScreenState extends State<SearchScreen> {
                 alignment: Alignment.centerLeft,
                 children: [
                   if (value.text.isEmpty)
-                    const IgnorePointer(child: Text('Search music…',
+                    const IgnorePointer(child: Text('Artists, Songs, Albums, and More',
                       maxLines: 1, overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 16,
-                        color: Color(0xFFC4AECF)))),
+                      style: TextStyle(fontSize: 16, color: OrchidStyle.librarySecondary))),
                   EditableText(
                     controller: _controller,
                     focusNode: _searchFocus,
                     style: const TextStyle(fontSize: 16,
-                      color: Color(0xFFF8EDFF), height: 1.25),
-                    cursorColor: OrchidStyle.pink,
-                    backgroundCursorColor: OrchidStyle.pink,
-                    selectionColor: const Color(0x665F4391),
+                      color: OrchidStyle.libraryLabel, height: 1.25),
+                    cursorColor: OrchidStyle.libraryAccent,
+                    backgroundCursorColor: OrchidStyle.libraryAccent,
+                    selectionColor: const Color(0x33FF2D55),
                     maxLines: 1,
                     keyboardType: TextInputType.text,
                     // Filter chips share this search surface. Do not let
@@ -711,14 +723,9 @@ class _SearchScreenState extends State<SearchScreen> {
           }
         },
         child: Container(
-          width: 52, height: 52,
-          decoration: BoxDecoration(
-            color: const Color(0x665B4269),
-            shape: BoxShape.circle,
-            border: Border.all(color: const Color(0x556F597D)),
-          ),
-          child: const Icon(LucideIcons.x, size: 25,
-            color: Color(0xFFF8EDFF)),
+          width: 44, height: 44,
+          decoration: const BoxDecoration(color: OrchidStyle.inset, shape: BoxShape.circle),
+          child: const Icon(LucideIcons.x, size: 21, color: OrchidStyle.libraryLabel),
         ),
       ),
       ],
@@ -741,29 +748,21 @@ class _SearchScreenState extends State<SearchScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 10),
                 decoration: BoxDecoration(
                   color: category == _category
-                    ? const Color(0x664E344E)
-                    : const Color(0x445B4269),
+                    ? OrchidStyle.libraryAccent : OrchidStyle.inset,
                   borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: category == _category
-                      ? const Color(0xAAE48BBE)
-                      : const Color(0x335F496D),
-                  ),
                 ),
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
                   Icon(_categoryIcon(category), size: 13,
                     color: category == _category
-                      ? OrchidStyle.pink
-                      : const Color(0xFFC7B7D0)),
+                      ? OrchidStyle.libraryPaper : OrchidStyle.librarySecondary),
                   const SizedBox(width: 5),
                   Text(_categoryLabel(category),
                     style: TextStyle(
-                      fontSize: 11,
+                      fontSize: 13,
                       fontWeight: category == _category
                         ? FontWeight.w600 : FontWeight.w500,
                       color: category == _category
-                        ? OrchidStyle.pink
-                        : const Color(0xFFD2C3DC),
+                        ? OrchidStyle.libraryPaper : OrchidStyle.libraryLabel,
                     )),
                 ]),
               ),
@@ -784,23 +783,20 @@ class _SearchScreenState extends State<SearchScreen> {
     }
   }
 
-  Widget _mobileRecentSearches() => Padding(
+  Widget _mobileRecentSearches() {
+    final count = _searchFocus.hasFocus ? _recentSearches.length : _recentSearches.length.clamp(0, 3);
+    return Padding(
     padding: const EdgeInsets.fromLTRB(20, 24, 20, 8),
     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children: [
-        const Expanded(child: Text('RECENT SEARCHES',
-          style: TextStyle(
-            fontSize: 13,
-            color: Color(0xFFBDA9C7),
-            fontWeight: FontWeight.w700,
-            letterSpacing: 1.5,
-          ))),
+        const Expanded(child: Text('Recent Searches',
+          style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700))),
         GestureDetector(
           onTap: _clearSearches,
           child: const Padding(
             padding: EdgeInsets.symmetric(vertical: 8),
             child: Text('Clear', style: TextStyle(
-              fontSize: 13, color: OrchidStyle.pink,
+              fontSize: 15, color: OrchidStyle.libraryAccent,
             )),
           ),
         ),
@@ -809,12 +805,11 @@ class _SearchScreenState extends State<SearchScreen> {
       Container(
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
-          color: const Color(0x55473552),
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: const Color(0x335F496D)),
+          color: OrchidStyle.inset,
+          borderRadius: BorderRadius.circular(14),
         ),
         child: Column(children: [
-          for (var i = 0; i < _recentSearches.length; i++) ...[
+          for (var i = 0; i < count; i++) ...[
             Row(children: [
               Expanded(child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
@@ -826,16 +821,16 @@ class _SearchScreenState extends State<SearchScreen> {
                       height: 36, width: 36,
                       decoration: const BoxDecoration(
                         shape: BoxShape.circle,
-                        color: Color(0x555F5067),
+                        color: OrchidStyle.libraryPaper,
                       ),
                       child: const Icon(LucideIcons.history,
-                        size: 17, color: Color(0xFFC5B6D0)),
+                        size: 17, color: OrchidStyle.librarySecondary),
                     ),
                     const SizedBox(width: 13),
                     Expanded(child: Text(_recentSearches[i],
                       maxLines: 1, overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontSize: 15,
-                        color: Color(0xFFF2E8F8)))),
+                        color: OrchidStyle.libraryLabel))),
                   ]),
                 ),
               )),
@@ -845,18 +840,19 @@ class _SearchScreenState extends State<SearchScreen> {
                 child: const Padding(
                   padding: EdgeInsets.fromLTRB(12, 18, 18, 18),
                   child: Icon(LucideIcons.x, size: 17,
-                    color: Color(0xFFC5B6D0)),
+                    color: OrchidStyle.librarySecondary),
                 ),
               ),
             ]),
-            if (i < _recentSearches.length - 1)
-              const SizedBox(height: 1,
-                child: ColoredBox(color: Color(0x335F496D))),
+            if (i < count - 1)
+              const SizedBox(height: .5,
+                child: ColoredBox(color: OrchidStyle.separator)),
           ],
         ]),
       ),
     ]),
   );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -867,12 +863,19 @@ class _SearchScreenState extends State<SearchScreen> {
           bottom:OrchidStyle.iosDockClearance(context) + (MediaQuery.sizeOf(context).width >= 850 ? 110 : 0)),
         children:[
       if (_mobileSearch) ...[
+        const Padding(padding: EdgeInsets.fromLTRB(20, 20, 20, 5),
+          child: Text('Search', style: OrchidStyle.heading)),
         _mobileSearchBar(),
         if (_searchFocus.hasFocus || _controller.text.trim().isNotEmpty)
           _mobileCategoryChips(),
-        if (_searchFocus.hasFocus && _controller.text.trim().isEmpty &&
-            _recentSearches.isNotEmpty)
-          _mobileRecentSearches(),
+        if (_controller.text.trim().isEmpty) ...[
+          if (_recentSearches.isNotEmpty) _mobileRecentSearches(),
+          Padding(padding: const EdgeInsets.fromLTRB(20, 15, 20, 12),
+            child: Column(children: [
+              const OrchidSectionHeader(title: 'Browse Categories'),
+              MusicCategoryGrid(labels: MusicCategoryGrid.genres, onSelect: _selectRecent),
+            ])),
+        ],
       ] else ...[
         widget.header,
         const Padding(

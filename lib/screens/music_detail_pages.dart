@@ -1,4 +1,10 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:shadcn_flutter/shadcn_flutter.dart';
+import '../services/artist_image_service.dart';
+import '../widgets/liquid_artwork_background.dart';
+import '../widgets/mobile_catalog_header.dart';
+import '../widgets/orchid_hover_menu.dart';
+import '../services/orchid_share.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../widgets/orchid_hover_zoom.dart';
 import '../widgets/orchid_detail_header.dart';
@@ -10,7 +16,6 @@ import '../services/music_catalog_service.dart';
 import '../services/orchid_account.dart';
 import '../services/music_library.dart';
 import '../services/player_service.dart';
-import 'song_detail_screen.dart';
 import '../widgets/orchid_style.dart';
 import '../widgets/artist_artwork.dart';
 import '../widgets/song_context_menu.dart';
@@ -26,7 +31,7 @@ void openArtistPage(BuildContext context, {
   required List<InstalledAddon> addons,
   required MusicLibrary library,
 }) {
-  showContentDrawer(context, builder: (_) => ArtistDetailPage(
+  showContentDrawer(context, musicDetail: true, builder: (_) => ArtistDetailPage(
     artist:artist, artwork:artwork, account:account, player:player,
     addonService:addonService, addons:addons, library:library,
   ));
@@ -42,7 +47,7 @@ void openAlbumPage(BuildContext context, {
   required List<InstalledAddon> addons,
   required MusicLibrary library,
 }) {
-  showContentDrawer(context, builder: (_) => AlbumDetailPage(
+  showContentDrawer(context, musicDetail: true, paper: true, builder: (_) => AlbumDetailPage(
     artist:artist, album:album, artwork:artwork,
     collectionId:collectionId, player:player,
     addonService:addonService, addons:addons, library:library,
@@ -121,57 +126,12 @@ class _HoverMusicVideoArtworkState extends State<_HoverMusicVideoArtwork> {
   );
 }
 
-void _openTrack(BuildContext context, TrackResult track, {
-  required PlayerService player, required AddonService addonService,
-  required List<InstalledAddon> addons, required MusicLibrary library,
-}) {
-  showSongDetailDrawer(context, player:player,
-    addonService:addonService, addons:addons, library:library,
-    title:track.title, artist:track.artist,
-    album:track.album, artworkUrl:track.artworkUrl, track:track);
-}
-
 String _catalogDuration(List<TrackResult> tracks) {
   final available=tracks.where((t)=>(t.duration??0)>0).toList();
   if(available.isEmpty)return '';
   final total=available.fold<int>(0,(sum,t)=>sum+t.duration!);
   final minutes=total~/60;
   return minutes>=60 ? '${minutes~/60} hr ${minutes%60} min' : '$minutes min';
-}
-
-Widget _catalogActions({
-  required List<TrackResult> tracks,
-  required PlayerService player,
-  required List<InstalledAddon> addons,
-}) {
-  if(tracks.isEmpty)return const SizedBox.shrink();
-  return Wrap(spacing:10,runSpacing:10,children:[
-    OrchidAdaptiveControls.button(prominent: true, 
-      onPressed:(){
-        player.setAddons(addons);
-        player.playTrack(tracks.first,fromQueue:tracks).catchError((Object e){
-          debugPrint('[Orchid Catalog] Play all failed: $e');
-        });
-      },
-      child:const Row(mainAxisSize:MainAxisSize.min,children:[
-        Icon(LucideIcons.play,size:17),
-        SizedBox(width:9),
-        Text('Play all'),
-      ]),
-    ),
-    OrchidAdaptiveControls.button(
-      onPressed:(){
-        for (final track in tracks) {
-          player.addToQueue(track);
-        }
-      },
-      child:const Row(mainAxisSize:MainAxisSize.min,children:[
-        Icon(LucideIcons.listMusic,size:17),
-        SizedBox(width:9),
-        Text('Add to queue'),
-      ]),
-    ),
-  ]);
 }
 
 Widget _musicHeader(BuildContext context, {
@@ -238,7 +198,10 @@ class _CatalogTrackTileState extends State<_CatalogTrackTile> {
   }
 
   @override
-  Widget build(BuildContext context) => MouseRegion(
+  Widget build(BuildContext context) {
+    final mobile = MediaQuery.sizeOf(context).width < 600;
+    final albumRow = mobile && widget.number != null;
+    return MouseRegion(
     onEnter: (_) => setState(() => _hovered = true),
     onExit: (_) => setState(() => _hovered = false),
     child: AnimatedContainer(
@@ -246,9 +209,11 @@ class _CatalogTrackTileState extends State<_CatalogTrackTile> {
       curve: Curves.easeOutCubic,
       decoration: BoxDecoration(
         color: _hovered
-            ? const Color(0x66332940)
+            ? (albumRow ? const Color(0x0D000000) : const Color(0x22FFFFFF))
             : const Color(0x00000000),
-        borderRadius: BorderRadius.circular(9),
+        borderRadius: mobile ? null : BorderRadius.circular(9),
+        border: mobile ? Border(bottom: BorderSide(
+          width: .5, color: albumRow ? OrchidStyle.separator : OrchidStyle.musicDivider)) : null,
       ),
       child: SongContextMenu(
         track: widget.song,
@@ -261,9 +226,10 @@ class _CatalogTrackTileState extends State<_CatalogTrackTile> {
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: _play,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 8, vertical: 8),
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 50),
+              padding: EdgeInsets.symmetric(
+                horizontal: mobile ? 0 : 8, vertical: 8),
               child: Row(children: [
                 if (widget.number != null) ...[
                   SizedBox(
@@ -278,19 +244,24 @@ class _CatalogTrackTileState extends State<_CatalogTrackTile> {
                   ),
                   const SizedBox(width: 8),
                 ],
-                _cover(context, widget.song.artworkUrl, size: 42),
-                const SizedBox(width: 12),
+                if (!albumRow) ...[
+                  _cover(context, widget.song.artworkUrl, size: 42),
+                  const SizedBox(width: 12),
+                ],
                 Expanded(child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(widget.song.title, maxLines: 1,
-                      overflow: TextOverflow.ellipsis).semiBold(),
-                    Text(widget.song.artist, maxLines: 1,
-                      overflow: TextOverflow.ellipsis).small().muted(),
+                      overflow: TextOverflow.ellipsis, style: TextStyle(
+                        fontSize: mobile ? 16 : null,
+                        fontWeight: albumRow ? FontWeight.w400 : FontWeight.w600)),
+                    if (!albumRow)
+                      Text(widget.song.artist, maxLines: 1,
+                        overflow: TextOverflow.ellipsis).small().muted(),
                   ],
                 )),
                 const SizedBox(width: 8),
-                SizedBox(
+                if (!mobile) SizedBox(
                   width: 49,
                   child: Text(
                     trackDurationLabel(widget.song.duration) ?? '',
@@ -309,6 +280,7 @@ class _CatalogTrackTileState extends State<_CatalogTrackTile> {
       ),
     ),
   );
+  }
 }
 
 class ArtistDetailPage extends StatefulWidget {
@@ -429,7 +401,7 @@ class _ArtistDetailPageState extends State<ArtistDetailPage> {
     final popular = songs.take(10).toList();
     return LayoutBuilder(builder: (context, bounds) {
       Widget tile(int index) => _trackTile(context, popular[index],
-        number: index + 1,
+        number: MediaQuery.sizeOf(context).width < 600 ? null : index + 1,
         player: widget.player, addonService: widget.addonService,
         addons: widget.addons, library: widget.library);
       if (bounds.maxWidth < 680) {
@@ -532,10 +504,53 @@ class _ArtistDetailPageState extends State<ArtistDetailPage> {
           .compareTo(b.releaseType == 'single' ? 1 : 0));
       final albums = catalog?.albums.where(
         (album) => album.releaseType == 'album').toList() ?? <MusicAlbum>[];
-      return ListView(
-        padding: const EdgeInsets.fromLTRB(24, 16, 30, 28),
+      final mobile = MediaQuery.sizeOf(context).width < 600;
+      final featured = albums.firstOrNull ?? singlesAndEps.firstOrNull;
+      final content = ListView(
+        padding: mobile
+            ? EdgeInsets.fromLTRB(18, 0, 18, OrchidStyle.iosDockClearance(context) + 16)
+            : const EdgeInsets.fromLTRB(24, 16, 30, 28),
         children: [
-          _musicHeader(context,
+          if (mobile) ...[
+            MobileArtistHeader(
+              artist: widget.artist, artwork: widget.artwork,
+              play: tracks.isEmpty ? null : () => _playArtist(tracks),
+              radio: catalog == null || tracks.isEmpty ? null : () => _playArtistRadio(catalog),
+              follow: ListenableBuilder(listenable: widget.library, builder: (_, __) {
+                final saved = widget.library.isArtistSaved(widget.artist);
+                return CatalogGlassAction(
+                  saved ? CupertinoIcons.star_fill : CupertinoIcons.star,
+                  saved ? 'Unfollow artist' : 'Follow artist',
+                  () => widget.library.toggleArtistSaved(widget.artist, artwork: widget.artwork),
+                );
+              }),
+            ),
+            if (featured != null) ...[
+              const SizedBox(height: 24),
+              Semantics(button: true, child: GestureDetector(
+                onTap: () => openAlbumPage(context, artist: featured.artist,
+                  album: featured.title, artwork: featured.artwork, collectionId: featured.id,
+                  player: widget.player, addonService: widget.addonService,
+                  addons: widget.addons, library: widget.library),
+                child: Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(color: const Color(0x1CFFFFFF),
+                    borderRadius: BorderRadius.circular(18)),
+                  child: Row(children: [
+                    _cover(context, featured.artwork, size: 56),
+                    const SizedBox(width: 12),
+                    Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('FEATURED ${featured.releaseType.toUpperCase()}',
+                        style: const TextStyle(color: OrchidStyle.musicSecondary, fontSize: 11)),
+                      Text(featured.title, maxLines: 1, overflow: TextOverflow.ellipsis).semiBold(),
+                      if (featured.trackCount != null) Text('${featured.trackCount} tracks').small().muted(),
+                    ])),
+                    const Icon(LucideIcons.chevronRight, size: 17, color: OrchidStyle.musicText),
+                  ]),
+                ),
+              )),
+            ],
+          ] else _musicHeader(context,
             eyebrow: 'Artist',
             title: widget.artist,
             subtitle: [
@@ -589,7 +604,10 @@ class _ArtistDetailPageState extends State<ArtistDetailPage> {
               child: const Text('Retry')),
           ] else if (catalog != null) ...[
             if (tracks.isNotEmpty) ...[
-              const OrchidSectionHeader(title: 'Popular tracks'),
+              if (mobile)
+                const Text('Top Songs', style: TextStyle(fontSize: 23,
+                  color: OrchidStyle.musicText, fontWeight: FontWeight.w700))
+              else const OrchidSectionHeader(title: 'Popular tracks'),
               const SizedBox(height: 8),
               _popularTracks(tracks),
               const SizedBox(height: 28),
@@ -652,6 +670,21 @@ class _ArtistDetailPageState extends State<ArtistDetailPage> {
             ],
           ],
         ],
+      );
+      if (!mobile) return content;
+      return CatalogToolbar(
+        actions: [
+          OrchidHoverAction('Share artist', CupertinoIcons.share,
+            () => OrchidShare.artist(widget.artist, context: context)),
+          if (tracks.isNotEmpty) OrchidHoverAction('Add top songs to queue',
+            LucideIcons.listPlus, () => tracks.take(10).forEach(widget.player.addToQueue)),
+        ],
+        child: FutureBuilder<String?>(
+          future: ArtistImageService.instance.imageFor(widget.artist),
+          builder: (_, portrait) => LiquidArtworkBackground(
+            imageUrl: portrait.data ?? widget.artwork ?? featured?.artwork,
+            intensity: .85, immersive: true, child: content),
+        ),
       );
     },
   );
@@ -763,10 +796,46 @@ class _AlbumDetailPageState extends State<AlbumDetailPage> {
       future: _tracks,
       builder: (context, snapshot) {
         final tracks = snapshot.data ?? [];
-        return ListView(
-          padding: const EdgeInsets.all(24),
+        final width = MediaQuery.sizeOf(context).width;
+        final mobile = width < 600;
+        final artwork = widget.artwork ?? tracks.firstOrNull?.artworkUrl;
+        void viewArtist() => openArtistPage(context, artist: widget.artist,
+          player: widget.player, addonService: widget.addonService,
+          addons: widget.addons, library: widget.library);
+        void enqueue() => tracks.forEach(widget.player.addToQueue);
+        final songs = [for (final track in tracks)
+          SavedSong(track.title, track.artist, album: track.album ?? widget.album,
+            artwork: track.artworkUrl ?? artwork, duration: track.duration)];
+        void playAlbum({bool shuffle = false}) {
+          final queue = [...tracks];
+          if (shuffle) queue.shuffle();
+          widget.player.setAddons(widget.addons);
+          widget.player.playTrack(queue.first, fromQueue: queue).catchError((Object error) {
+            debugPrint('[Orchid Album] Playback failed: $error');
+          });
+        }
+        final content = ListView(
+          padding: mobile ? EdgeInsets.fromLTRB(18, MediaQuery.paddingOf(context).top + 60,
+            18, OrchidStyle.iosDockClearance(context) + 16) : const EdgeInsets.all(24),
           children: [
-            _musicHeader(context,
+            if (mobile) MobileAlbumHeader(
+              cover: _cover(context, artwork, size: width * .68),
+              title: widget.album, artist: widget.artist,
+              openArtist: viewArtist,
+              metadata: tracks.isEmpty ? '' : [
+                '${tracks.length} tracks',
+                if (_catalogDuration(tracks).isNotEmpty) _catalogDuration(tracks),
+              ].join(' · '),
+              play: tracks.isEmpty ? null : () => playAlbum(),
+              shuffle: tracks.isEmpty ? null : () => playAlbum(shuffle: true),
+              enqueue: tracks.isEmpty ? null : enqueue,
+              trailing: ListenableBuilder(listenable: widget.library, builder: (_, __) {
+                final saved = songs.isNotEmpty && songs.every(widget.library.isInLibrary);
+                return CatalogGlassAction(saved ? CupertinoIcons.check_mark : CupertinoIcons.plus,
+                  saved ? 'Saved to Library' : 'Add album to Library',
+                  saved || songs.isEmpty ? null : () => widget.library.addAlbumToLibrary(songs));
+              }),
+            ) else _musicHeader(context,
               eyebrow:'Album',
               title:widget.album,
               subtitle: widget.artist,
@@ -804,14 +873,7 @@ class _AlbumDetailPageState extends State<AlbumDetailPage> {
               actions: Wrap(spacing: 10, runSpacing: 10, children: [
                 OrchidAdaptiveControls.button(
                   prominent: true,
-                  onPressed: tracks.isEmpty ? null : () {
-                    widget.player.setAddons(widget.addons);
-                    widget.player.playTrack(
-                      tracks.first, fromQueue: tracks,
-                    ).catchError((Object error) {
-                      debugPrint('[Orchid Album] Playback failed: $error');
-                    });
-                  },
+                  onPressed: tracks.isEmpty ? null : () => playAlbum(),
                   child: const Row(mainAxisSize: MainAxisSize.min, children: [
                     Icon(LucideIcons.play, size: 17),
                     SizedBox(width: 8),
@@ -819,15 +881,7 @@ class _AlbumDetailPageState extends State<AlbumDetailPage> {
                   ]),
                 ),
                 OrchidAdaptiveControls.button(
-                  onPressed: tracks.isEmpty ? null : () {
-                    final queue = [...tracks]..shuffle();
-                    widget.player.setAddons(widget.addons);
-                    widget.player.playTrack(
-                      queue.first, fromQueue: queue,
-                    ).catchError((Object error) {
-                      debugPrint('[Orchid Album] Radio failed: $error');
-                    });
-                  },
+                  onPressed: tracks.isEmpty ? null : () => playAlbum(shuffle: true),
                   child: const Row(mainAxisSize: MainAxisSize.min, children: [
                     Icon(LucideIcons.radio, size: 17),
                     SizedBox(width: 8),
@@ -861,6 +915,15 @@ class _AlbumDetailPageState extends State<AlbumDetailPage> {
             ],
             _moreByArtist(),
           ],
+        );
+        if (!mobile) return content;
+        return CatalogToolbar(
+          onShare: () => OrchidShare.album(widget.collectionId, widget.artist, widget.album, context: context),
+          actions: [
+            OrchidHoverAction('View artist', CupertinoIcons.person, viewArtist),
+            if (tracks.isNotEmpty) OrchidHoverAction('Add album to queue', LucideIcons.listPlus, enqueue),
+          ],
+          child: AlbumPaper(artwork: artwork, child: content),
         );
       },
     );

@@ -1,4 +1,6 @@
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 import 'package:flutter/material.dart' as material show showDialog;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:orchid/widgets/karaoke_lyrics.dart';
@@ -33,6 +35,8 @@ class FullPlayerScreen extends StatefulWidget {
 class _FullPlayerScreen extends State<FullPlayerScreen> {
   bool _desktopLyrics = true;
   bool _mobileLyrics = false;
+  bool _mobileQueue = false;
+  bool get _showingPanel => _mobileLyrics || _mobileQueue;
   bool _mobileControlsHidden = false;
   bool _animatedEnabled = true;
   bool _animationFailed = false;
@@ -197,6 +201,20 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
     }
   }
 
+  Widget _inlineLyrics() => Column(children: [
+    Expanded(child: _lyricsBody(showSearch: false, fontScale: 1.1)),
+    Align(alignment: Alignment.centerLeft, child: Semantics(
+      button: true, label: 'Search lyrics',
+      child: glass.GlassButton(
+        width: 44, height: 44, shape: const glass.LiquidOval(),
+        useOwnLayer: true, quality: glass.GlassQuality.premium,
+        settings: OrchidStyle.musicGlassSettings,
+        icon: const Icon(CupertinoIcons.search, size: 19, color: OrchidStyle.musicText),
+        enabled: widget.player.current != null, onTap: _findLyrics,
+      ),
+    )),
+  ]);
+
   Widget _lyricsBody({bool showSearch = true, double fontScale = 1}) {
     return Column(
       children: [
@@ -245,7 +263,8 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
               child: const SizedBox.expand(),
             ),
           ),
-          Positioned.fill(
+          if (_mobileControlsHidden)
+            Positioned.fill(
               child: IgnorePointer(
                   child: FractionallySizedBox(
             alignment: Alignment.topCenter,
@@ -278,8 +297,9 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
               ])),
             ),
           ))),
-          // Keep text and controls readable, even over bright video frames.
-          Positioned.fill(
+          // Only cinema mode has full-bleed video behind the text.
+          if (_mobileControlsHidden)
+            Positioned.fill(
               child: IgnorePointer(
             child: DecoratedBox(
               decoration: BoxDecoration(
@@ -351,13 +371,15 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
                         onTap: () =>
                             setState(() => _mobileControlsHidden = true),
                         child: LayoutBuilder(builder: (context, constraints) {
-                          final heroSpace = (constraints.maxHeight * .49 - 40)
-                              .clamp(96.0, 520.0)
-                              .toDouble();
                           final compact = constraints.maxHeight < 690;
+                          // The album, lyrics and queue share a single stage. Its
+                          // height never depends on the selected view, so the
+                          // scrubber and transport stay under the user's fingers.
+                          final stageHeight = (constraints.maxHeight - (compact ? 318 : 348))
+                              .clamp(310.0, (constraints.maxWidth + 58).clamp(310.0, 630.0));
                           return SingleChildScrollView(
                             physics: const ClampingScrollPhysics(),
-                            padding: const EdgeInsets.fromLTRB(26, 0, 26, 20),
+                            padding: const EdgeInsets.fromLTRB(23, 0, 23, 20),
                             child: ConstrainedBox(
                               constraints: BoxConstraints(
                                   minHeight: (constraints.maxHeight - 20)
@@ -390,45 +412,43 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
                                           )),
                                     ),
                                   )),
-                                  SizedBox(
-                                      height: heroSpace,
-                                      child: _mobileLyrics
-                                          ? DecoratedBox(
-                                              decoration: BoxDecoration(
-                                                  color:
-                                                      const Color(0xDC101113),
-                                                  borderRadius:
-                                                      BorderRadius.circular(
-                                                          16)),
-                                              child: Padding(
-                                                  padding:
-                                                      const EdgeInsets.fromLTRB(16, 8, 16, 4),
-                                                  child: _lyricsBody()),
-                                            )
-                                          : const SizedBox.expand()),
-                                  SizedBox(height: compact ? 20 : 30),
+                                  SizedBox(height: stageHeight, child: Column(children: [
+                                  if (!_showingPanel) ...[
+                                    Expanded(child: LayoutBuilder(builder: (_, box) {
+                                      final side = box.maxHeight.clamp(0.0, box.maxWidth);
+                                      return _mobileSquareCover(track, side);
+                                    })),
+                                    SizedBox(height: compact ? 16 : 24),
+                                  ],
                                   Row(children: [
+                                    if (_showingPanel) ...[
+                                      ClipRRect(
+                                        borderRadius: BorderRadius.circular(6),
+                                        child: SizedBox.square(dimension: 56, child: _stillArtwork(track)),
+                                      ),
+                                      const SizedBox(width: 10),
+                                    ],
                                     Expanded(
                                         child: Column(
                                       crossAxisAlignment:
                                           CrossAxisAlignment.start,
                                       children: [
                                         Text(track?.title ?? 'No track playing',
-                                            maxLines: 2,
+                                            maxLines: _showingPanel ? 1 : 2,
                                             overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(
+                                            style: TextStyle(
                                                 color: foreground,
-                                                fontSize: 26,
+                                                fontSize: _showingPanel ? 16 : 22,
                                                 height: 1.1,
                                                 fontWeight: FontWeight.w700)),
-                                        const SizedBox(height: 8),
+                                        const SizedBox(height: 3),
                                         Text(track?.artist ?? '',
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(
+                                            style: TextStyle(
                                                 color: secondary,
-                                                fontSize: 18)),
-                                        _streamQuality(),
+                                                fontSize: _showingPanel ? 14 : 18)),
+                                        if (!_showingPanel) _streamQuality(),
                                       ],
                                     )),
                                     if (track != null &&
@@ -450,11 +470,9 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
                                             child: SizedBox(
                                               width: 46,
                                               height: 50,
-                                              child: Icon(LucideIcons.star,
-                                                  size: 30,
-                                                  color: liked
-                                                      ? const Color(0xFFF4D98B)
-                                                      : secondary),
+                                              child: Center(child: _mobileBadge(
+                                                liked ? CupertinoIcons.star_fill : CupertinoIcons.star,
+                                              )),
                                             ),
                                           );
                                         },
@@ -465,11 +483,10 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
                                         library: widget.library!,
                                         openOnTap: true,
                                         showMenuButton: false,
-                                        child: const SizedBox(
-                                          width: 40,
+                                        child: SizedBox(
+                                          width: 44,
                                           height: 50,
-                                          child: Icon(LucideIcons.ellipsis,
-                                              size: 27, color: secondary),
+                                          child: Center(child: _mobileBadge(CupertinoIcons.ellipsis)),
                                         ),
                                       ),
                                     ] else
@@ -483,8 +500,15 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
                                                 size: 27, color: secondary)),
                                       ),
                                   ]),
+                                  if (_showingPanel) ...[
+                                    const SizedBox(height: 12),
+                                    Expanded(child: _mobileQueue
+                                      ? MobilePlaybackQueue(player: widget.player)
+                                      : _inlineLyrics()),
+                                  ],
+                                  ])),
                                   _playbackFailure(),
-                                  SizedBox(height: compact ? 12 : 20),
+                                  SizedBox(height: compact ? 6 : 10),
                                   _mobileProgress(),
                                   SizedBox(height: compact ? 16 : 24),
                                   Row(
@@ -492,9 +516,9 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
                                         MainAxisAlignment.spaceEvenly,
                                     children: [
                                       _mobileTransport(
-                                          LucideIcons.skipBack,
+                                          CupertinoIcons.backward_fill,
                                           () => widget.player.playPrevious(),
-                                          43),
+                                          37, 'Previous track'),
                                       if (widget.player.playbackLoading)
                                         const SizedBox.square(
                                             dimension: 58,
@@ -504,26 +528,22 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
                                       else
                                         _mobileTransport(
                                             widget.player.player.playing
-                                                ? LucideIcons.pause
-                                                : LucideIcons.play,
+                                                ? CupertinoIcons.pause_fill
+                                                : CupertinoIcons.play_fill,
                                             widget.player.togglePlayPause,
-                                            58),
+                                            46, widget.player.player.playing ? 'Pause' : 'Play'),
                                       _mobileTransport(
-                                          LucideIcons.skipForward,
+                                          CupertinoIcons.forward_fill,
                                           widget.player.hasNext
                                               ? () => widget.player.playNext()
                                               : null,
-                                          43),
+                                          37, 'Next track'),
                                     ],
                                   ),
                                   SizedBox(height: compact ? 17 : 26),
                                   _mobileVolume(),
                                   const SizedBox(height: 9),
-                                  _playerActions(
-                                    lyricsEnabled: _mobileLyrics,
-                                    onLyrics: () => setState(
-                                        () => _mobileLyrics = !_mobileLyrics),
-                                  ),
+                                  _playerActions(),
                                 ],
                               ),
                             ),
@@ -537,6 +557,35 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
       ),
     );
   }
+
+  Widget _mobileBadge(IconData icon) => Container(
+    width: 31, height: 31,
+    decoration: const BoxDecoration(color: Color(0x24FFFFFF), shape: BoxShape.circle),
+    child: Icon(icon, size: 17, color: OrchidStyle.musicText),
+  );
+
+  Widget _mobileSquareCover(TrackResult? track, double size) => Align(
+    alignment: const Alignment(0, -.6),
+    child: Container(
+      key: const ValueKey('mobile-square-cover'),
+      width: size, height: size,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(11),
+        boxShadow: const [BoxShadow(color: Color(0x55000000),
+          blurRadius: 26, offset: Offset(0, 12))],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Stack(fit: StackFit.expand, children: [
+        _stillArtwork(track),
+        if (_animatedEnabled && !_animationFailed && _appleArtwork != null)
+          CanvasVideo(
+            key: ValueKey('mobile-cover-${_appleArtwork!.url}'),
+            url: _appleArtwork!.url, efficient: true,
+            fallbackArtworkUrl: track?.artworkUrl, onFailure: _artworkFailed,
+          ),
+      ]),
+    ),
+  );
 
   /// Compact track information while the animated artwork is unobstructed.
   Widget _mobileCinemaTrackInfo(TrackResult? track) {
@@ -610,8 +659,8 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
                 Icon(LucideIcons.music2, color: Color(0x88FFFFFF), size: 64)),
       );
 
-  Widget _mobileTransport(IconData icon, VoidCallback? action, double size) =>
-      GestureDetector(
+  Widget _mobileTransport(IconData icon, VoidCallback? action, double size, String label) =>
+      Semantics(button: true, label: label, enabled: action != null, child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: action,
         child: SizedBox(
@@ -624,24 +673,21 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
                       ? const Color(0x77FFFFFF)
                       : const Color(0xFFF9F5F8))),
         ),
-      );
+      ));
 
-  Widget _playerActions(
-      {required bool lyricsEnabled, required VoidCallback onLyrics}) {
-    return Row(children: [
-      _playerAction(LucideIcons.messageSquareQuote, 'Lyrics', onLyrics,
-          selected: lyricsEnabled),
-      _playerAction(LucideIcons.airplay, 'Audio Output',
-          () => showAudioConnectSheet(context, widget.player)),
-      _playerAction(
-          LucideIcons.usersRound,
-          'Listen Together',
-          () => showAudioConnectSheet(context, widget.player,
-              listenTogether: true)),
-      _playerAction(LucideIcons.listMusic, 'Queue',
-          () => showQueueSheet(context, widget.player)),
-    ]);
-  }
+  Widget _playerActions() => Row(children: [
+    _playerAction(LucideIcons.messageSquareQuote, 'Lyrics', () => setState(() {
+      _mobileLyrics = !_mobileLyrics;
+      _mobileQueue = false;
+    }), selected: _mobileLyrics),
+    // Audio Output also contains Listen Together and its session controls.
+    _playerAction(LucideIcons.airplay, 'Audio Output',
+        () => showAudioConnectSheet(context, widget.player)),
+    _playerAction(LucideIcons.listMusic, 'Queue', () => setState(() {
+      _mobileQueue = !_mobileQueue;
+      _mobileLyrics = false;
+    }), selected: _mobileQueue),
+  ]);
 
   Widget _playerAction(IconData icon, String label, VoidCallback action,
       {bool? selected}) {
@@ -659,30 +705,14 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
           onTap: action,
           child: SizedBox(
             height: 48,
-            child:
-                Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(8),
-                  color: active ? color : null,
-                ),
-                child: Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
-                  child: Icon(icon,
-                      size: 19,
-                      color: active ? const Color(0xFF271A2B) : color),
-                ),
+            child: Center(child: Container(
+              width: 36, height: 36,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: active ? const Color(0xBFFFFFFF) : null,
               ),
-              const SizedBox(height: 2),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 2),
-                child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(label,
-                        style: const TextStyle(fontSize: 10, color: color))),
-              ),
-            ]),
+              child: Icon(icon, size: 21, color: active ? OrchidStyle.ink : color),
+            )),
           ),
         ),
       ),
@@ -728,18 +758,10 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
                                       child: Container(
                                           height: 4,
                                           decoration: BoxDecoration(
-                                              color: const Color(0xFFF1D5E9),
+                                              color: const Color(0xCFFFFFFF),
                                               borderRadius:
                                                   BorderRadius.circular(8)))),
-                                  Align(
-                                    alignment: Alignment(
-                                        (fraction * 2 - 1).clamp(-1.0, 1.0), 0),
-                                    child: const DecoratedBox(
-                                        decoration: BoxDecoration(
-                                            color: Color(0xFFFFFFFF),
-                                            shape: BoxShape.circle),
-                                        child: SizedBox.square(dimension: 14)),
-                                  ),
+
                                 ]),
                           )),
                     )),
@@ -1055,7 +1077,7 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
             builder: (context, _) => compact
                 ? PlayerDismissGestures(
                     downStartFraction:
-                        _mobileLyrics && !_mobileControlsHidden ? .17 : .65,
+                        _showingPanel && !_mobileControlsHidden ? .17 : .65,
                     onDismiss: _minimize,
                     child: _mobileNowPlaying(context),
                   )

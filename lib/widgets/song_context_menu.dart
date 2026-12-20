@@ -1,5 +1,4 @@
 import 'package:shadcn_flutter/shadcn_flutter.dart';
-import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'content_drawer.dart';
 
 import '../models/addon.dart';
@@ -167,8 +166,8 @@ class _SongContextMenuState extends State<SongContextMenu> {
                               LucideIcons.ellipsis,
                               size: 19,
                               color: _menuHovered
-                                  ? const Color(0xFFF8F6FC)
-                                  : const Color(0xFF9E96AB),
+                                  ? Theme.of(context).colorScheme.foreground
+                                  : Theme.of(context).colorScheme.mutedForeground,
                             ),
                           ),
                         ),
@@ -397,7 +396,7 @@ class _SongActionPanelState extends State<_SongActionPanel> {
     padding: const EdgeInsets.fromLTRB(22, 21, 22, 10),
     child: Text(title, style: const TextStyle(
       fontSize: 12, fontWeight: FontWeight.w600,
-      color: Color(0xFFAE9EBA),
+      color: OrchidStyle.musicSecondary,
     )),
   );
 
@@ -432,9 +431,9 @@ class _SongActionPanelState extends State<_SongActionPanel> {
     behavior: HitTestBehavior.opaque,
     onTap: action,
     child: Container(
-      height: 92,
+      height: 78,
       decoration: BoxDecoration(
-        color: const Color(0x554D3B55),
+        color: const Color(0x1FFFFFFF),
         borderRadius: BorderRadius.circular(17),
       ),
       child: Column(mainAxisAlignment: MainAxisAlignment.center,
@@ -485,7 +484,7 @@ class _SongActionPanelState extends State<_SongActionPanel> {
                   Text(widget.track.album!, maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontSize: 13,
-                      color: Color(0xFFAA9DAF))),
+                      color: OrchidStyle.musicSecondary)),
                 ],
                 const SizedBox(height: 7),
                 Container(
@@ -502,7 +501,7 @@ class _SongActionPanelState extends State<_SongActionPanel> {
               ],
             )),
           ]),
-          const SizedBox(height: 26),
+          const SizedBox(height: 18),
           Row(children: [
             _mobileQuickAction('Share', LucideIcons.share,
               () {

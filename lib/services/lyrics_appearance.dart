@@ -16,6 +16,10 @@ class LyricsAppearance extends ChangeNotifier {
   bool skipUnsynced = false;
   bool bigArtworkMode = false;
 
+  int timingLeadMs = 100;
+  double lyricTime(Duration position) =>
+      (position.inMicroseconds + timingLeadMs * 1000) / 1000000;
+
   double fontSize = 22;
   double blurScale = 1;
   double glowScale = 1;
@@ -47,6 +51,7 @@ class LyricsAppearance extends ChangeNotifier {
     blurEnabled = p.getBool('lyrics.blurEnabled') ?? true;
     skipUnsynced = p.getBool('lyrics.skipUnsynced') ?? false;
     bigArtworkMode = p.getBool('lyrics.bigArtworkMode') ?? false;
+    timingLeadMs = p.getInt('lyrics.timingLeadMs') ?? 100;
     fontSize = p.getDouble('lyrics.fontSize') ?? 22;
     blurScale = p.getDouble('lyrics.blurScale') ?? 1;
     glowScale = p.getDouble('lyrics.glowScale') ?? 1;
@@ -67,6 +72,7 @@ class LyricsAppearance extends ChangeNotifier {
     await p.setBool('lyrics.blurEnabled', blurEnabled);
     await p.setBool('lyrics.skipUnsynced', skipUnsynced);
     await p.setBool('lyrics.bigArtworkMode', bigArtworkMode);
+    await p.setInt('lyrics.timingLeadMs', timingLeadMs);
     await p.setDouble('lyrics.fontSize', fontSize);
     await p.setDouble('lyrics.blurScale', blurScale);
     await p.setDouble('lyrics.glowScale', glowScale);

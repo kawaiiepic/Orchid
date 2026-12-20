@@ -1,9 +1,8 @@
 import 'dart:async';
+import 'dart:isolate';
+
 import 'package:miniaudio_player/miniaudio_player.dart' as mini;
 
-/// Stable Orchid-facing transport API. Backed by miniaudio's dual-deck engine,
-/// not just_audio. The existing widgets and lock-screen handler use this
-/// narrow facade instead of depending on a particular DSP backend.
 enum OrchidProcessingState { idle, loading, buffering, ready, completed }
 
 class OrchidPlayerState {
@@ -12,8 +11,14 @@ class OrchidPlayerState {
   const OrchidPlayerState(this.processingState, this.playing);
 }
 
-class OrchidAudioPlayer {
-  final mini.MiniaudioEngine<String> engine = mini.MiniaudioEngine<String>(
+// The plugin exposes Futures, but several calls synchronously acquire the
+// decoder lock. Keep the engine, its event handlers and disposal off the UI
+// isolate. Commands must capture only sendable arguments, never the facade.
+typedef _Command = Future<void> Function(_Deck deck);
+
+class _Deck {
+  final SendPort events;
+  final engine = mini.MiniaudioEngine<String>(
     crossfadeConfig: mini.CrossfadeConfig(
       duration: Duration.zero,
       manualDuration: const Duration(milliseconds: 250),
@@ -21,124 +26,325 @@ class OrchidAudioPlayer {
     ),
     pauseOnDeviceChange: true,
   );
-  final _state = StreamController<OrchidPlayerState>.broadcast();
-  final _nextTracks = StreamController<String>.broadcast();
-  final List<StreamSubscription<dynamic>> _subs = [];
-  String? _activeKey;
-  String? _preloadedKey;
-  bool _disposed = false;
-  OrchidAudioPlayer() {
-    _subs.add(engine.stream.playbackState.listen((_) {
-      _emitState();
-    }));
-    _subs.add(engine.stream.buffering.listen((_) {
-      _emitState();
-    }));
-    _subs.add(engine.stream.completed.listen((_) {
-      _emitState();
-    }));
-    _subs.add(engine.stream.playing.listen((_) {
-      _emitState();
-    }));
-    _subs.add(engine.stream.currentData.listen((key) {
-      if (key == null || key == _activeKey) return;
-      _activeKey = key;
-      _preloadedKey = null;
-      _nextTracks.add(key);
-      _emitState();
-    }));
-  }
-  Stream<String> get trackTransitions => _nextTracks.stream;
-  Stream<OrchidPlayerState> get playerStateStream => _state.stream;
-  Stream<Duration> get positionStream => engine.stream.position;
-  Stream<mini.VisualizerData> get visualizerStream => engine.stream.visualizer;
-  Stream<Duration?> get durationStream =>
-      engine.stream.duration.map((v) => v == Duration.zero ? null : v);
-  Stream<Duration> get bufferedPositionStream => engine.stream.bufferedPosition;
-  Duration get position => engine.state.position;
-  Duration? get duration =>
-      engine.state.duration == Duration.zero ? null : engine.state.duration;
-  Duration get bufferedPosition => engine.state.bufferedPosition;
-  bool get playing => engine.state.playing;
-  double get speed => engine.state.rate;
-  OrchidProcessingState get processingState {
-    if (engine.state.completed) return OrchidProcessingState.completed;
-    if (engine.state.opening) return OrchidProcessingState.loading;
-    if (engine.state.buffering) return OrchidProcessingState.buffering;
-    if (_activeKey == null) return OrchidProcessingState.idle;
-    return OrchidProcessingState.ready;
+  String? active, prepared;
+
+  _Deck(this.events) {
+    final stream = engine.stream;
+    stream.position.listen((v) => events.send((position: v)));
+    stream.duration.listen((v) => events.send((duration: v)));
+    stream.bufferedPosition.listen((v) => events.send((buffered: v)));
+    stream.visualizer.listen(events.send);
+    stream.playbackState.listen((_) => publish());
+    stream.buffering.listen((_) => publish());
+    stream.completed.listen((_) => publish());
+    stream.playing.listen((_) => publish());
+    stream.currentData.listen((key) {
+      if (key == null || key == active) return;
+      active = key;
+      prepared = null;
+      events.send((transition: key));
+      publish();
+    });
   }
 
-  void _emitState() {
-    if (!_disposed) _state.add(OrchidPlayerState(processingState, playing));
+  void publish() {
+    final state = engine.state;
+    final phase = state.completed
+        ? OrchidProcessingState.completed
+        : state.opening
+            ? OrchidProcessingState.loading
+            : state.buffering
+                ? OrchidProcessingState.buffering
+                : active == null
+                    ? OrchidProcessingState.idle
+                    : OrchidProcessingState.ready;
+    events.send(OrchidPlayerState(phase, state.playing));
   }
 
-  Future<void> openTrack(String url, String key) async {
-    _activeKey = key;
-    _preloadedKey = null;
+  Future<void> open(String url, String key) async {
+    active = key;
+    prepared = null;
     await engine.action.open([
-      mini.EngineItem<String>(
-        source: mini.AudioSource(url),
-        data: key,
-      ),
+      mini.EngineItem<String>(source: mini.AudioSource(url), data: key),
     ]);
-    // Use the native phase snapshot, not the asynchronous UI telemetry. An
-    // unsuccessful open used to look like an ordinary paused track.
     if (engine.state.phase == mini.EnginePhase.error) {
-      throw StateError('The audio engine could not open the stream');
+      throw StateError('Could not open the stream');
     }
-    _emitState();
+    events.send((position: engine.state.position));
+    events.send((duration: engine.state.duration));
+    publish();
   }
 
-  bool canAdvanceTo(String key) => _preloadedKey == key;
-  Future<void> preloadNext(String url, String key) async {
-    if (_disposed || _preloadedKey == key || _activeKey == key) return;
-    // A changed Play Next/queue order must replace the stale standby deck.
-    if (_preloadedKey != null && _preloadedKey != key) {
-      final oldIndex = engine.state.currentIndex + 1;
-      if (oldIndex >= 0 && oldIndex < engine.state.queue.length) {
-        await engine.action.removeAt(oldIndex);
+  Future<void> preload(String url, String key) async {
+    if (prepared == key || active == key) return;
+    if (prepared != null) {
+      final index = engine.state.currentIndex + 1;
+      if (index >= 0 && index < engine.state.queue.length) {
+        await engine.action.removeAt(index);
       }
-      _preloadedKey = null;
+      prepared = null;
     }
     await engine.action.append([
       mini.EngineItem<String>(source: mini.AudioSource(url), data: key),
     ]);
-    _preloadedKey = key;
+    prepared = key;
   }
 
-  Future<void> nextPrepared() => engine.action.next();
   Future<void> play() async {
     await engine.action.play();
     if (engine.state.phase == mini.EnginePhase.error) {
-      throw StateError('The audio engine could not start playback');
+      throw StateError('Could not start playback');
+    }
+    publish();
+  }
+}
+
+Future<void> _runAudio(SendPort events) async {
+  final commands = ReceivePort();
+  final deck = _Deck(events);
+  events.send(commands.sendPort);
+  // Serialize mutations so an old preload cannot append to a newly opened queue.
+  await for (final message in commands) {
+    if (message == null) break;
+    final (id, command) = message as (int, _Command);
+    try {
+      await command(deck);
+      events.send((id, true));
+    } catch (_) {
+      // Native errors can contain signed source URLs.
+      events.send((id, false));
     }
   }
-  Future<void> pause() => engine.action.pause();
-  Future<void> stop() => engine.action.stop();
-  Future<void> seek(Duration value) => engine.action.seek(value);
-  Future<void> setVolume(double v) => engine.action.setVolume(v);
+  commands.close();
+  await deck.engine.dispose();
+  Isolate.exit();
+}
+
+class _AudioWorker {
+  final _events = ReceivePort();
+  final _ready = Completer<SendPort>();
+  final _pending = <int, Completer<void>>{};
+  int _nextId = 0;
+  bool _closed = false;
+  Isolate? _isolate;
+  Timer? _shutdown;
+
+  _AudioWorker(void Function(Object) onEvent) {
+    _events.listen((event) {
+      if (event == null) {
+        _shutdown?.cancel();
+        _events.close();
+        _failPending();
+        return;
+      }
+      if (event is SendPort) {
+        if (_closed) {
+          event.send(null);
+        } else {
+          _ready.complete(event);
+        }
+      } else if (!_closed && event is (int, bool)) {
+        final reply = _pending.remove(event.$1);
+        if (event.$2) {
+          reply?.complete();
+        } else {
+          reply?.completeError(StateError('Audio command failed'));
+        }
+      } else if (!_closed && event is! List) {
+        onEvent(event as Object);
+      }
+    });
+    unawaited(_start());
+  }
+
+  Future<void> _start() async {
+    try {
+      _isolate = await Isolate.spawn(_runAudio, _events.sendPort,
+          debugName: 'Orchid audio',
+          onExit: _events.sendPort,
+          onError: _events.sendPort);
+    } catch (_) {
+      _events.close();
+      _failPending();
+    }
+  }
+
+  void _failPending() {
+    _closed = true;
+    final error = StateError('Audio worker stopped');
+    if (!_ready.isCompleted) _ready.completeError(error);
+    for (final reply in _pending.values) {
+      reply.completeError(error);
+    }
+    _pending.clear();
+  }
+
+  Future<void> send(_Command command) async {
+    final port = await _ready.future;
+    if (_closed) throw StateError('Audio worker stopped');
+    final id = ++_nextId;
+    final reply = Completer<void>();
+    port.send((id, command));
+    _pending[id] = reply;
+    return reply.future;
+  }
+
+  void close() {
+    if (_closed) return;
+    _closed = true;
+    if (_ready.isCompleted) unawaited(_ready.future.then((p) => p.send(null)));
+    if (_pending.isNotEmpty) {
+      _shutdown = Timer(const Duration(seconds: 3), () {
+        _isolate?.kill(priority: Isolate.immediate);
+        _events.close();
+      });
+    }
+    _failPending();
+  }
+}
+
+/// Stable streams and synchronous snapshots for widgets and media controls.
+/// A stalled worker can be detached without waiting for native locks.
+class OrchidAudioPlayer {
+  final _positions = StreamController<Duration>.broadcast();
+  final _durations = StreamController<Duration?>.broadcast();
+  final _buffered = StreamController<Duration>.broadcast();
+  final _visualizer = StreamController<mini.VisualizerData>.broadcast();
+  final _state = StreamController<OrchidPlayerState>.broadcast();
+  final _nextTracks = StreamController<String>.broadcast();
+  _AudioWorker? _worker;
+  bool _disposed = false;
+  String? _preloadedKey;
+  int _queueRevision = 0;
+  mini.AudioDevice? _device;
+  Duration _position = Duration.zero, _bufferedPosition = Duration.zero;
+  Duration? _duration;
+  OrchidPlayerState _snapshot =
+      const OrchidPlayerState(OrchidProcessingState.idle, false);
+
+  Stream<String> get trackTransitions => _nextTracks.stream;
+  Stream<OrchidPlayerState> get playerStateStream => _state.stream;
+  Stream<Duration> get positionStream => _positions.stream;
+  Stream<mini.VisualizerData> get visualizerStream => _visualizer.stream;
+  Stream<Duration?> get durationStream => _durations.stream;
+  Stream<Duration> get bufferedPositionStream => _buffered.stream;
+  Duration get position => _position;
+
+  // The decoder publishes positions roughly every 30 ms. Interpolate for
+  // lyric animation only; never run ahead indefinitely during a stall.
+  final _sincePosition = Stopwatch();
+  Duration get lyricPosition {
+    if (!playing || processingState != OrchidProcessingState.ready)
+      return position;
+    return position +
+        Duration(
+            microseconds: _sincePosition.elapsedMicroseconds.clamp(0, 80000));
+  }
+
+  Duration? get duration => _duration;
+  Duration get bufferedPosition => _bufferedPosition;
+  bool get playing => _snapshot.playing;
+  double get speed => 1.0;
+  OrchidProcessingState get processingState => _snapshot.processingState;
+
+  void _receive(Object event) {
+    if (_disposed) return;
+    switch (event) {
+      case (position: Duration v):
+        _sincePosition
+          ..reset()
+          ..start();
+        _positions.add(_position = v);
+      case (duration: Duration v):
+        _durations.add(_duration = v == Duration.zero ? null : v);
+      case (buffered: Duration v):
+        _buffered.add(_bufferedPosition = v);
+      case (transition: String key):
+        ++_queueRevision;
+        _preloadedKey = null;
+        _nextTracks.add(key);
+      case mini.VisualizerData frame:
+        _visualizer.add(frame);
+      case OrchidPlayerState state:
+        if (!state.playing ||
+            state.processingState != OrchidProcessingState.ready) {
+          _sincePosition
+            ..stop()
+            ..reset();
+        }
+        _state.add(_snapshot = state);
+    }
+  }
+
+  Future<void> _send(_Command command) {
+    if (_disposed) return Future.value();
+    return (_worker ??= _AudioWorker(_receive)).send(command);
+  }
+
+  Future<void> recoverEngine() async {
+    if (_disposed) return;
+    _worker?.close();
+    _worker = null;
+    ++_queueRevision;
+    _preloadedKey = null;
+    _receive((position: Duration.zero));
+    _receive((duration: Duration.zero));
+    _receive((buffered: Duration.zero));
+    _receive(const OrchidPlayerState(OrchidProcessingState.idle, false));
+    final device = _device;
+    if (device != null) await setAudioDevice(device);
+  }
+
+  Future<void> openTrack(String url, String key) {
+    ++_queueRevision;
+    _preloadedKey = null;
+    return _send((deck) => deck.open(url, key));
+  }
+
+  bool canAdvanceTo(String key) => _preloadedKey == key;
+  Future<void> preloadNext(String url, String key) async {
+    if (_disposed || _preloadedKey == key) return;
+    final revision = _queueRevision;
+    await _send((deck) => deck.preload(url, key));
+    if (revision == _queueRevision) _preloadedKey = key;
+  }
+
+  Future<void> nextPrepared() => _send((deck) => deck.engine.action.next());
+  Future<void> play() => _send((deck) => deck.play());
+  Future<void> pause() => _send((deck) async {
+        await deck.engine.action.pause();
+        deck.publish();
+      });
+  Future<void> stop() => _send((deck) => deck.engine.action.stop());
+  Future<void> seek(Duration value) =>
+      _send((deck) => deck.engine.action.seek(value));
+  Future<void> setVolume(double v) =>
+      _send((deck) => deck.engine.action.setVolume(v));
   Future<void> setCrossfade(Duration v) =>
-      engine.action.setCrossfadeDuration(v);
+      _send((deck) => deck.engine.action.setCrossfadeDuration(v));
   Future<void> setNormalization(bool value) =>
-      engine.action.setVolumeNormalization(value);
-  Future<void> setRepeatOne(bool enabled) => engine.action
-      .setLoopMode(enabled ? mini.LoopMode.one : mini.LoopMode.off);
-  Future<void> setEq(List<double> gains) =>
-      engine.action.setEqualizer(mini.Equalizer.fromList(gains));
+      _send((deck) => deck.engine.action.setVolumeNormalization(value));
+  Future<void> setRepeatOne(bool enabled) => _send((deck) => deck.engine.action
+      .setLoopMode(enabled ? mini.LoopMode.one : mini.LoopMode.off));
+  Future<void> setEq(List<double> gains) => _send((deck) =>
+      deck.engine.action.setEqualizer(mini.Equalizer.fromList(gains)));
   Future<void> setEqBand(int band, double db) =>
-      engine.action.setEqualizerBand(band, db);
+      _send((deck) => deck.engine.action.setEqualizerBand(band, db));
   Future<List<mini.AudioDevice>> getAudioDevices() =>
       mini.MiniaudioPlayer.getAudioDevices();
-  Future<void> setAudioDevice(mini.AudioDevice device) =>
-      engine.action.setDevice(device);
+  Future<void> setAudioDevice(mini.AudioDevice device) async {
+    await _send((deck) => deck.engine.action.setDevice(device));
+    _device = device;
+  }
+
   Future<void> dispose() async {
     _disposed = true;
-    for (final sub in _subs) {
-      await sub.cancel();
-    }
+    _worker?.close();
+    await _positions.close();
+    await _durations.close();
+    await _buffered.close();
+    await _visualizer.close();
     await _state.close();
     await _nextTracks.close();
-    await engine.dispose();
   }
 }

@@ -10,6 +10,7 @@ import '../services/orchid_account.dart';
 import 'app_info_screen.dart';
 import 'profile_screen.dart';
 import '../widgets/orchid_style.dart';
+import '../widgets/mobile_section_navigation.dart';
 
 class SettingsScreen extends StatefulWidget {
   final OrchidAccount account;
@@ -18,6 +19,7 @@ class SettingsScreen extends StatefulWidget {
   final List<InstalledAddon> addons;
   final ValueChanged<List<InstalledAddon>> onAddonsChanged;
   final VoidCallback onBack;
+  final bool active;
 
   const SettingsScreen({
     super.key,
@@ -27,6 +29,7 @@ class SettingsScreen extends StatefulWidget {
     required this.addons,
     required this.onAddonsChanged,
     required this.onBack,
+    this.active = true,
   });
 
   @override
@@ -138,7 +141,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           glass.GlassSwitch(
             value: value,
-            activeColor: const Color(0xFF9369BE),
+            activeColor: OrchidStyle.isPaper(context) ? OrchidStyle.libraryAccent : const Color(0xFF9369BE),
             onChanged: onChanged,
           ),
         ],
@@ -173,7 +176,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             min: min,
             max: max,
             divisions: divisions,
-            activeColor: const Color(0xFFC8A2FF),
+            activeColor: OrchidStyle.isPaper(context) ? OrchidStyle.libraryAccent : const Color(0xFFC8A2FF),
             onChanged: onChanged,
           ),
         ],
@@ -200,14 +203,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         desktop ? 100 : 20 + OrchidStyle.iosDockClearance(context)),
       children: [
         if (!desktop && _section == -1) ...[
-          Row(children: [
-            OrchidBackButton(onPressed: widget.onBack),
-            const SizedBox(width: 12),
-            const Text('Settings').x2Large().semiBold(),
-          ]),
-          const SizedBox(height: 8),
-          const Text('Manage your Orchid experience.').muted(),
-          const SizedBox(height: 24),
+          const Text('Settings', style: OrchidStyle.heading),
+          const SizedBox(height: 18),
           for (var i = 0; i < _categories.length; i++)
             Padding(
               padding: const EdgeInsets.only(bottom: 10),
@@ -221,7 +218,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     child: Padding(
                       padding: const EdgeInsets.all(18),
                       child: Row(children: [
-                        Icon(_icons[i], color: OrchidStyle.lilac, size: 20),
+                        Icon(_icons[i], color: OrchidStyle.libraryAccent, size: 22),
                         const SizedBox(width: 15),
                         Expanded(child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -238,7 +235,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           ],
                         )),
                         const Icon(LucideIcons.chevronRight,
-                          color: OrchidStyle.lilac, size: 18),
+                          color: OrchidStyle.librarySecondary, size: 18),
                       ]),
                     ),
                   ),
@@ -247,13 +244,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
         ] else ...[
           if (!desktop) ...[
-            Row(children: [
-              OrchidBackButton(
-                onPressed: () => setState(() => _section = -1),
-              ),
-              const SizedBox(width: 12),
-              Text(_categories[currentSection]).large().semiBold(),
-            ]),
+            Text(_categories[currentSection], style: OrchidStyle.heading),
             const SizedBox(height: 14),
           ],
         if (currentSection == 4) const AppInfoScreen(),
@@ -270,7 +261,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 _switchTile(
                   'Discord Rich Presence',
-                  'Share the current song and artist while the Discord desktop app is running.',
+                  widget.discord.status,
                   widget.discord.enabled,
                   (value) {
                     if (!_savingDiscord && widget.discord.loaded) _saveDiscord(value);
@@ -287,7 +278,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         const Text('Lyrics appearance').large().semiBold(),
         const SizedBox(height: 8),
         const Text(
-          'Matches Sweet Lyrics style options: simple mode, size, glow, blur, alignment.',
+          'Adjust how lyrics look and move during playback.',
         ).small().muted(),
         const SizedBox(height: 12),
         OrchidGlassPanel(
@@ -338,6 +329,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   (v) => a.update((x) => x.bigArtworkMode = v),
                 ),
                 const Divider(),
+                _sliderTile(
+                  'Lyrics timing',
+                  a.timingLeadMs.toDouble(),
+                  -2000,
+                  2000,
+                  divisions: 80,
+                  label: (v) => v.round() == 0 ? 'Original' :
+                    '${v.abs().round()} ms ${v > 0 ? 'earlier' : 'later'}',
+                  onChanged: (v) => a.update((x) => x.timingLeadMs = v.round()),
+                ),
                 _sliderTile(
                   'Font size',
                   a.fontSize,
@@ -512,7 +513,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ],
       ],
       );
-      if (!desktop) return content;
+      if (!desktop) {
+        return MobileSectionNavigation(
+          active: widget.active,
+          onBack: _section == -1 ? widget.onBack : () => setState(() => _section = -1),
+          child: content,
+        );
+      }
       return Padding(
         padding: const EdgeInsets.fromLTRB(28, 28, 30, 0),
         child: Column(
