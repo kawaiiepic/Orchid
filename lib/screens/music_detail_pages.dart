@@ -893,8 +893,10 @@ class _AlbumDetailPageState extends State<AlbumDetailPage> {
             const SizedBox(height:28),
             if (snapshot.connectionState != ConnectionState.done)
               const Center(child: Text('Loading album tracks…'))
-            else if (snapshot.hasError) ...[
-              Text('Could not load album: ${snapshot.error}').muted(),
+            else if (snapshot.hasError || tracks.isEmpty) ...[
+              Text(snapshot.hasError
+                  ? 'Could not load album: ${snapshot.error}'
+                  : 'No tracks found for this album.').muted(),
               const SizedBox(height: 12),
               OrchidAdaptiveControls.button(
                 onPressed: () => setState(() {
@@ -905,10 +907,7 @@ class _AlbumDetailPageState extends State<AlbumDetailPage> {
                 child: const Text('Retry'),
               ),
             ] else ...[
-              if (tracks.isEmpty)
-                const Text('No tracks found for this album.').muted()
-              else
-                ...tracks.asMap().entries.map((entry) => _trackTile(
+              ...tracks.asMap().entries.map((entry) => _trackTile(
                   context, entry.value, number: entry.key + 1,
                   player: widget.player, addonService: widget.addonService,
                   addons: widget.addons, library: widget.library)),

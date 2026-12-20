@@ -44,10 +44,10 @@ class ArtistMusicVideo {
 /// iTunes catalog metadata is separate from playback sources.
 /// Full albums and artist catalogs do not depend on recent scrobbles.
 class MusicCatalogService {
-  static final MusicCatalogService instance = MusicCatalogService._();
-  MusicCatalogService._();
+  static final MusicCatalogService instance = MusicCatalogService.withClient(http.Client());
+  MusicCatalogService.withClient(this._client);
 
-  final http.Client _client = http.Client();
+  final http.Client _client;
   final Map<String, Future<ArtistCatalog>> _artists = {};
   final Map<String, Future<List<TrackResult>>> _albums = {};
 
@@ -130,9 +130,9 @@ class MusicCatalogService {
   }
 
   /// Search catalog entities independently of track searches.
-  Future<List<MusicAlbum>> searchAlbums(String query) async {
+  Future<List<MusicAlbum>> searchAlbums(String query, {int limit = 50}) async {
     final results = await _request(Uri.https('itunes.apple.com', '/search', {
-      'term': query, 'entity': 'album', 'media': 'music', 'limit': '50',
+      'term': query, 'entity': 'album', 'media': 'music', 'limit': '$limit',
     }));
     final seen = <int>{};
     return results.whereType<Map>().map((item) =>
@@ -277,31 +277,62 @@ class MusicCatalogService {
 
   Future<List<TrackResult>> album(String artist, String album,
       {int? collectionId, bool refresh = false}) {
-    final key = '${_norm(artist)}|${_norm(album)}';
-    if (refresh) _albums.remove(key);
-    return _albums.putIfAbsent(key, () =>
-        _loadAlbum(artist, album, collectionId: collectionId));
+    final key = collectionId == null
+        ? 'name:${artist.trim().toLowerCase()}|${album.trim().toLowerCase()}'
+        : 'id:$collectionId';
+    final cached = _albums[key];
+    if (!refresh && cached != null) return cached;
+
+    // An older request finishing after a refresh must not evict its replacement.
+    late final Future<List<TrackResult>> pending;
+    pending = _loadAlbum(artist, album, collectionId, refresh).then((songs) {
+      if (songs.isEmpty && identical(_albums[key], pending)) _albums.remove(key);
+      return songs;
+    }, onError: (Object error, StackTrace stack) {
+      if (identical(_albums[key], pending)) _albums.remove(key);
+      Error.throwWithStackTrace(error, stack);
+    });
+    return _albums[key] = pending;
   }
 
   Future<List<TrackResult>> _loadAlbum(
-    String artist, String album, {int? collectionId}
+    String artistName, String title, int? collectionId, bool refresh,
   ) async {
+    final separators = RegExp(r'[^\p{L}\p{N}]+', unicode: true);
+    String key(String value) {
+      final lower = value.trim().toLowerCase();
+      final normalized = lower.replaceAll(separators, ' ').trim();
+      return normalized.isEmpty ? lower : normalized;
+    }
+    bool matches(MusicAlbum release) =>
+        key(release.artist) == key(artistName) && key(release.title) == key(title);
+
     var id = collectionId;
     if (id == null) {
-      final results = await _request(Uri.https('itunes.apple.com', '/search', {
-        'term': '$artist $album', 'entity': 'album', 'limit': '80',
-      }));
-      for (final item in results) {
-        if (item is! Map) continue;
-        if (_norm((item['collectionName'] ?? '').toString()) == _norm(album) &&
-            _norm((item['artistName'] ?? '').toString()) == _norm(artist) &&
-            item['collectionId'] is num) {
-          id = (item['collectionId'] as num).toInt();
-          break;
-        }
-      }
+      final releases = await searchAlbums('$artistName $title', limit: 80);
+      id = releases.where(matches).firstOrNull?.id;
     }
-    if (id == null) return [];
+    if (id != null) {
+      final songs = await _collectionSongs(id);
+      if (songs.isNotEmpty) return songs;
+    }
+
+    // iTunes text search can omit singles that the artist lookup lists.
+    // Share the request already made by the album page for More by Artist.
+    final catalog = await artist(artistName, refresh: refresh);
+    final release = catalog.albums.where(matches).firstOrNull;
+    if (release != null && release.id != id) {
+      final songs = await _collectionSongs(release.id);
+      if (songs.isNotEmpty) return songs;
+    }
+    // Never present a partial list of popular songs as a full album.
+    if (release?.trackCount != 1) return [];
+    return catalog.songs.where((song) =>
+        key(song.artist) == key(artistName) && key(song.album ?? '') == key(title))
+        .take(1).toList();
+  }
+
+  Future<List<TrackResult>> _collectionSongs(int id) async {
     final results = await _request(Uri.https('itunes.apple.com', '/lookup', {
       'id': '$id', 'entity': 'song', 'limit': '200',
     }));
