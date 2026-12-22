@@ -5,6 +5,7 @@ import 'package:file_picker/file_picker.dart';
 import '../services/orchid_account.dart';
 import '../widgets/avatar_crop_dialog.dart';
 import '../widgets/orchid_style.dart';
+import '../widgets/orchid_adaptive_controls.dart';
 
 class ProfileScreen extends StatefulWidget {
  final OrchidAccount account;
@@ -24,18 +25,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
  @override void dispose(){widget.account.removeListener(_changed);email.dispose();password.dispose();username.dispose();super.dispose();}
  Widget _accountInput(TextEditingController controller, String hint, {bool password = false}) {
   if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
-   return ios.CupertinoTextField(
+   return OrchidGlassPanel(radius:22,child:ios.CupertinoTextField(
     controller: controller,
     placeholder: hint,
     obscureText: password,
-    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
-    decoration: BoxDecoration(
-     color: Theme.of(context).colorScheme.muted,
-     borderRadius: BorderRadius.circular(10),
-    ),
-    style: TextStyle(color: Theme.of(context).colorScheme.foreground),
-    placeholderStyle: TextStyle(color: Theme.of(context).colorScheme.mutedForeground),
-   );
+    padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 14),
+    decoration: null,
+    style: DefaultTextStyle.of(context).style.copyWith(fontSize:16,color: Theme.of(context).colorScheme.foreground),
+    placeholderStyle: DefaultTextStyle.of(context).style.copyWith(fontSize:16,color: Theme.of(context).colorScheme.mutedForeground),
+   ));
   }
   return TextField(controller:controller,obscureText:password,placeholder:Text(hint));
  }
@@ -125,7 +123,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     const Text('Password'),const SizedBox(height:6),
     _accountInput(password, 'Password', password:true),
     const SizedBox(height:14),
-    SizedBox(height:48,child:PrimaryButton(onPressed:busy?null:()=>_run(()=>registering?
+    SizedBox(height:48,child:OrchidAdaptiveControls.button(prominent:true,useShadcn:true,onPressed:busy?null:()=>_run(()=>registering?
       a.register(username.text,email.text,password.text):a.login(email.text,password.text)),
       child:Center(child:Text(busy?'Working…':registering?'Create account':'Sign in')))),
     const SizedBox(height:8),

@@ -111,6 +111,16 @@ abstract final class OrchidStyle {
   static const libraryLabel = Color(0xFF111114);
   static const librarySecondary = Color(0xFF64646C);
   static const libraryAccent = Color(0xFF7734CC);
+  static bool get isIOS => !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+  static bool liquid(BuildContext context) =>
+      isIOS && !MediaQuery.highContrastOf(context);
+
+  // Prominent buttons amplify this tint in the glass shader.
+  static const actionGlass = glass.LiquidGlassSettings(
+    glassColor: Color(0x606426BD), blur: 12, thickness: 13,
+    lightIntensity: .32, chromaticAberration: .008,
+  );
+
   static const libraryGlassSettings = glass.LiquidGlassSettings(
     glassColor: Color(0xA8F7F7F9),
     blur: 14,
@@ -194,8 +204,16 @@ class OrchidMusicSurface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return ColoredBox(
-      color: scheme.background,
+    // Give the floating controls a softly tinted backdrop even on empty pages.
+    return DecoratedBox(
+      decoration:BoxDecoration(
+        color:scheme.background,
+        gradient:OrchidStyle.liquid(context) ? RadialGradient(
+          center:const Alignment(.7,-1),radius:1.12,
+          colors:[Color.alphaBlend(scheme.primary.withValues(alpha:.115),scheme.background),
+            scheme.background],
+        ):null,
+      ),
       child: DefaultTextStyle.merge(
         style: TextStyle(color: scheme.foreground, fontSize: 16),
         child: IconTheme.merge(
@@ -336,6 +354,22 @@ class OrchidGlassPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final desktop = MediaQuery.sizeOf(context).width >= 850;
+    if (OrchidStyle.isIOS) {
+      if (!OrchidStyle.liquid(context)) {
+        return ClipRRect(borderRadius:BorderRadius.circular(radius),
+          child:ColoredBox(color:Theme.of(context).colorScheme.card,child:child));
+      }
+      // Keep the refracted edge visible on both light and dark artwork.
+      return glass.GlassContainer(
+        useOwnLayer:true,
+        quality:glass.GlassQuality.standard,
+        clipBehavior:Clip.antiAlias,
+        shape:glass.LiquidRoundedSuperellipse(borderRadius:radius),
+        settings:OrchidStyle.isPaper(context)
+            ? OrchidStyle.libraryGlassSettings : OrchidStyle.musicGlassSettings,
+        child:child,
+      );
+    }
     if (transparentOnDesktop && desktop) return child;
     if (OrchidStyle.isPaper(context)) {
       return Container(

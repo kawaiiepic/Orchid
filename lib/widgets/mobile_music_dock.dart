@@ -69,7 +69,7 @@ class MobileMusicDock extends StatelessWidget {
             unselectedIconColor: _label,
             unselectedLabelColor: _label,
             indicatorColor: _label.withValues(alpha: .11),
-            glowOpacity: 0,
+            glowOpacity: OrchidStyle.liquid(context) ? .16 : 0,
             quality: glass.GlassQuality.premium,
             backgroundQuality: glass.GlassQuality.premium,
             settings: _settings,

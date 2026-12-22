@@ -132,9 +132,9 @@ class _ReplayScreenState extends State<ReplayScreen> {
 
   Widget _metric(double width, String title, String number, IconData icon) {
     final colors = Theme.of(context).colorScheme;
-    return Container(
+    final card = Container(
       width: width,
-      decoration: BoxDecoration(
+      decoration: OrchidStyle.isIOS ? null : BoxDecoration(
           color: colors.card,
           borderRadius: BorderRadius.circular(16),
           border: Border.all(color: colors.border)),
@@ -150,6 +150,7 @@ class _ReplayScreenState extends State<ReplayScreen> {
         Text(title).small().muted(),
       ]),
     );
+    return OrchidStyle.isIOS ? OrchidGlassPanel(radius:20,child:card) : card;
   }
 
   Widget _ranking(String title, List<Map<String, dynamic>> items,
