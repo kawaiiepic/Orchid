@@ -17,12 +17,25 @@ concurrency:
 
 jobs:
   ios:
-    runs-on: macos-latest
+    runs-on: xcode-27
     timeout-minutes: 120
     env:
       IPHONEOS_DEPLOYMENT_TARGET: "13.0"
     steps:
       - uses: actions/checkout@v6
+
+      # ITMS-90725 concerns the build SDK, independent of the deployment target.
+      - name: Verify iOS 27 or newer SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          sdk="$(xcrun --sdk iphoneos --show-sdk-version)"
+          echo "Building with iOS SDK $sdk"
+          if [[ ! "$sdk" =~ ^[0-9]+([.][0-9]+)*$ ]] || (( ${sdk%%.*} < 27 )); then
+            echo "::error::App Store uploads require the iOS 27 SDK or newer starting April 2027."
+            exit 1
+          fi
 
       # Only the device target is needed for `flutter build ios` / `flutter build ipa`.
       # Add aarch64-apple-ios-sim and x86_64-apple-ios back if you build for the simulator.
