@@ -779,8 +779,8 @@ class _EmphasizedWord extends StatelessWidget {
 }
 
 class _FilledText extends StatelessWidget {
-  final String text; final double fontSize; final FontWeight fontWeight; final double gradient; final double lit; final double unlit; final double fade; final double glow; final _GlowKind glowKind; final TextAlign textAlign;
-  const _FilledText({required this.text, required this.fontSize, required this.fontWeight, required this.gradient, required this.lit, required this.unlit, required this.fade, required this.glow, required this.glowKind, this.textAlign = TextAlign.left});
+  final String text; final double fontSize; final FontWeight fontWeight; final double gradient; final double lit; final double unlit; final double fade; final double glow; final _GlowKind glowKind;
+  const _FilledText({required this.text, required this.fontSize, required this.fontWeight, required this.gradient, required this.lit, required this.unlit, required this.fade, required this.glow, required this.glowKind});
   double _glowRadius() => switch (glowKind) { _GlowKind.syllable => (4 + 2 * glow) / 2, _GlowKind.letter => (4 + 12 * glow) / 2 };
   double _glowOpacity() {
     if (!glow.isFinite) return 0.0;
@@ -817,7 +817,7 @@ class _FilledText extends StatelessWidget {
           ],
         ).createShader(bounds);
       },
-      child: Text(text, textAlign: textAlign, style: TextStyle(
+      child: Text(text, textAlign: TextAlign.left, style: TextStyle(
         fontSize: fs, fontWeight: fontWeight, color: scheme.foreground, height: 1.25,
         shadows: gOpacity > 0.004
             ? [Shadow(color: scheme.foreground.withValues(alpha: gOpacity), blurRadius: radius.clamp(0.0, 32.0))]

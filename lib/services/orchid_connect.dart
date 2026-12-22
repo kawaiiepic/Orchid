@@ -54,7 +54,10 @@ class OrchidConnect extends ChangeNotifier {
  Map<String,dynamic> _serializeTrack(TrackResult t)=>{
     'id':t.id,'title':t.title,'artist':t.artist,
     'album':t.album,'duration':t.duration,'artworkUrl':t.artworkUrl,
-    'sourceId':t.sourceId,'sourceName':t.sourceName,
+    // The destination may have different downloads. Resolve by catalog
+    // metadata there, preferring its own local copy when available.
+    'sourceId':t.sourceId=='orchid-download'?'orchid-library':t.sourceId,
+    'sourceName':t.sourceId=='orchid-download'?'Library':t.sourceName,
     'previewUrl':t.previewUrl,'shareUrl':t.shareUrl,
     'spotifyTrackId':t.spotifyTrackId,'videoId':t.videoId,
     'fromStreamAddon':t.fromStreamAddon,'addonBaseUrl':t.addonBaseUrl,

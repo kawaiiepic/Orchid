@@ -1,3 +1,4 @@
+import '../widgets/download_list.dart';
 import 'dart:async';
 import 'package:flutter/widgets.dart' as fw;
 import '../services/spotify_service.dart';
@@ -16,6 +17,7 @@ import 'music_detail_pages.dart';
 import 'song_detail_screen.dart';
 import '../widgets/orchid_style.dart';
 import '../widgets/song_context_menu.dart';
+import '../widgets/playlist_editor.dart';
 import '../widgets/track_duration.dart';
 import '../widgets/orchid_hover_menu.dart';
 import '../widgets/mobile_catalog_header.dart';
@@ -139,8 +141,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
   );
 
   Widget _mobilePageHeader(String title, {
-    required VoidCallback action,
-    required Widget actionChild,
+    required VoidCallback? action,
+    required Widget? actionChild,
   }) => SizedBox(
     height: 62,
     child: Row(children: [
@@ -152,7 +154,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
           color: Theme.of(context).colorScheme.foreground,
           fontSize: 30, fontWeight: FontWeight.w700, letterSpacing: -1,
         ))),
-      SizedBox(
+      if (action != null && actionChild != null) SizedBox(
         width: 76,
         child: Align(
           alignment: Alignment.centerRight,
@@ -214,6 +216,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
       (title: 'Artists', count: artists.length, icon: LucideIcons.micVocal),
       (title: 'Albums', count: albums.length, icon: LucideIcons.library),
       (title: 'Songs', count: songs.length, icon: LucideIcons.music2),
+      (title: 'Downloaded', count: widget.addonService.downloads.songs.length, icon: LucideIcons.download),
     ];
     final shortcuts = [
       ...playlists.where((playlist) => playlist.pinned),
@@ -533,7 +536,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
     return result.future;
   }
 
-  Future<void> _showPlaylistError(Object error) async {
+  Future<void> _showPlaylistError(Object error,
+      {String title = 'Spotify import unavailable'}) async {
     final result = Completer<void>();
     late OverlayEntry entry;
     void close() {
@@ -556,7 +560,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
             padding: const EdgeInsets.all(20),
             child: Column(mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text('Spotify import unavailable').large().semiBold(),
+              Text(title).large().semiBold(),
               const SizedBox(height: 12),
               Text('$error').small(),
               const SizedBox(height: 18),
@@ -573,6 +577,32 @@ class _LibraryScreenState extends State<LibraryScreen> {
     ]));
     Overlay.of(context).insert(entry);
     await result.future;
+  }
+
+  Future<void> _editPlaylist(MusicPlaylist playlist) async {
+    final draft = await showPlaylistEditor(context, playlist, widget.library.librarySongs);
+    if (!mounted || draft == null) return;
+    try {
+      await widget.library.editPlaylist(playlist, draft.name, draft.songs);
+    } catch (error) {
+      if (mounted) await _showPlaylistError(error, title: 'Could not save playlist');
+    }
+  }
+
+  Future<void> _deletePlaylist(MusicPlaylist playlist) async {
+    final confirmed = await confirmPlaylistDeletion(context, playlist.name);
+    if (!mounted || confirmed != true || !widget.library.playlists.contains(playlist)) return;
+    try {
+      await widget.library.deletePlaylist(playlist);
+    } catch (error) {
+      if (mounted) await _showPlaylistError(error, title: 'Could not sync deletion');
+    }
+    if (!mounted) return;
+    if (widget.playlistsOnly) {
+      if (widget.selectedPlaylistId == playlist.id) widget.onPlaylistSelected?.call(null);
+    } else if (_mobilePlaylistId == playlist.id) {
+      _selectMobilePlaylist(null);
+    }
   }
 
   Future<void> _newPlaylist() async {
@@ -679,7 +709,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
     return filtered;
   }
 
-  Widget _songRow(SavedSong song, int number, {MusicPlaylist? playlist}) {
+  Widget _songRow(SavedSong song, int number, {MusicPlaylist? playlist,
+      List<SavedSong>? collection}) {
     final mobile = MediaQuery.sizeOf(context).width < 850;
     final numbered = mobile && _selectedAlbumKey != null;
     var hovered = false;
@@ -701,7 +732,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
               return;
             }
             widget.player.setAddons(widget.addons);
-            widget.player.playTrack(_track(song)).catchError((Object e) {
+            widget.player.playTrack(_track(song),
+              fromQueue: collection?.map(_track).toList()).catchError((Object e) {
               debugPrint('[Orchid Library] Playback failed: $e');
             });
           },
@@ -760,7 +792,22 @@ class _LibraryScreenState extends State<LibraryScreen> {
     )));
   }
 
-  Widget _songList(List<SavedSong> songs, {MusicPlaylist? playlist}) {
+  Widget _songList(List<SavedSong> songs, {MusicPlaylist? playlist,
+      bool playlistOrder = false}) {
+    if (playlistOrder) {
+      if (songs.isEmpty && playlist != null) {
+        return Center(child: OrchidAdaptiveControls.button(
+          onPressed: () => _editPlaylist(playlist),
+          child: const Text('Add songs from Library'),
+        ));
+      }
+      if (songs.isNotEmpty) {
+        return Column(children: [
+          for (var i = 0; i < songs.length; i++)
+            _songRow(songs[i], i + 1, playlist: playlist, collection: songs),
+        ]);
+      }
+    }
     if (songs.isEmpty) return const Text('No songs found.').muted();
     final items = _filtered(songs);
     if (items.isEmpty) return const Text('No matching songs.').muted();
@@ -861,7 +908,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
       if (MediaQuery.sizeOf(context).width >= 850) ...[
         const SizedBox(height: 14),
         Wrap(spacing: 8, runSpacing: 8, children: [
-          for (final view in const ['Songs', 'Albums', 'Artists'])
+          for (final view in const ['Songs', 'Albums', 'Artists', 'Downloaded'])
             OrchidAdaptiveControls.button(
               prominent: _view == view,
               onPressed: () => setState(() => _view = view),
@@ -1422,8 +1469,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
           itemCount: filtered.length,
-          onReorder: (oldIndex, newIndex) {
-            if (newIndex > oldIndex) newIndex--;
+          onReorderItem: (oldIndex, newIndex) {
             if (oldIndex == newIndex) return;
             final moving = filtered[oldIndex];
             final reordered = [...filtered]..removeAt(oldIndex);
@@ -1738,7 +1784,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: widget.library,
+    listenable: Listenable.merge([widget.library, widget.addonService.downloads]),
     builder: (context, _) {
       final playlists = widget.library.visiblePlaylists;
       final albums = _libraryAlbums();
@@ -1795,7 +1841,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     .map((folder) => folder.name)
                     .firstOrNull ?? 'Folder'
                 : _mobileSection ?? 'Library',
-              action: () {
+              action: _view == 'Downloaded' ? null : () {
                 if (showingPlaylists) {
                   _showMobilePlaylistAddMenu();
                 } else {
@@ -1805,7 +1851,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   });
                 }
               },
-              actionChild: showingPlaylists
+              actionChild: _view == 'Downloaded' ? null : showingPlaylists
                           ? const Icon(LucideIcons.plus, size: 24,
                               color: OrchidStyle.libraryAccent)
                           : Text(_mobileSelecting ? 'Done' : 'Select',
@@ -1827,7 +1873,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
             ] else ...[
               if (!mobile) const OrchidSectionHeader(title: 'Library'),
               const SizedBox(height: 8),
-              Text(mobile
+              Text(_view == 'Downloaded' ? '${widget.addonService.downloads.songs.length} downloaded songs' : mobile
                 ? switch (_view) {
                     'Artists' => '${widget.library.savedArtists.length} followed artists',
                     'Albums' => '${albums.length} saved albums',
@@ -1837,7 +1883,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
               const SizedBox(height: 18),
               _libraryTools(),
               const SizedBox(height: 18),
-              if (_view == 'Artists')
+              if (_view == 'Downloaded')
+                DownloadList(player: widget.player, query: _queryController.text)
+              else if (_view == 'Artists')
                 _savedArtistsGrid()
               else if (_view == 'Albums')
                 _albumsGrid(albums)
@@ -1871,6 +1919,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
                                 }
                               }),
                           if (activePlaylist != null) ...[
+                          OrchidHoverAction('Edit playlist', LucideIcons.pencil,
+                            () => _editPlaylist(activePlaylist!)),
                           OrchidHoverAction(
                             widget.library.isPlaylistSaved(activePlaylist)
                               ? 'Remove from Library' : 'Add to Library',
@@ -1882,14 +1932,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                             () => widget.library.setPlaylistPinned(
                               activePlaylist!, !activePlaylist.pinned)),
                           OrchidHoverAction('Delete playlist', LucideIcons.trash2,
-                            () async {
-                              await widget.library.deletePlaylist(activePlaylist!);
-                              if (widget.playlistsOnly) {
-                                widget.onPlaylistSelected?.call(null);
-                              } else {
-                                _selectMobilePlaylist(null);
-                              }
-                            }),
+                            () => _deletePlaylist(activePlaylist!)),
                           ],
                         ],
                         child: const SizedBox(width: 48, height: 48,
@@ -1929,7 +1972,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     Expanded(child: details)]);
             }),
             const SizedBox(height: 18),
-            _songList(selectedSongs, playlist: activePlaylist),
+            _songList(selectedSongs, playlist: activePlaylist, playlistOrder: true),
           ] else ...[
             if (!mobile) const OrchidSectionHeader(title: 'Playlists'),
             const SizedBox(height: 16),

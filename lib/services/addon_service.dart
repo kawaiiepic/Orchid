@@ -1,3 +1,4 @@
+import 'downloads.dart';
 import 'dart:convert';
 import 'dart:async';
 import 'dart:io' show HttpDate, HttpException;
@@ -13,6 +14,7 @@ import 'search_ranker.dart';
 import 'playback_failure.dart';
 
 class AddonService {
+  final Downloads downloads;
   static const _itunesSearch = 'https://itunes.apple.com/search';
 
   final http.Client _client;
@@ -22,6 +24,7 @@ class AddonService {
   final _pendingSearches = <(String, String), Future<List<Map<String, dynamic>>>>{};
   final _recentSearches = <(String, String), (DateTime, List<Map<String, dynamic>>)>{};
   OrchidAccount? _account;
+  bool get online => _account?.signedIn ?? true;
   int _revision = 0;
   int _searchEpoch = 0;
   void configure(OrchidAccount account) => _account = account;
@@ -37,8 +40,9 @@ class AddonService {
   /// Last resolve steps for UI (newest last).
   final List<String> lastDebug = [];
 
-  AddonService({http.Client? client, DateTime Function()? now})
-      : _client = client ?? http.Client(), _now = now ?? DateTime.now;
+  AddonService({http.Client? client, DateTime Function()? now, Downloads? downloads})
+      : downloads = downloads ?? Downloads(),
+        _client = client ?? http.Client(), _now = now ?? DateTime.now;
 
   void _log(String msg) {
     debugPrint('[Orchid] $msg');
@@ -338,6 +342,11 @@ class AddonService {
     TrackResult track,
     List<InstalledAddon> addons,
   ) async {
+    final local = await downloads.lookup(track);
+    if (local != null) return local;
+    if (track.sourceId == 'orchid-download') {
+      throw const PlaybackFailure('This download is no longer available.');
+    }
     lastDebug.clear();
     _log(
       'resolvePlayback "${track.title}" – ${track.artist} '

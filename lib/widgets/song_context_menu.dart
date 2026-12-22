@@ -1,3 +1,4 @@
+import '../services/playback_failure.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 import 'content_drawer.dart';
 
@@ -68,7 +69,7 @@ class _SongContextMenuState extends State<SongContextMenu> {
     final pointer = overlayBox.globalToLocal(position);
     final bounds = overlayBox.size;
     const width = 268.0;
-    const height = 402.0;
+    final height = (overlayBox.size.height - 16).clamp(1.0, 520.0);
     const margin = 8.0;
     final left = pointer.dx.clamp(
       margin, (bounds.width - width - margin).clamp(margin, double.infinity),
@@ -86,7 +87,9 @@ class _SongContextMenuState extends State<SongContextMenu> {
       Positioned(
         left: left, top: top,
         width: width,
-        child: _SongActionPanel(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: height),
+          child: SingleChildScrollView(child: _SongActionPanel(
           track: widget.track,
           player: widget.player,
           library: widget.library,
@@ -95,7 +98,7 @@ class _SongContextMenuState extends State<SongContextMenu> {
           showViewSong: widget.showViewSong,
           playlist: widget.playlist,
           dismiss: _close,
-        ),
+        ))),
       ),
     ]));
     overlay.insert(_entry!);
@@ -342,6 +345,37 @@ class _SongActionPanelState extends State<_SongActionPanel> {
           child: _panelBody(),
         );
 
+  Widget _downloadAction() {
+    final service = widget.player.addonService;
+    final store = service.downloads;
+    return ListenableBuilder(listenable: store, builder: (context, _) {
+      if (!store.available) return const SizedBox.shrink();
+      final saved = store.contains(_saved);
+      final busy = store.busy(_saved);
+      final label = busy ? 'Downloading…' : saved ? 'Remove Download' : 'Download';
+      final icon = saved ? LucideIcons.trash2 : LucideIcons.download;
+      Future<void> change() async {
+        if (busy) return;
+        setState(() => _error = null);
+        try {
+          if (saved) {
+            await store.remove(_saved);
+          } else {
+            await store.save(widget.track, () =>
+              service.resolvePlayback(widget.track, widget.addons));
+          }
+        } catch (error) {
+          if (mounted) {
+            setState(() => _error = error is PlaybackFailure
+              ? error.message : 'Could not update download. Check storage and connection.');
+          }
+        }
+      }
+      return widget.mobileSheet ? _mobileRow(label, icon, change)
+          : _action(label, icon, change);
+    });
+  }
+
   void _playNow() {
     widget.player.setAddons(widget.addons);
     widget.dismiss();
@@ -537,6 +571,7 @@ class _SongActionPanelState extends State<_SongActionPanel> {
               })),
           ] else ...[
             _mobileRow('Play', LucideIcons.play, _playNow),
+            _downloadAction(),
             _mobileRow('Play Next', LucideIcons.listPlus, () {
               widget.player.addNextToQueue(widget.track);
               widget.dismiss();
@@ -654,10 +689,15 @@ class _SongActionPanelState extends State<_SongActionPanel> {
               debugPrint('[Orchid] Play Now failed: $e');
             });
           }),
+          _action('Play Next', LucideIcons.listPlus, () {
+            widget.player.addNextToQueue(widget.track);
+            widget.dismiss();
+          }),
           _action('Add to Queue', LucideIcons.listMusic, () {
             widget.player.addToQueue(widget.track);
             widget.dismiss();
           }),
+          _downloadAction(),
           _action('Share Song', LucideIcons.share, () {
             final track = widget.track;
             widget.dismiss();

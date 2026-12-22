@@ -127,7 +127,10 @@ if(NOT CMAKE_BUILD_TYPE MATCHES "Debug")
     COMPONENT Runtime)
 endif()
 
-find_package(mimalloc REQUIRED)
-
-# Link against the mimalloc target
-target_link_libraries(${BINARY_NAME} PRIVATE mimalloc)
+# Keep portable release bundles independent of a distribution-specific
+# mimalloc soname. Developers can still opt into the system allocator library.
+option(ORCHID_USE_MIMALLOC "Link against system mimalloc" OFF)
+if(ORCHID_USE_MIMALLOC)
+  find_package(mimalloc REQUIRED)
+  target_link_libraries(${BINARY_NAME} PRIVATE mimalloc)
+endif()

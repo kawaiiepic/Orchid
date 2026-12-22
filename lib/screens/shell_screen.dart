@@ -1,3 +1,4 @@
+import '../widgets/download_list.dart';
 import 'dart:async';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb, TargetPlatform;
 import 'package:shadcn_flutter/shadcn_flutter.dart';
@@ -51,6 +52,7 @@ class _ShellScreenState extends State<ShellScreen>{
  String? _lastPlaybackError;
  String? _libraryUser;
  String? _addonsUser;
+ String? _playbackAccount;
  late final PlayerService _player;
  late final OrchidDiscordPresence _discord;
  late final OrchidConnect _connect;
@@ -148,6 +150,11 @@ class _ShellScreenState extends State<ShellScreen>{
   }catch(e){debugPrint('Error loading addons: $e');}
  }
  void _accountChanged(){
+  if (_playbackAccount != null && _playbackAccount != _account.downloadAccount) {
+   _player.clearSession();
+  }
+  _playbackAccount = _account.downloadAccount;
+  unawaited(_addonService.downloads.select(_playbackAccount));
   final user=_account.signedIn ? (_account.email ?? _account.username) : null;
   if(user!=_libraryUser){
    _libraryUser=user;
@@ -475,7 +482,25 @@ class _ShellScreenState extends State<ShellScreen>{
   }
   if(!_account.signedIn){
    if(_account.hasStoredSession){
-    return SafeArea(child:Scaffold(
+    return ListenableBuilder(listenable:_addonService.downloads,builder:(context,_) {
+     if(_addonService.downloads.songs.isNotEmpty){
+      return SafeArea(child:Scaffold(child:Column(children:[
+       Expanded(child:ListView(padding:const EdgeInsets.all(22),children:[
+        const Text('Downloaded').large().semiBold(),
+        const SizedBox(height:8),
+        const Text('Offline listening • Your Petal session could not be verified.').muted(),
+        Wrap(children:[
+         Button.ghost(onPressed:_account.retryRestore,child:const Text('Retry connection')),
+         Button.ghost(onPressed:_account.clearSavedSession,child:const Text('Sign out')),
+        ]),
+        ListenableBuilder(listenable:_player,builder:(context,_) =>
+          _player.error == null ? const SizedBox.shrink() : Text(_player.error!)),
+        DownloadList(player:_player),
+       ])),
+       MiniPlayerBar(player:_player),
+      ])));
+     }
+     return SafeArea(child:Scaffold(
      child:Center(
       child:ConstrainedBox(
        constraints:const BoxConstraints(maxWidth:420),
@@ -498,6 +523,7 @@ class _ShellScreenState extends State<ShellScreen>{
       ),
      ),
     ));
+    });
    }
    return SafeArea(child:Scaffold(child:ProfileScreen(account:_account)));
   }

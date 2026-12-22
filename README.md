@@ -1,60 +1,53 @@
-# Orchid
+# Orchid 1.0
 
-Flutter music player that uses **Eclipse addons** as sources.
+Orchid is a Flutter music player for discovering music, building a personal library and playing audio from Eclipse-compatible add-ons.
 
-- Add any Eclipse-compatible addon by URL
-- Search across installed addons
-- Play streams returned by `/stream/{id}`
+## Getting started
 
-UI is built with [shadcn_flutter](https://pub.dev/packages/shadcn_flutter) (no Material).
+1. Sign in with a Petal account. Open **Settings → Sources** and add a compatible source using its base URL or manifest URL.
+2. Search the catalog for music. Full playback depends on your sources. Some results only have a preview.
+3. Use a song’s menu to save it, mark it as a favorite, add it to a playlist, play it next or append it to the queue.
+4. Choose **Your Library** in Search to find saved music, favorites, playlists and downloads without searching the online catalog.
 
-## Setup
+### Playback and playlists
 
-```bash
-git clone https://github.com/kawaiiepic/Orchid
-cd Orchid
-flutter create . --project-name orchid   # generates android/ios/web/… platforms
+Drag upcoming songs to change the order, remove individual entries or clear upcoming music. **Keep Playing** controls recommendations after your queue ends. Orchid also supports radio, synced lyrics when available, equalization, normalization and crossfade.
+
+Open a playlist to edit its name, add saved songs, remove songs or change the order. Starting a song in a playlist keeps that playlist in the queue.
+
+### Offline listening
+
+Choose **Download** in the song menu for music you have permission to save. Keep Orchid open while the transfer completes. Open **Library → Downloaded** to search, play or remove device copies. Downloads are local to the account and device. Removing a download leaves the library entry intact.
+
+Direct audio files up to 512 MiB are supported. Previews, segmented playlists and protected streams are unsupported. The source and device decoder determine playback compatibility. Downloads use device storage until removed. If a previously verified, saved session cannot reach Petal at launch, Orchid offers a downloads-only view. Signing out or receiving a rejected session requires signing in again.
+
+### Linux x64
+
+Extract the archive from [Releases](https://github.com/kawaiiepic/Orchid/releases) and run `./orchid` inside the extracted directory. Keep the `lib` and `data` directories beside the executable. Use a recent glibc distribution with GTK 3, libmpv.so.2, SQLite and a working desktop audio service. Verify the archive with `sha256sum -c orchid-1.0.0-linux-x64.tar.gz.sha256` from the directory containing both downloads.
+
+### Connections
+
+See [Orchid Connect](docs/orchid-connect.md) for device controls. On Linux and macOS, enable **Settings → Connections → Discord Rich Presence** to share the current song and artist during playback. This is off by default and requires the Discord desktop client with activity sharing enabled.
+
+## Development
+
+Use Flutter stable with Dart 3.6 or newer, the platform build tools and Rust for the native audio engine. The iOS workflow pins Flutter 3.47.9. Platform projects are checked in.
+
+```sh
 flutter pub get
+flutter analyze --no-fatal-infos --no-fatal-warnings
+flutter test
 flutter run
 ```
 
-`flutter create .` is only needed once on a fresh clone so platform folders exist.
+On a machine with an audio output, run `flutter test --dart-define=ORCHID_NATIVE_AUDIO_TEST=true` to include native playback tests. Run `scripts/package_linux.sh` on Linux x64 from a clean checkout to generate a release archive and checksum under `build/releases`. See [TestFlight setup](docs/testflight.md) for iOS signing and distribution.
 
-## Usage
+## Eclipse sources
 
-1. Paste an addon base URL (or full `…/manifest.json`) → **Add**
-2. Search for a song
-3. Tap a result to play
+| Endpoint | Expected response |
+|---|---|
+| `GET /manifest.json` | Source ID, name and supported resources |
+| `GET /search?q=…` | An object containing a `tracks` array |
+| `GET /stream/{id}` | An object containing a playable `url` |
 
-Addons must implement the Eclipse protocol:
-
-| Endpoint | Role |
-|----------|------|
-| `GET /manifest.json` | id, name, resources, … |
-| `GET /search?q=` | `{ "tracks": [ … ] }` |
-| `GET /stream/{id}` | `{ "url": "https://…" }` |
-
-Docs: https://eclipsemusic.app/docs
-
-## Discord Rich Presence
-
-On Linux and macOS, open **Settings → Connections** and turn on **Discord Rich Presence**. Keep the Discord desktop client running and allow activity sharing in Discord. Orchid uses the same public Discord Application ID in every build; no user configuration, bot token, or client secret is needed.
-
-Rich Presence is off by default. When enabled, it shares the current song and artist during playback and clears the activity on pause or when disabled.
-
-## Stack
-
-- Flutter + shadcn_flutter
-- `http` for addon calls
-- `just_audio` for playback
-- `shared_preferences` for installed addons
-- `cached_network_image` for artwork
-
-## Not in v0.1
-
-- Queue / next-previous
-- Album & artist detail pages
-- Background audio / lock-screen controls polish
-- Addon settings passthrough
-
-See `AGENTS.md` for extension notes.
+Only install sources you trust. A source handles search and playback requests and determines which music is available.

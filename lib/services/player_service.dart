@@ -188,11 +188,44 @@ class PlayerService extends ChangeNotifier {
 
   static const _lastTrackKey = 'orchid_last_track';
 
+  void clearSession() {
+    ++lyricsGeneration;
+    ++_prefetchRevision;
+    ++_recommendationToken;
+    stopRadio();
+    current = null;
+    queue = [];
+    queueIndex = -1;
+    history = [];
+    recommendations = [];
+    recommendationsLoading = false;
+    resolving = false;
+    lyricsLoading = false;
+    _needsLoad = false;
+    lyrics = null;
+    playingVia = null;
+    streamUrl = null;
+    error = null;
+    _setStreamQuality(null);
+    unawaited(_activeSource?.dispose());
+    unawaited(_prefetchedStream?.$3.dispose());
+    _activeSource = null;
+    _prefetchedStream = null;
+    unawaited(player.recoverEngine().then((_) async {
+      if (!_disposed) await _restoreAudioPipeline();
+    }).catchError((Object e) => debugPrint('Audio reset failed: $e')));
+    unawaited(SharedPreferences.getInstance().then((p) async {
+      if (current == null) await p.remove(_lastTrackKey);
+    }));
+    notifyListeners();
+  }
+
   Future<void> _restoreLastTrack() async {
+    final generation = lyricsGeneration;
     try {
       final prefs = await SharedPreferences.getInstance();
       final raw = prefs.getString(_lastTrackKey);
-      if (_disposed || current != null || raw == null) return;
+      if (_disposed || generation != lyricsGeneration || current != null || raw == null) return;
       final data = jsonDecode(raw) as Map<String, dynamic>;
       final track = TrackResult(
         id: data['id'] as String,
@@ -313,6 +346,51 @@ class PlayerService extends ChangeNotifier {
     }
     final nextIndex = (queueIndex + 1).clamp(0, queue.length);
     queue.insert(nextIndex, track);
+    _upcomingChanged();
+  }
+
+  void removeUpcoming(int index) {
+    if (index <= queueIndex || index >= queue.length) return;
+    queue.removeAt(index);
+    _upcomingChanged();
+  }
+
+  /// Both indices refer to the full queue, with [to] the final position.
+  void moveUpcoming(int from, int to) {
+    if (from == to || from <= queueIndex || to <= queueIndex ||
+        from >= queue.length || to >= queue.length) {
+      return;
+    }
+    queue.insert(to, queue.removeAt(from));
+    _upcomingChanged();
+  }
+
+  void clearUpcoming() {
+    if (queueIndex + 1 >= queue.length) return;
+    queue.removeRange(queueIndex + 1, queue.length);
+    if (radioNextBatch != null) stopRadio();
+    _upcomingChanged();
+  }
+
+  Future<void> playQueueIndex(int index) async {
+    if (index < 0 || index >= queue.length) return;
+    if (index != queueIndex) _pushHistory(current);
+    queueIndex = index;
+    await _loadAndPlay(queue[index]);
+  }
+
+  void _upcomingChanged() {
+    // Removing a prepared item from Dart alone leaves the native crossfade
+    // free to start it even after the listener has cleared the queue.
+    final next = hasQueuedNext ? _trackKey(queue[queueIndex + 1]) : null;
+    if (next == null || !player.canAdvanceTo(next)) {
+      ++_prefetchRevision;
+      final stale = _prefetchedStream;
+      _prefetchedStream = null;
+      unawaited(player.clearPrepared().catchError((Object e) {
+        debugPrint('[Orchid Audio] Could not clear prepared track: $e');
+      }).whenComplete(() async { await stale?.$3.dispose(); }));
+    }
     notifyListeners();
     unawaited(_schedulePrefetch());
   }
@@ -324,7 +402,7 @@ class PlayerService extends ChangeNotifier {
   /// remain separate from manually queued tracks until the listener skips or
   /// the existing queue ends.
   Future<void> prepareRecommendations({bool refresh = false}) async {
-    if (_disposed || !keepPlaying || current == null) return;
+    if (_disposed || !keepPlaying || current == null || current!.sourceId == 'orchid-download') return;
     if (_recommendationRequest != null) {
       await _recommendationRequest;
       if (recommendations.isNotEmpty) return;
@@ -376,7 +454,7 @@ class PlayerService extends ChangeNotifier {
   }
 
   Future<bool> _appendRecommendations() async {
-    if (_disposed || !keepPlaying || current == null) return false;
+    if (_disposed || !keepPlaying || current == null || current!.sourceId == 'orchid-download') return false;
     if (recommendations.isEmpty) await prepareRecommendations(refresh: true);
     if (_disposed || !keepPlaying || recommendations.isEmpty) return false;
     final seen = queue.map(_trackIdentity).toSet();
@@ -406,8 +484,8 @@ class PlayerService extends ChangeNotifier {
         return;
       }
       if (!hasQueuedNext && repeatMode == OrchidRepeatMode.all && queue.isNotEmpty) {
-        queueIndex = -1;
-        if (shuffleEnabled) _shuffleUpcoming();
+        await playNext();
+        return;
       }
       if (!hasQueuedNext && radioNextBatch != null) {
         await _extendRadio();
@@ -468,14 +546,13 @@ class PlayerService extends ChangeNotifier {
       queueIndex >= 0 && queueIndex < queue.length - 1;
   bool get hasNext =>
       radioNextBatch != null || hasQueuedNext || (repeatMode == OrchidRepeatMode.all && queue.isNotEmpty) ||
-      (keepPlaying && current != null);
+      (keepPlaying && current != null && current!.sourceId != 'orchid-download');
   bool get hasPrevious => queueIndex > 0;
 
   void toggleShuffle() {
     shuffleEnabled = !shuffleEnabled;
     if (shuffleEnabled) _shuffleUpcoming();
-    notifyListeners();
-    unawaited(_schedulePrefetch());
+    _upcomingChanged();
   }
 
   /// Apply remote playback options without reshuffling a transferred queue.
@@ -591,7 +668,9 @@ class PlayerService extends ChangeNotifier {
       playingVia = _sourceName(stream.via ?? stream.quality, stream, track);
       // Overlap lyrics with the audio open, but only publish them (or trigger
       // skip-unsynced) after this exact track has successfully started.
-      final lyricsRequest = lyricsService.fetchFor(track)
+      final lyricsRequest = track.sourceId == 'orchid-download' && !addonService.online
+          ? Future<LyricsResult?>.value()
+          : lyricsService.fetchFor(track)
           .timeout(const Duration(seconds: 12));
       lyricsRequest.ignore(); // The open may fail or be superseded.
       final source = pending = await FlacPlaybackSource.prepare(stream,
@@ -679,7 +758,9 @@ class PlayerService extends ChangeNotifier {
     }
     final next=queue[queueIndex+1];
     final key=_trackKey(next);
-    if(player.canAdvanceTo(key))return;
+    // The native deck identifies transitions by key. Consecutive copies
+    // of the same song must use the normal completion / open path.
+    if (player.canAdvanceTo(key) || (current != null && _trackKey(current!) == key)) return;
     FlacPlaybackSource? pending;
     try{
       final result=await addonService.resolvePlayback(next,_addons)
@@ -749,13 +830,14 @@ class PlayerService extends ChangeNotifier {
   Future<void> _loadLyricsFor(TrackResult track, int generation,
       {Future<LyricsResult?>? request}) async {
     try {
-      final result = await (request ?? lyricsService.fetchFor(track)
+      final result = track.sourceId == 'orchid-download' && !addonService.online
+          ? null : await (request ?? lyricsService.fetchFor(track)
           .timeout(const Duration(seconds: 12)));
       if (_disposed || generation != lyricsGeneration || generation == _manualLyricsGeneration) return;
       lyrics = result;
       lyricsLoading = false;
       notifyListeners();
-      if (LyricsAppearance.instance.skipUnsynced &&
+      if (playingVia != 'Downloaded' && LyricsAppearance.instance.skipUnsynced &&
           (result == null || !result.hasSync) && hasNext) {
         await playNext();
       }
@@ -769,8 +851,9 @@ class PlayerService extends ChangeNotifier {
 
   Future<void> playNext() async {
     if (!hasQueuedNext && repeatMode == OrchidRepeatMode.all && queue.isNotEmpty) {
-      queueIndex = -1;
-      if (shuffleEnabled) _shuffleUpcoming();
+      if (shuffleEnabled) queue.shuffle(_shuffleRandom);
+      await playQueueIndex(0);
+      return;
     }
     if (!hasQueuedNext && radioNextBatch != null) await _extendRadio();
     if (!hasQueuedNext && keepPlaying && radioNextBatch == null) {

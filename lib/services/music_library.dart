@@ -606,6 +606,26 @@ class MusicLibrary extends ChangeNotifier {
     return playlist;
   }
 
+  /// Commit a complete editor draft in one revision. Editing membership does
+  /// not remove songs from the library or change another playlist.
+  Future<void> editPlaylist(MusicPlaylist playlist, String name,
+      List<SavedSong> songs) async {
+    if (playlist.id == libraryPlaylistId || !playlists.contains(playlist)) {
+      throw StateError('Playlist has changed. Reopen it to edit.');
+    }
+    if (name.trim().isEmpty) throw ArgumentError('Enter a playlist name.');
+    final unique = <String, SavedSong>{};
+    for (final song in songs) {
+      unique.putIfAbsent(song.key, () => song);
+    }
+    playlist.name = name.trim();
+    playlist.songs
+      ..clear()
+      ..addAll(unique.values);
+    playlist.updatedAt = DateTime.now();
+    await _save();
+  }
+
   Future<void> renamePlaylist(MusicPlaylist list, String name) async {
     if (list.id == libraryPlaylistId) return;
     list.name = name.trim();

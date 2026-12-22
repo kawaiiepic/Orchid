@@ -161,13 +161,11 @@ jobs:
       - name: Archive and export signed IPA
         if: ${{ github.event_name == 'workflow_dispatch' }}
         env:
-          BUILD_NAME: "0.1.0"
           BUILD_NUMBER: ${{ github.run_number }}
         run: |
           set -euo pipefail
           flutter build ipa --release -v \
             --export-options-plist=ios/ExportOptions.plist \
-            --build-name="$BUILD_NAME" \
             --build-number="$BUILD_NUMBER" \
             --dart-define="ORCHID_BUILD_BRANCH=$GITHUB_REF_NAME" \
             --dart-define="ORCHID_BUILD_COMMIT=$GITHUB_SHA" \

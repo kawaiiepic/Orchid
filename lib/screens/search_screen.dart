@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/cupertino.dart' show CupertinoSlidingSegmentedControl;
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
@@ -10,6 +11,7 @@ import '../services/music_catalog_service.dart';
 import '../services/orchid_account.dart';
 import '../widgets/apple_cover.dart';
 import '../widgets/content_drawer.dart';
+import '../services/library_search.dart';
 import '../services/music_library.dart';
 import '../services/player_service.dart';
 import '../widgets/artist_artwork.dart';
@@ -38,8 +40,14 @@ class SearchScreen extends StatefulWidget {
 class _SearchScreenState extends State<SearchScreen> {
   final _controller = TextEditingController();
   final _searchFocus = FocusNode();
-  static const _recentKey = 'orchid_recent_searches_v1';
-  List<String> _recentSearches = [];
+  String get _userSuffix => widget.account.downloadAccount == null
+      ? '' : '_${widget.account.downloadAccount}';
+  String get _catalogKey => 'orchid_recent_searches_v1$_userSuffix';
+  String get _libraryKey => 'orchid_library_searches_v1$_userSuffix';
+  bool _inLibrary = false;
+  String get _recentKey => _inLibrary ? _libraryKey : _catalogKey;
+  final _history = <String, List<String>>{};
+  List<String> get _recentSearches => _history[_recentKey] ?? const [];
 
   @override
   void initState() {
@@ -56,8 +64,11 @@ class _SearchScreenState extends State<SearchScreen> {
     try {
       final preferences = await SharedPreferences.getInstance();
       if (!mounted) return;
-      setState(() => _recentSearches =
-        preferences.getStringList(_recentKey) ?? []);
+      setState(() {
+        for (final key in [_catalogKey, _libraryKey]) {
+          _history[key] ??= preferences.getStringList(key) ?? [];
+        }
+      });
     } catch (error) {
       debugPrint('[Orchid Search] Recent searches unavailable: $error');
     }
@@ -71,24 +82,25 @@ class _SearchScreenState extends State<SearchScreen> {
       ..._recentSearches.where((item) =>
           item.toLowerCase() != term.toLowerCase()),
     ].take(12).toList();
-    if (mounted) setState(() => _recentSearches = updated);
+    await _saveHistory(updated);
+  }
+
+  Future<void> _saveHistory(List<String> terms) async {
+    final key = _recentKey;
+    setState(() => _history[key] = terms);
     try {
       final preferences = await SharedPreferences.getInstance();
-      await preferences.setStringList(_recentKey, updated);
+      if (terms.isEmpty) {
+        await preferences.remove(key);
+      } else {
+        await preferences.setStringList(key, terms);
+      }
     } catch (error) {
-      debugPrint('[Orchid Search] Could not save recent search: $error');
+      debugPrint('[Orchid Search] Could not update recent searches: $error');
     }
   }
 
-  Future<void> _clearSearches() async {
-    setState(() => _recentSearches = []);
-    try {
-      final preferences = await SharedPreferences.getInstance();
-      await preferences.remove(_recentKey);
-    } catch (error) {
-      debugPrint('[Orchid Search] Could not clear recent searches: $error');
-    }
-  }
+  Future<void> _clearSearches() => _saveHistory([]);
 
   void _submitSearch() {
     _searchDebounce?.cancel();
@@ -127,8 +139,7 @@ class _SearchScreenState extends State<SearchScreen> {
       _category == SearchCategory.artists;
   bool get _playlistsOn => _category == SearchCategory.all ||
       _category == SearchCategory.playlists;
-  String _norm(String s) => s.toLowerCase()
-      .replaceAll(RegExp(r'[^a-z0-9]+'), ' ').trim();
+  String _norm(String s) => LibrarySearch.normalize(s);
 
   List<MusicPlaylist> get _playlists {
     final query = _norm(_controller.text);
@@ -152,7 +163,7 @@ class _SearchScreenState extends State<SearchScreen> {
     _searchDebounce?.cancel();
     // Invalidate in-flight results immediately, not after debounce expires.
     ++_generation;
-    if (value.trim().isEmpty) {
+    if (_inLibrary || value.trim().isEmpty) {
       _search();
     } else {
       _searchDebounce = Timer(const Duration(milliseconds: 600), _search);
@@ -160,12 +171,14 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 
   Future<void> _search() async {
+    _searchDebounce?.cancel();
     final query = _controller.text.trim();
     final generation = ++_generation;
     _showAllTracks = false;
     _showAllAlbums = false;
     _showAllPlaylists = false;
-    if (query.isEmpty) {
+    if (_inLibrary || query.isEmpty) {
+      _usingAppleCatalog = false;
       setState(() { _tracks=[]; _albums=[]; _artists=[]; _applePlaylists=[];
         _searching=false; _status=null; });
       return;
@@ -230,6 +243,7 @@ class _SearchScreenState extends State<SearchScreen> {
       });
       if (_tracksOn) unawaited(_finishTrackSearch(query, generation, tracks));
     }catch(error) {
+      if (!mounted || generation != _generation) return;
       debugPrint('[Orchid Search] Apple Music catalog error: $error');
       if (error is OrchidAuthException &&
           (error.status == 404 || error.status >= 500)) {
@@ -319,7 +333,7 @@ class _SearchScreenState extends State<SearchScreen> {
     if (playlist.songs.isEmpty) return;
     widget.player.setAddons(widget.addons);
     final tracks = playlist.songs.map((song) => TrackResult(
-      id:song.key, title:song.title, artist:song.artist,
+      id:song.key, title:song.title, artist:song.artist, duration:song.duration,
       album:song.album, artworkUrl:song.artwork,
       sourceId:'orchid-library', sourceName:'Library',
     )).toList();
@@ -344,7 +358,9 @@ class _SearchScreenState extends State<SearchScreen> {
           BorderSide(width: .5, color: Theme.of(context).colorScheme.border))) : null,
         padding: EdgeInsets.symmetric(horizontal: 5, vertical: _mobileSearch ? 7 : 13),
         child: Row(children: [
-          AppleCover(
+          if (t.sourceId == 'orchid-library')
+            _savedCover(t.artworkUrl, _mobileSearch ? 48 : 58)
+          else AppleCover(
             artist: t.artist,
             name: t.title,
             album: t.album,
@@ -387,13 +403,13 @@ class _SearchScreenState extends State<SearchScreen> {
     ),
   );
 
-  void _openAlbum(MusicAlbum album) => openAlbumPage(context,
+  void _openAlbum(SearchAlbum album) => openAlbumPage(context,
     artist:album.artist, album:album.title, artwork:album.artwork,
     collectionId:album.id, player:widget.player,
     addonService:widget.addonService, addons:widget.addons,
     library:widget.library);
 
-  Widget _albumTile(MusicAlbum album) => GestureDetector(
+  Widget _albumTile(SearchAlbum album) => GestureDetector(
     behavior:HitTestBehavior.opaque,
     onTap:()=>_openAlbum(album),
     child:Column(
@@ -402,7 +418,9 @@ class _SearchScreenState extends State<SearchScreen> {
         AspectRatio(
           aspectRatio:1,
           child:LayoutBuilder(builder:(context,constraints) =>
-            AppleCover(
+            album.id == null
+                ? _savedCover(album.artwork, constraints.maxWidth)
+                : AppleCover(
               artist:album.artist,
               name:album.title,
               isAlbum:true,
@@ -419,6 +437,24 @@ class _SearchScreenState extends State<SearchScreen> {
     ),
   );
 
+  // Local results must not trigger a new metadata lookup for each missing image.
+  Widget _savedCover(String? url, double size, {bool portrait = false}) {
+    Widget placeholder() => ColoredBox(
+      color: Theme.of(context).colorScheme.muted,
+      child: Center(child: Icon(portrait ? LucideIcons.user : LucideIcons.music2)),
+    );
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(portrait ? size / 2 : 6),
+      child: SizedBox.square(
+        dimension: size,
+        child: url != null && url.startsWith('https://')
+            ? CachedNetworkImage(imageUrl: url, fit: BoxFit.cover,
+                errorWidget: (_, __, ___) => placeholder())
+            : placeholder(),
+      ),
+    );
+  }
+
   Widget _artistTile(String artist) => SizedBox(
     width: 108,
     child: GestureDetector(
@@ -428,8 +464,10 @@ class _SearchScreenState extends State<SearchScreen> {
         player: widget.player, addonService: widget.addonService,
         addons: widget.addons, library: widget.library),
       child: Column(children: [
-        ClipOval(child: ArtistArtwork(
-          artist: artist, size: 88, radius: 44)),
+        if (_inLibrary)
+          _savedCover(widget.library.savedArtists[artist], 88, portrait: true)
+        else
+          ClipOval(child: ArtistArtwork(artist: artist, size: 88, radius: 44)),
         const SizedBox(height: 9),
         Text(artist, textAlign: TextAlign.center,
           maxLines: 2, overflow: TextOverflow.ellipsis,
@@ -450,7 +488,10 @@ class _SearchScreenState extends State<SearchScreen> {
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         child: Row(children: [
-          ClipOval(child: ArtistArtwork(artist: artist, size: 84, radius: 42)),
+          if (_inLibrary)
+            _savedCover(widget.library.savedArtists[artist], 84, portrait: true)
+          else
+            ClipOval(child: ArtistArtwork(artist: artist, size: 84, radius: 42)),
           const SizedBox(width: 14),
           Expanded(child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -467,13 +508,13 @@ class _SearchScreenState extends State<SearchScreen> {
     ),
   );
 
-  Widget _artistShelf() => SizedBox(
+  Widget _artistShelf(List<String> artists) => SizedBox(
     height: 133,
     child: ListView.separated(
       scrollDirection: Axis.horizontal,
-      itemCount: _artists.length,
+      itemCount: artists.length,
       separatorBuilder: (_, __) => const SizedBox(width: 14),
-      itemBuilder: (context, index) => _artistTile(_artists[index]),
+      itemBuilder: (context, index) => _artistTile(artists[index]),
     ),
   );
 
@@ -664,6 +705,38 @@ class _SearchScreenState extends State<SearchScreen> {
     SearchCategory.playlists => LucideIcons.listMusic,
   };
 
+  Widget _scopePicker() => Padding(
+    padding: const EdgeInsets.fromLTRB(18, 0, 18, 6),
+    child: Align(
+      alignment: Alignment.centerLeft,
+      child: SizedBox(
+        width: _mobileSearch ? double.infinity : 320,
+        child: CupertinoSlidingSegmentedControl<bool>(
+          groupValue: _inLibrary,
+          backgroundColor: Theme.of(context).colorScheme.muted,
+          thumbColor: Theme.of(context).colorScheme.background,
+          children: {
+            for (final local in [false, true])
+              local: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Text(local ? 'Your Library' : 'Catalog',
+                  style: TextStyle(
+                    fontSize: 14,
+                    color: Theme.of(context).colorScheme.foreground,
+                    fontWeight: local == _inLibrary ? FontWeight.w600 : FontWeight.w400,
+                  )),
+              ),
+          },
+          onValueChanged: (local) {
+            if (local == null || local == _inLibrary) return;
+            _inLibrary = local;
+            unawaited(_search());
+          },
+        ),
+      ),
+    ),
+  );
+
   Widget _mobileSearchBar() => Padding(
     padding: const EdgeInsets.fromLTRB(18, 12, 18, 10),
     child: Row(children: [
@@ -772,16 +845,8 @@ class _SearchScreenState extends State<SearchScreen> {
     ),
   );
 
-  Future<void> _removeRecentSearch(String term) async {
-    final next = _recentSearches.where((entry) => entry != term).toList();
-    setState(() => _recentSearches = next);
-    try {
-      final preferences = await SharedPreferences.getInstance();
-      await preferences.setStringList(_recentKey, next);
-    } catch (error) {
-      debugPrint('[Orchid Search] Could not remove recent search: $error');
-    }
-  }
+  Future<void> _removeRecentSearch(String term) =>
+      _saveHistory(_recentSearches.where((entry) => entry != term).toList());
 
   Widget _mobileRecentSearches() {
     final count = _searchFocus.hasFocus ? _recentSearches.length : _recentSearches.length.clamp(0, 3);
@@ -857,7 +922,7 @@ class _SearchScreenState extends State<SearchScreen> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable:widget.library,
+      listenable: Listenable.merge([widget.library, widget.addonService.downloads]),
       builder:(context,_) => ListView(
         padding:EdgeInsets.only(top:MediaQuery.paddingOf(context).top,
           bottom:OrchidStyle.iosDockClearance(context) + (MediaQuery.sizeOf(context).width >= 850 ? 110 : 0)),
@@ -866,11 +931,12 @@ class _SearchScreenState extends State<SearchScreen> {
         const Padding(padding: EdgeInsets.fromLTRB(20, 20, 20, 5),
           child: Text('Search', style: OrchidStyle.heading)),
         _mobileSearchBar(),
+        _scopePicker(),
         if (_searchFocus.hasFocus || _controller.text.trim().isNotEmpty)
           _mobileCategoryChips(),
         if (_controller.text.trim().isEmpty) ...[
           if (_recentSearches.isNotEmpty) _mobileRecentSearches(),
-          Padding(padding: const EdgeInsets.fromLTRB(20, 15, 20, 12),
+          if (!_inLibrary) Padding(padding: const EdgeInsets.fromLTRB(20, 15, 20, 12),
             child: Column(children: [
               const OrchidSectionHeader(title: 'Browse Categories'),
               MusicCategoryGrid(labels: MusicCategoryGrid.genres, onSelect: _selectRecent),
@@ -962,6 +1028,7 @@ class _SearchScreenState extends State<SearchScreen> {
               child:_searching ? const OrchidLoadingIndicator() : const Text('Search')),
           ]),
         ),
+        _scopePicker(),
         if (_searchFocus.hasFocus || _controller.text.trim().isNotEmpty)
           SizedBox(height:58,child:ListView(
           scrollDirection:Axis.horizontal,
@@ -1009,8 +1076,18 @@ class _SearchScreenState extends State<SearchScreen> {
                         const SizedBox(width: 13),
                         Expanded(child: Text(term,
                           maxLines: 1, overflow: TextOverflow.ellipsis)),
-                        const Icon(LucideIcons.arrowUpLeft, size: 16,
-                          color: Color(0xFFB8A9C6)),
+                        Semantics(
+                          button: true,
+                          label: 'Remove $term from recent searches',
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () => _removeRecentSearch(term),
+                            child: const Padding(
+                              padding: EdgeInsets.all(10),
+                              child: Icon(LucideIcons.x, size: 16),
+                            ),
+                          ),
+                        ),
                       ]),
                     ),
                   ),
@@ -1018,49 +1095,83 @@ class _SearchScreenState extends State<SearchScreen> {
             ),
           ),
       ],
-      if(_status!=null)
+      ..._results(),
+     ],
+    ),
+   );
+  }
+
+  List<Widget> _results() {
+    final query = _controller.text.trim();
+    if (query.isEmpty) {
+      if (!_inLibrary || _recentSearches.isNotEmpty) return const [];
+      return [
+        Padding(
+          padding: const EdgeInsets.all(20),
+          child: const Text('Search saved music, playlists, and downloads.').muted(),
+        ),
+      ];
+    }
+    final local = _inLibrary
+        ? LibrarySearch(widget.library, query, downloads: widget.addonService.downloads.songs)
+        : null;
+    final tracks = local?.tracks ?? _tracks;
+    final albums = local?.albums ?? _albums.map((album) => (
+      id: album.id, title: album.title, artist: album.artist, artwork: album.artwork,
+    )).toList();
+    final artists = local?.artists ?? _artists;
+    final playlists = local?.playlists ?? _playlists;
+    final count = (_tracksOn ? tracks.length : 0) +
+        (_albumsOn ? albums.length : 0) +
+        (_artistsOn ? artists.length : 0) +
+        (_playlistsOn ? playlists.length : 0);
+    final status = _inLibrary
+        ? (count == 0 ? 'No matches in your library' : '$count ${count == 1 ? "result" : "results"}')
+        : _status;
+    return [
+      if(status!=null)
         Padding(padding:const EdgeInsets.symmetric(horizontal:20,vertical:6),
           child:Align(alignment:Alignment.centerLeft,
-            child:Text(_status!).small().muted())),
+            child:Text(status).small().muted())),
       Padding(
         padding:const EdgeInsets.fromLTRB(16,4,16,20),
         child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-            if(_artistsOn && _artists.isNotEmpty)...[
-              _section(_category == SearchCategory.artists
-                  ? 'Artists' : 'Artist', _artists.length),
-              if (_category == SearchCategory.artists)
-                _artistShelf()
+            if(_artistsOn && artists.isNotEmpty)...[
+              _section((_category == SearchCategory.artists || artists.length > 1)
+                  ? 'Artists' : 'Artist', artists.length),
+              if (_category == SearchCategory.artists || artists.length > 1)
+                _artistShelf(artists)
               else
-                _featuredArtistCard(_artists.first),
+                _featuredArtistCard(artists.first),
             ],
-            if(_tracksOn && _tracks.isNotEmpty)...[
-              _section('Tracks',_tracks.length),
-              ...(_showAllTracks ? _tracks : _tracks.take(15)).map(_trackTile),
-              if(_tracks.length > 15)
+            if(_tracksOn && tracks.isNotEmpty)...[
+              _section('Tracks',tracks.length),
+              ...(_showAllTracks ? tracks : tracks.take(15)).map(_trackTile),
+              if(tracks.length > 15)
                 _showMoreButton(
                   expanded:_showAllTracks,
                   onPressed:()=>setState(() => _showAllTracks = !_showAllTracks),
                 ),
             ],
-            if(_albumsOn && _albums.isNotEmpty)...[
-              _section('Albums',_albums.length),
+            if(_albumsOn && albums.isNotEmpty)...[
+              _section('Albums',albums.length),
               _coverGrid(
-                (_showAllAlbums ? _albums : _albums.take(15))
+                (_showAllAlbums ? albums : albums.take(15))
                     .map(_albumTile).toList(),
               ),
-              if(_albums.length > 15)
+              if(albums.length > 15)
                 _showMoreButton(
                   expanded:_showAllAlbums,
                   onPressed:()=>setState(() => _showAllAlbums = !_showAllAlbums),
                 ),
             ],
-            if(_playlistsOn && (_playlists.isNotEmpty || _applePlaylists.isNotEmpty))...[
-              _section('Playlists',_playlists.length + _applePlaylists.length),
+            if(_playlistsOn && (playlists.isNotEmpty || _applePlaylists.isNotEmpty))...[
+              _section('Playlists',playlists.length + _applePlaylists.length),
               _coverGrid([
-                ..._playlists.map(_playlistTile),
+                ...playlists.map(_playlistTile),
                 ..._applePlaylists.map(_applePlaylistTile),
-              ].take(_showAllPlaylists ? _playlists.length + _applePlaylists.length : 15).toList()),
-              if(_playlists.length + _applePlaylists.length > 15)
+              ].take(_showAllPlaylists ? playlists.length + _applePlaylists.length : 15).toList()),
+              if(playlists.length + _applePlaylists.length > 15)
                 _showMoreButton(
                   expanded:_showAllPlaylists,
                   onPressed:()=>setState(() => _showAllPlaylists = !_showAllPlaylists),
@@ -1070,8 +1181,6 @@ class _SearchScreenState extends State<SearchScreen> {
            ],
          ),
        ),
-     ],
-    ),
-   );
+    ];
   }
 }

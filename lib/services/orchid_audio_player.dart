@@ -75,8 +75,7 @@ class _Deck {
     publish();
   }
 
-  Future<void> preload(String url, String key) async {
-    if (prepared == key || active == key) return;
+  Future<void> clearPrepared() async {
     if (prepared != null) {
       final index = engine.state.currentIndex + 1;
       if (index >= 0 && index < engine.state.queue.length) {
@@ -84,6 +83,11 @@ class _Deck {
       }
       prepared = null;
     }
+  }
+
+  Future<void> preload(String url, String key) async {
+    if (prepared == key || active == key) return;
+    await clearPrepared();
     await engine.action.append([
       mini.EngineItem<String>(source: mini.AudioSource(url), data: key),
     ]);
@@ -307,6 +311,12 @@ class OrchidAudioPlayer {
     final revision = _queueRevision;
     await _send((deck) => deck.preload(url, key));
     if (revision == _queueRevision) _preloadedKey = key;
+  }
+
+  Future<void> clearPrepared() async {
+    ++_queueRevision;
+    _preloadedKey = null;
+    if (_worker != null) await _send((deck) => deck.clearPrepared());
   }
 
   Future<void> nextPrepared() => _send((deck) => deck.engine.action.next());

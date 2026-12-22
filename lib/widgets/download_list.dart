@@ -1,0 +1,117 @@
+import 'package:shadcn_flutter/shadcn_flutter.dart';
+import '../models/addon.dart';
+import '../services/downloads.dart';
+import '../services/player_service.dart';
+
+class DownloadList extends StatelessWidget {
+  final PlayerService player;
+  final String query;
+  const DownloadList({super.key, required this.player, this.query = ''});
+
+  @override
+  Widget build(BuildContext context) {
+    final store = player.addonService.downloads;
+    return ListenableBuilder(
+        listenable: store,
+        builder: (context, _) {
+          final tracks = [
+            for (final song in store.songs)
+              if ('${song.title} ${song.artist} ${song.album ?? ''}'
+                  .toLowerCase()
+                  .contains(query.trim().toLowerCase()))
+                TrackResult(
+                    id: downloadHash('${song.key}|${song.album}'),
+                    title: song.title,
+                    artist: song.artist,
+                    album: song.album,
+                    duration: song.duration,
+                    artworkUrl: song.artwork,
+                    sourceId: 'orchid-download',
+                    sourceName: 'Downloaded'),
+          ];
+          if (tracks.isEmpty) {
+            return Text(store.songs.isEmpty
+                    ? 'Choose Download in a song menu to listen offline. Only save music you have permission to download.'
+                    : 'No matching downloads.')
+                .muted();
+          }
+          return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('${(store.bytes / 1048576).toStringAsFixed(1)} MB on this device')
+                    .small()
+                    .muted(),
+                const SizedBox(height: 10),
+                for (final track in tracks)
+                  _DownloadRow(
+                      track: track,
+                      onPlay: () => player
+                              .playTrack(track, fromQueue: tracks)
+                              .catchError((Object _) {
+                            // PlayerService publishes the listener-facing error.
+                          }),
+                      store: store),
+              ]);
+        });
+  }
+}
+
+class _DownloadRow extends StatefulWidget {
+  final TrackResult track;
+  final VoidCallback onPlay;
+  final Downloads store;
+  _DownloadRow({required this.track, required this.onPlay, required this.store})
+      : super(key: ValueKey(track.id));
+
+  @override
+  State<_DownloadRow> createState() => _DownloadRowState();
+}
+
+class _DownloadRowState extends State<_DownloadRow> {
+  bool confirm = false, failed = false;
+  @override
+  Widget build(BuildContext context) => Row(children: [
+        Expanded(
+            child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: widget.onPlay,
+                child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: Row(children: [
+                      const Icon(LucideIcons.play, size: 18),
+                      const SizedBox(width: 12),
+                      Expanded(
+                          child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                            Text(widget.track.title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis)
+                                .semiBold(),
+                            Text(
+                                    failed
+                                        ? 'Could not remove download'
+                                        : widget.track.artist,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis)
+                                .small()
+                                .muted(),
+                          ])),
+                    ])))),
+        if (confirm)
+          Button.ghost(
+              onPressed: () async {
+                try {
+                  await widget.store.remove(Downloads.songOf(widget.track));
+                } catch (_) {
+                  if (mounted) setState(() => failed = true);
+                }
+              },
+              child: const Text('Remove')),
+        IconButton.ghost(
+            onPressed: () => setState(() => confirm = !confirm),
+            icon: Icon(confirm ? LucideIcons.x : LucideIcons.trash2,
+                size: 18,
+                semanticLabel: confirm ? 'Cancel' : 'Remove download')),
+      ]);
+}

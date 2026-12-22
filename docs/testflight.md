@@ -10,7 +10,7 @@ and App Store distribution provisioning profile.
 - Bundle ID: **dev.blossomvale.orchid**
 - Apple team ID: **7H8MNYGZ49** (the team currently configured for Petal)
 - Provisioning profile name: **Orchid**
-- Flutter version in CI: **3.47.2**
+- Flutter version in CI: **3.47.9**
 - Build number: the unique GitHub Actions run number
 
 ## One-time Apple setup
@@ -66,8 +66,9 @@ commit certificate files, provisioning profiles, or API keys.
    **TestFlight**, then add the relevant internal testers. External
    testing may require Apple's beta-app review.
 
-A normal push to `main` builds an IPA for inspection but **does not
-upload it** unless the commit message includes `[testflight]`.
+Normal pushes and GitHub releases do not trigger this workflow. Run it
+manually with the upload checkbox cleared to produce an IPA for inspection.
+The marketing version comes from `pubspec.yaml`.
 Pull requests run the unsigned iOS build without signing secrets.
 
 ## Troubleshooting

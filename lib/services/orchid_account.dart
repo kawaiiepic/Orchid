@@ -1,3 +1,4 @@
+import 'package:crypto/crypto.dart';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -16,6 +17,18 @@ class OrchidAccount extends ChangeNotifier {
  static const baseUrl=String.fromEnvironment('PETAL_BACKEND_URL',defaultValue:'https://petal-backend.blossomvale.dev');
  static const orchidBaseUrl=String.fromEnvironment('ORCHID_BACKEND_URL',defaultValue:'https://orchid-backend.blossomvale.dev');
  String? _token;
+ String? downloadAccount;
+ String _digest(String value) => sha256.convert(utf8.encode(value)).toString();
+ Future<void> _rememberDownloadAccount() async {
+  final user=email ?? username;
+  final token=_token;
+  if(user==null || token==null)return;
+  downloadAccount=_digest(user.trim().toLowerCase());
+  try {
+   final prefs=await SharedPreferences.getInstance();
+   await prefs.setString('orchid_download_account','${_digest(token)}:$downloadAccount');
+  } catch (_) { debugPrint('Could not remember offline account'); }
+ }
  String? username;
  String? email;
  String? avatarUrl;
@@ -44,6 +57,9 @@ class OrchidAccount extends ChangeNotifier {
     method=='DELETE'?http.delete(uri,headers:headers):
     method=='PUT'?http.put(uri,headers:headers,body:jsonEncode(payload??{})):
     http.post(uri,headers:headers,body:jsonEncode(payload??{}))).timeout(const Duration(seconds:15),onTimeout:()=>throw Exception('Connection timed out. Please try again.'));
+  if (path == '/users/verify' && (response.statusCode == 401 || response.statusCode == 403)) {
+   throw OrchidAuthException(response.statusCode, 'Please sign in again.');
+  }
   dynamic value;
   try{value=jsonDecode(response.body);}catch(_){throw Exception('Invalid API response (HTTP ${response.statusCode}).');}
   if(value is! Map)throw Exception('Unexpected API response.');
@@ -63,6 +79,9 @@ class OrchidAccount extends ChangeNotifier {
    final prefs=await SharedPreferences.getInstance();
    _token=prefs.getString('orchid_petal_token');
    _verified=false;
+   final saved=prefs.getString('orchid_download_account')?.split(':');
+   downloadAccount=_token!=null && saved?.length==2 && saved!.first==_digest(_token!)
+     ? saved.last : null;
    if(_token!=null)await _verifySavedSession();
   }catch(e){
    restoreError='Could not restore your saved session: $e';
@@ -110,6 +129,7 @@ class OrchidAccount extends ChangeNotifier {
   restoreError=null;
   username=user['username'] as String?;
   email=user['email'] as String?;
+  await _rememberDownloadAccount();
   final avatar = user['avatar'] as String?;
   avatarUrl = avatar == null || avatar.isEmpty
       ? null : Uri.parse(baseUrl).resolve(avatar).toString();
@@ -119,6 +139,7 @@ class OrchidAccount extends ChangeNotifier {
  Future<void> login(String email,String password) async {
   final data=await _request('POST','/users/login',{'email':email.trim(),'password':password});
   final result=Map<String,dynamic>.from(data['result'] as Map);
+  downloadAccount=null;
   _token=(result['jwtToken']??result['yummyCookie']) as String?;
   _verified=false;
   if(_token==null)throw StateError('Login response did not contain a session');
@@ -130,6 +151,7 @@ class OrchidAccount extends ChangeNotifier {
  }
  Future<void> register(String username,String email,String password) async {
   final data=await _request('POST','/users/register',{'username':username.trim(),'email':email.trim(),'password':password});
+  downloadAccount=null;
   _token=data['token'] as String?;
   _verified=false;
   if(_token==null)throw StateError('Registration did not return a session');
@@ -140,8 +162,12 @@ class OrchidAccount extends ChangeNotifier {
   }
  }
  Future<void> _clear() async {
+  downloadAccount=null;
   _token=null;_verified=false;username=null;email=null;avatarUrl=null;lastfmUsername=null;connecting=false;restoreError=null;
-  await (await SharedPreferences.getInstance()).remove('orchid_petal_token');
+  final prefs=await SharedPreferences.getInstance();
+  await prefs.remove('orchid_petal_token');
+  await prefs.remove('orchid_download_account');
+  await prefs.remove('orchid_last_track');
   notifyListeners();
  }
  Future<void> clearSavedSession() => _clear();

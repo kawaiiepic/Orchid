@@ -1,8 +1,9 @@
+import 'package:orchid/app.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/widgets/content_drawer.dart';
-import '../lib/widgets/player_dismiss_gestures.dart';
+import 'package:orchid/widgets/content_drawer.dart';
+import 'package:orchid/widgets/player_dismiss_gestures.dart';
 
 void main() {
   testWidgets('dismisses the fullscreen route by pulling down or from left', (
@@ -12,10 +13,10 @@ void main() {
     tester.view.physicalSize = const Size(390, 844);
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPhysicalSize);
-    await tester.pumpWidget(MaterialApp(
+    await tester.pumpWidget(OrchidApp(
       home: Builder(
-          builder: (context) => TextButton(
-                onPressed: () => showFullScreenPlayer(
+          builder: (context) => GestureDetector(
+                onTap: () => showFullScreenPlayer(
                   context,
                   (context) => PlayerDismissGestures(
                     onDismiss: () => Navigator.of(context).pop(),

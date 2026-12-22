@@ -1,9 +1,11 @@
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/widgets.dart' as fw;
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 import 'orchid_adaptive_controls.dart';
 
 import '../models/addon.dart';
 import '../services/player_service.dart';
+import '../services/playback_failure.dart';
 import 'track_duration.dart';
 import 'orchid_style.dart';
 
@@ -30,9 +32,6 @@ class _QueueDrawerBody extends StatelessWidget {
       listenable: player,
       builder: (context, _) {
         final queue = player.queue;
-        final history = player.history;
-        final suggestions = player.recommendations;
-        final idx = player.queueIndex;
 
         return OrchidGlassPanel(
           radius: 18,
@@ -78,83 +77,8 @@ class _QueueDrawerBody extends StatelessWidget {
                 ),
               ),
               const Divider(),
-              Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(8, 8, 8, 24),
-                  children: [
-                    if (history.isNotEmpty) ...[
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(8, 4, 8, 6),
-                        child: const Text('Recently played').small().muted(),
-                      ),
-                      ...history.reversed.map(
-                        (t) => _TrackTile(
-                          track: t,
-                          subtitle: 'History',
-                          onTap: () {
-                            player.playTrack(t);
-                            Navigator.of(context).maybePop();
-                          },
-                        ),
-                      ),
-                      const Divider(),
-                    ],
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(8, 8, 8, 6),
-                      child: const Text('Up next').small().muted(),
-                    ),
-                    if (queue.isEmpty)
-                       Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: const Text('Queue is empty').muted(),
-                      )
-                    else
-                      ...List.generate(queue.length, (i) {
-                        final t = queue[i];
-                        final isCurrent = i == idx;
-                        return _TrackTile(
-                          track: t,
-                          subtitle: isCurrent
-                              ? 'Now playing'
-                              : (i < idx ? 'Played' : 'Up next'),
-                          highlighted: isCurrent,
-                          onTap: () {
-                            player.playTrack(t, fromQueue: queue);
-                            Navigator.of(context).maybePop();
-                          },
-                        );
-                      }),
-                    if (player.keepPlaying) ...[
-                      const Divider(),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(8, 9, 8, 7),
-                        child: Row(children: [
-                          const Icon(LucideIcons.sparkles, size: 16),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: const Text('Playing Next · Keep Playing').semiBold(),
-                          ),
-                          if (player.recommendationsLoading)
-                            const Text('Finding…').xSmall().muted(),
-                        ]),
-                      ),
-                      if (suggestions.isEmpty && !player.recommendationsLoading)
-                        Padding(
-                          padding: const EdgeInsets.all(12),
-                          child: const Text('No suggestions yet.').small().muted(),
-                        ),
-                      ...suggestions.map((t) => _TrackTile(
-                        track: t,
-                        subtitle: 'Recommended',
-                        onTap: () {
-                          player.playTrack(t);
-                          Navigator.of(context).maybePop();
-                        },
-                      )),
-                    ],
-                  ],
-                ),
-              ),
+              Expanded(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: _QueueList(player: player, mobile: false))),
             ],
             ),
           ),
@@ -196,12 +120,13 @@ class _MobilePlaybackQueueState extends State<MobilePlaybackQueue> {
     ));
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.player,
+    builder: (context, _) => _content(context),
+  );
+
+  Widget _content(BuildContext context) {
     final player = widget.player;
-    final start = (player.queueIndex + 1).clamp(0, player.queue.length);
-    final upcoming = player.queue.length - start;
-    final suggestions = player.keepPlaying ? player.recommendations.length : 0;
-    final count = history ? player.history.length : upcoming + suggestions;
     final repeat = player.repeatMode;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Row(children: [
@@ -215,35 +140,139 @@ class _MobilePlaybackQueueState extends State<MobilePlaybackQueue> {
           () => setState(() => history = !history)),
       ]),
       const SizedBox(height: 9),
-      Text(history ? 'Recently Played' : upcoming > 0 || !player.keepPlaying
-          ? 'Up Next' : 'Continue Playing',
-        style: const TextStyle(color: OrchidStyle.musicText,
-          fontWeight: FontWeight.w700, fontSize: 17)),
-      Expanded(child: count == 0
-        ? Center(child: Text(history ? 'No listening history' :
-            player.recommendationsLoading ? 'Finding music…' : 'Queue is empty',
-            style: const TextStyle(color: OrchidStyle.musicSecondary)))
-        : ListView.builder(
-            key: ValueKey(history),
-            padding: const EdgeInsets.only(top: 6, bottom: 12),
-            itemCount: count,
-            itemBuilder: (context, index) {
-              final queued = !history && index < upcoming;
-              final track = history ? player.history[player.history.length - 1 - index]
-                : queued ? player.queue[start + index] : player.recommendations[index - upcoming];
-              final tile = _TrackTile(
-                track: track, subtitle: '',
-                onTap: () => player.playTrack(track, fromQueue: queued ? player.queue : null),
-              );
-              if (history || index != upcoming) return tile;
-              return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('Similar music', style: TextStyle(color: OrchidStyle.musicSecondary)),
-                tile,
-              ]);
-            },
-          )),
+      Expanded(child: _QueueList(player: player, mobile: true, history: history)),
     ]);
   }
+}
+
+class _QueueList extends StatelessWidget {
+  const _QueueList({required this.player, required this.mobile, this.history = false});
+  final PlayerService player;
+  final bool mobile;
+  final bool history;
+
+  Future<void> _play(BuildContext context, TrackResult track, [int? index]) async {
+    if (!mobile) Navigator.of(context).maybePop();
+    try {
+      if (index != null) {
+        await player.playQueueIndex(index);
+      } else {
+        await player.playTrack(track);
+      }
+    } on PlaybackFailure {
+      // The player already shows the error and retry action.
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final start = (player.queueIndex + 1).clamp(0, player.queue.length);
+    final upcoming = player.queue.length - start;
+    final suggestions = player.keepPlaying ? player.recommendations : <TrackResult>[];
+    final recent = player.history.reversed.toList();
+    final color = mobile ? OrchidStyle.musicText : Theme.of(context).colorScheme.foreground;
+    Widget heading(String label, {bool clear = false}) => fw.SliverToBoxAdapter(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Row(children: [
+          Expanded(child: Text(label, style: TextStyle(color: color,
+            fontWeight: FontWeight.w700, fontSize: 17))),
+          if (clear) _ClearUpcoming(player: player, color: color),
+        ]),
+      ),
+    );
+    return fw.CustomScrollView(
+      key: ValueKey(history),
+      slivers: [
+        if (!history) ...[
+          if (!mobile && player.current != null)
+            fw.SliverToBoxAdapter(child: _TrackTile(
+              track: player.current!, subtitle: 'Now playing', highlighted: true,
+              onTap: () => Navigator.of(context).maybePop(),
+            )),
+          heading(upcoming == 0 && suggestions.isNotEmpty ? 'Continue Playing' : 'Up Next',
+              clear: upcoming > 0),
+          if (upcoming == 0 && suggestions.isEmpty)
+            fw.SliverToBoxAdapter(child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 20),
+              child: Center(child: Text(player.recommendationsLoading ?
+                'Finding music…' : 'Queue is empty').muted()),
+            )),
+          fw.SliverReorderableList(
+            itemCount: upcoming,
+            onReorderItem: (from, to) => player.moveUpcoming(start + from, start + to),
+            itemBuilder: (context, i) {
+              final index = start + i;
+              final track = player.queue[index];
+              return Row(
+                key: ValueKey((index, track)),
+                children: [
+                  Expanded(child: _TrackTile(track: track, subtitle: '',
+                    onTap: () => _play(context, track, index))),
+                  Semantics(label: 'Remove ${track.title} from queue', button: true,
+                    child: IconButton(
+                      variance: ButtonVariance.ghost,
+                      icon: Icon(LucideIcons.circleMinus, color: color, size: 18),
+                      onPressed: () => player.removeUpcoming(index),
+                    )),
+                  if (upcoming > 1)
+                    fw.ReorderableDragStartListener(
+                      index: i,
+                      child: Semantics(label: 'Reorder ${track.title}',
+                        onIncrease: i > 0 ? () => player.moveUpcoming(index, index - 1) : null,
+                        onDecrease: i + 1 < upcoming ? () => player.moveUpcoming(index, index + 1) : null,
+                        child: SizedBox(width: 40, height: 44,
+                          child: Icon(LucideIcons.gripVertical, color: color, size: 18))),
+                    ),
+                ],
+              );
+            },
+          ),
+          if (suggestions.isNotEmpty && upcoming > 0) heading('Similar music'),
+          fw.SliverList.builder(itemCount: suggestions.length, itemBuilder: (context, i) =>
+            _TrackTile(track: suggestions[i], subtitle: '',
+              onTap: () => _play(context, suggestions[i]))),
+        ],
+        if (history || (!mobile && recent.isNotEmpty)) ...[
+          heading('Recently Played'),
+          if (recent.isEmpty)
+            const fw.SliverToBoxAdapter(child: Center(child: Text('No listening history'))),
+          fw.SliverList.builder(itemCount: recent.length, itemBuilder: (context, i) =>
+            _TrackTile(track: recent[i], subtitle: '', onTap: () => _play(context, recent[i]))),
+        ],
+      ],
+    );
+  }
+}
+
+class _ClearUpcoming extends StatefulWidget {
+  const _ClearUpcoming({required this.player, required this.color});
+  final PlayerService player;
+  final Color color;
+
+  @override
+  State<_ClearUpcoming> createState() => _ClearUpcomingState();
+}
+
+class _ClearUpcomingState extends State<_ClearUpcoming> {
+  bool confirming = false;
+
+  @override
+  Widget build(BuildContext context) => Row(children: [
+    if (confirming)
+      GhostButton(onPressed: () => setState(() => confirming = false),
+          child: Text('Cancel', style: TextStyle(color: widget.color))),
+    GhostButton(
+      onPressed: () {
+        if (confirming) {
+          widget.player.clearUpcoming();
+        } else {
+          setState(() => confirming = true);
+        }
+      },
+      child: Text(confirming ? 'Clear all' : 'Clear', style: TextStyle(color: widget.color)),
+    ),
+  ]);
 }
 
 class _TrackTile extends StatelessWidget {
