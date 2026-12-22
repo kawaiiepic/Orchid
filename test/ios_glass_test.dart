@@ -5,6 +5,22 @@ import 'package:orchid/widgets/orchid_style.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 void main() {
+  test('Glass controls keep flat edges in both themes and over artwork', () {
+    for (final settings in [
+      OrchidStyle.libraryGlassSettings,
+      OrchidStyle.musicGlassSettings,
+      OrchidStyle.actionGlass,
+      OrchidStyle.artworkAction,
+      OrchidStyle.glassSettings,
+      OrchidStyle.desktopGlassSettings,
+    ]) {
+      expect(settings.shadowElevation, 0);
+      expect(settings.rimShade, 0);
+      expect(settings.rimLight, 0);
+      expect(settings.lightIntensity, 0);
+    }
+  });
+
   testWidgets(
       'iOS keeps tinted actions interactive and offers a solid high contrast fallback',
       (tester) async {
@@ -28,7 +44,7 @@ void main() {
     final action =
         tester.widget<glass.GlassButton>(find.byType(glass.GlassButton));
     expect(action.settings, OrchidStyle.actionGlass);
-    expect(action.style, glass.GlassButtonStyle.prominent);
+    expect(action.style, glass.GlassButtonStyle.filled);
     await tester.tap(find.text('Play mix'));
     await tester.pumpAndSettle();
     expect(taps, 1);

@@ -72,9 +72,7 @@ abstract final class OrchidAdaptiveControls {
                   : OrchidStyle.musicGlassSettings,
           quality:
               liquid ? glass.GlassQuality.premium : glass.GlassQuality.standard,
-          style: prominent
-              ? glass.GlassButtonStyle.prominent
-              : glass.GlassButtonStyle.filled,
+          style: glass.GlassButtonStyle.filled,
           shape: const glass.LiquidRoundedSuperellipse(borderRadius: 21),
           height: liquid ? 46 : 42,
           stretch: MediaQuery.disableAnimationsOf(context) ? 0 : 0.15,

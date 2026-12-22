@@ -121,18 +121,23 @@ abstract final class OrchidStyle {
   static bool liquid(BuildContext context) =>
       isIOS && !MediaQuery.highContrastOf(context);
 
-  // Prominent buttons amplify this tint in the glass shader.
+  // A flat tint supplies contrast without a shadow or a simulated bevel.
   static const actionGlass = glass.LiquidGlassSettings(
-    glassColor: Color(0x606426BD), blur: 12, thickness: 13,
-    lightIntensity: .32, chromaticAberration: .008,
+    glassColor: Color(0xF16A2BCD), blur: 12, thickness: 4,
+    lightIntensity: 0, ambientStrength: 0, ambientRim: 0, fresnelStrength: 0,
+    glowIntensity: 0, rimLight: 0, rimShade: 0, shadowElevation: 0,
+    chromaticAberration: 0, refractiveIndex: 1.01,
+  );
+
+  static final artworkAction = actionGlass.copyWith(
+    glassColor: const Color(0xEBFFFFFF),
   );
 
   static const libraryGlassSettings = glass.LiquidGlassSettings(
-    glassColor: Color(0xA8F7F7F9),
-    blur: 14,
-    thickness: 18,
-    chromaticAberration: 0.008,
-    lightIntensity: 0.4,
+    glassColor: Color(0xB8F7F7F9), blur: 14, thickness: 6,
+    lightIntensity: 0, ambientStrength: 0, ambientRim: 0, fresnelStrength: 0,
+    glowIntensity: 0, rimLight: 0, rimShade: 0, shadowElevation: 0,
+    chromaticAberration: 0, refractiveIndex: 1.015,
   );
 
   static const musicText = Color(0xFFFAFAFC);
@@ -141,11 +146,10 @@ abstract final class OrchidStyle {
   static const musicDivider = Color(0x24FFFFFF);
 
   static const musicGlassSettings = glass.LiquidGlassSettings(
-    glassColor: Color(0x692D2D34),
-    blur: 14,
-    thickness: 18,
-    chromaticAberration: 0.008,
-    lightIntensity: 0.35,
+    glassColor: Color(0x802D2D34), blur: 14, thickness: 6,
+    lightIntensity: 0, ambientStrength: 0, ambientRim: 0, fresnelStrength: 0,
+    glowIntensity: 0, rimLight: 0, rimShade: 0, shadowElevation: 0,
+    chromaticAberration: 0, refractiveIndex: 1.015,
   );
 
   /// Shared neutral glass material for Orchid's floating chrome.

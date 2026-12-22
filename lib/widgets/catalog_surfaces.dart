@@ -8,39 +8,25 @@ import 'orchid_style.dart';
 /// Rounded sleeve and a fine edge keep both very dark and white covers
 /// visible against the surrounding album wash.
 class CatalogSleeve extends StatelessWidget {
-  const CatalogSleeve(
-      {super.key,
-      required this.child,
-      this.radius = 16,
-      this.elevated = false});
+  const CatalogSleeve({super.key, required this.child, this.radius = 16});
   final Widget child;
   final double radius;
-  final bool elevated;
   @override
   Widget build(BuildContext context) {
     final corners = BorderRadius.circular(radius);
     final light = OrchidStyle.isPaper(context);
-    return DecoratedBox(
-      decoration: BoxDecoration(borderRadius: corners, boxShadow: [
-        BoxShadow(
-            color: const Color(0xff000000).withValues(alpha: light ? .13 : .25),
-            blurRadius: elevated ? 24 : 9,
-            spreadRadius: elevated ? -4 : -3,
-            offset: Offset(0, elevated ? 11 : 4)),
-      ]),
-      child: ClipRRect(
-          borderRadius: corners,
-          child: DecoratedBox(
-              position: DecorationPosition.foreground,
-              decoration: BoxDecoration(
-                  borderRadius: corners,
-                  border: Border.all(
-                      color: light
-                          ? const Color(0x16000000)
-                          : const Color(0x28ffffff),
-                      width: .7)),
-              child: child)),
-    );
+    return ClipRRect(
+        borderRadius: corners,
+        child: DecoratedBox(
+            position: DecorationPosition.foreground,
+            decoration: BoxDecoration(
+                borderRadius: corners,
+                border: Border.all(
+                    color: light
+                        ? const Color(0x16000000)
+                        : const Color(0x28ffffff),
+                    width: .7)),
+            child: child));
   }
 }
 

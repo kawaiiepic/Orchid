@@ -31,7 +31,7 @@ class OrchidDetailHeader extends StatelessWidget {
             return Column(children: [
               SizedBox.square(
                   dimension: (constraints.maxWidth * .74).clamp(0.0, 340.0),
-                  child: CatalogSleeve(elevated: true, child: artwork)),
+                  child: CatalogSleeve(child: artwork)),
               const SizedBox(height: 16),
               Text(title,
                   textAlign: TextAlign.center,

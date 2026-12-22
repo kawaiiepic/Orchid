@@ -327,9 +327,6 @@ class _ThinPlayerSlider extends StatelessWidget {
                 child: DecoratedBox(decoration: BoxDecoration(
                   color: scheme.foreground,
                   shape: BoxShape.circle,
-                  boxShadow: const [
-                    BoxShadow(color: Color(0x44000000), blurRadius: 3),
-                  ],
                 )),
               ),
             ]),

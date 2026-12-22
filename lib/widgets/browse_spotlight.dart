@@ -151,18 +151,9 @@ class BrowseSpotlight extends StatelessWidget {
                       top: (box.maxHeight - sleeve) / 2,
                       child: Transform.rotate(
                         angle: .085,
-                        child: Container(
+                        child: SizedBox(
                           width: sleeve,
                           height: sleeve,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(12),
-                            boxShadow: const [
-                              BoxShadow(
-                                  color: Color(0x66000000),
-                                  blurRadius: 22,
-                                  offset: Offset(0, 9))
-                            ],
-                          ),
                           child: ClipRRect(
                               borderRadius: BorderRadius.circular(12),
                               child: cover),

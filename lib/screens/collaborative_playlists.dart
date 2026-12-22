@@ -405,7 +405,6 @@ class _CollaborativePlaylistsState extends State<CollaborativePlaylists> {
                       dimension: (MediaQuery.sizeOf(context).width * .50)
                           .clamp(128, 196),
                       child: CatalogSleeve(
-                          elevated: true,
                           child: PlaylistArtwork(current.playlist.songs,
                               shared: true, downloads: widget.downloads)))),
               if (!_saving)

@@ -579,10 +579,6 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
       width: size, height: size,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(19),
-        boxShadow: const [
-          BoxShadow(color: Color(0x66000000), blurRadius: 32, offset: Offset(0, 16)),
-          BoxShadow(color: Color(0x33000000), blurRadius: 5, offset: Offset(0, 2)),
-        ],
       ),
       clipBehavior: Clip.antiAlias,
       child: Stack(fit: StackFit.expand, children: [

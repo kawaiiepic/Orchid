@@ -288,7 +288,6 @@ class MobileAlbumHeader extends StatelessWidget {
               .clamp(0.0, (height * .37).clamp(170.0, 324.0));
           return Center(
               child: CatalogSleeve(
-                  elevated: true,
                   radius: 17,
                   child: SizedBox.square(dimension: edge, child: cover)));
         }),
@@ -371,7 +370,7 @@ class CatalogPlayButton extends StatelessWidget {
       settings: OrchidStyle.actionGlass,
       quality: glass.GlassQuality.premium,
       shape: const glass.LiquidRoundedSuperellipse(borderRadius: 25),
-      style: glass.GlassButtonStyle.prominent,
+      style: glass.GlassButtonStyle.filled,
       stretch: MediaQuery.disableAnimationsOf(context) ? 0 : .16,
       child: DefaultTextStyle.merge(
           style: const TextStyle(color: Color(0xffffffff)),

@@ -66,15 +66,9 @@ class MusicCategoryGrid extends StatelessWidget {
                           bottom: -width * .06,
                           child: Transform.rotate(
                               angle: .28,
-                              child: Container(
+                              child: SizedBox(
                                 width: width * .52,
                                 height: width * .52,
-                                decoration: BoxDecoration(boxShadow: const [
-                                  BoxShadow(
-                                      color: Color(0x55000000),
-                                      blurRadius: 12,
-                                      offset: Offset(-3, 5))
-                                ], borderRadius: BorderRadius.circular(8)),
                                 child: ClipRRect(
                                     borderRadius: BorderRadius.circular(8),
                                     child: CustomPaint(

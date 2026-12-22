@@ -2,8 +2,6 @@ import 'dart:async';
 
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
-
 import 'orchid_style.dart';
 import 'player_glass.dart';
 import '../models/addon.dart';
@@ -83,8 +81,8 @@ class _LyricsSearchDialogState extends State<LyricsSearchDialog> {
             constraints: const BoxConstraints(maxWidth: 480),
             child: PlayerGlass(
               radius: 28,
-              settings: const glass.LiquidGlassSettings(
-                  glassColor: Color(0xE80E0D14), blur: 18, thickness: 20),
+              settings: OrchidStyle.musicGlassSettings.copyWith(
+                  glassColor: const Color(0xE80E0D14), blur: 18),
               child: Padding(
                 padding: const EdgeInsets.all(20),
                 child: Column(mainAxisSize: MainAxisSize.min, children: [

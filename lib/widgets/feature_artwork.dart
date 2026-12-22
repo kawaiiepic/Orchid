@@ -98,14 +98,10 @@ class MusicFeatureHeader extends StatelessWidget {
                         enabled: !busy,
                         useOwnLayer: true,
                         quality: glass.GlassQuality.premium,
-                        settings: const glass.LiquidGlassSettings(
-                            glassColor: Color(0x8AFFFFFF),
-                            thickness: 16,
-                            blur: 16,
-                            lightIntensity: .6),
+                        settings: OrchidStyle.artworkAction,
                         shape: const glass.LiquidRoundedSuperellipse(
                             borderRadius: 24),
-                        style: glass.GlassButtonStyle.prominent,
+                        style: glass.GlassButtonStyle.filled,
                         height: 44,
                         child: Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 21),
