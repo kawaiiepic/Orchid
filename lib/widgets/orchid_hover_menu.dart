@@ -1,3 +1,4 @@
+import 'player_glass.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 import 'content_drawer.dart';
 import 'orchid_style.dart';
@@ -102,8 +103,8 @@ class _OrchidHoverMenuState extends State<OrchidHoverMenu> {
       maxHeightFraction: height / MediaQuery.sizeOf(context).height,
       builder: (drawerContext, close) => ListView(
         shrinkWrap: true,
-        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-        children: [
+        padding: const EdgeInsets.fromLTRB(14, 16, 14, 12),
+        children: [PlayerGlass(child: Column(mainAxisSize: MainAxisSize.min, children: [
           for (final action in widget.actions)
             GestureDetector(
               behavior: HitTestBehavior.opaque,
@@ -123,7 +124,7 @@ class _OrchidHoverMenuState extends State<OrchidHoverMenu> {
                 ]),
               ),
             ),
-        ],
+        ]))],
       ),
     );
   }

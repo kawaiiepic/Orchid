@@ -7,6 +7,7 @@ import 'download_status.dart';
 import 'orchid_adaptive_controls.dart';
 import 'orchid_style.dart';
 import 'playlist_artwork.dart';
+import 'catalog_surfaces.dart';
 
 typedef PlaylistDraft = ({String name, List<SavedSong> songs});
 
@@ -22,6 +23,7 @@ Future<T?> showPlaylistDialog<T>(BuildContext context, Widget child) =>
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 500, maxHeight: 620),
               child: OrchidGlassPanel(
+                radius: OrchidStyle.isIOS ? 30 : 21,
                 transparentOnDesktop: false,
                 child: Padding(padding: const EdgeInsets.all(16), child: child),
               ),
@@ -151,7 +153,10 @@ class _PlaylistEditorState extends State<_PlaylistEditor> {
 
   Widget _trackList() {
     if (_songs.isEmpty) {
-      return Center(child: const Text('No songs yet').muted());
+      return const SingleChildScrollView(
+          child: LibraryEmptyState(
+              title: 'No songs yet',
+              hint: 'Add songs from your library, then drag to reorder them.'));
     }
     return fw.ReorderableList(
       itemCount: _songs.length,
@@ -168,7 +173,9 @@ class _PlaylistEditorState extends State<_PlaylistEditor> {
                 label: 'Remove ${song.title}',
                 child: IconButton.ghost(
                     onPressed: () => setState(() => _songs.removeAt(index)),
-                    icon: const Icon(LucideIcons.circleMinus, size: 18))),
+                    icon: Icon(LucideIcons.circleMinus,
+                        size: 18,
+                        color: Theme.of(context).colorScheme.destructive))),
             _row(song),
             fw.ReorderableDragStartListener(
                 index: index,
@@ -205,12 +212,24 @@ class _PlaylistEditorState extends State<_PlaylistEditor> {
               child: const Text('Save')),
         ]),
         const SizedBox(height: 16),
-        TextField(
-          key: ValueKey(_adding),
-          controller: _adding ? _search : _name,
-          placeholder: Text(_adding ? 'Search Library' : 'Playlist name'),
-          onChanged: (_) => setState(() {}),
-        ),
+        Row(children: [
+          if (!_adding) ...[
+            SizedBox.square(
+                dimension: 52,
+                child: CatalogSleeve(
+                    radius: 12,
+                    child:
+                        PlaylistArtwork(_songs, downloads: widget.downloads))),
+            const SizedBox(width: 12),
+          ],
+          Expanded(
+              child: TextField(
+            key: ValueKey(_adding),
+            controller: _adding ? _search : _name,
+            placeholder: Text(_adding ? 'Search Library' : 'Playlist name'),
+            onChanged: (_) => setState(() {}),
+          )),
+        ]),
         const SizedBox(height: 8),
         Row(children: [
           Expanded(
@@ -222,6 +241,13 @@ class _PlaylistEditorState extends State<_PlaylistEditor> {
               onPressed: () => setState(() => _adding = !_adding),
               child: Text(_adding ? 'Back to playlist' : 'Add songs')),
         ]),
+        const SizedBox(height: 7),
+        Container(
+            height: .7,
+            color: Theme.of(context)
+                .colorScheme
+                .foreground
+                .withValues(alpha: .14)),
         Expanded(child: _adding ? _libraryList() : _trackList()),
       ]);
 }

@@ -1,6 +1,6 @@
 import 'dart:ui' show ImageFilter;
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
-import 'package:flutter/cupertino.dart' show CupertinoActivityIndicator;
+import 'package:flutter/cupertino.dart' show CupertinoActivityIndicator, CupertinoIcons;
 import 'package:shadcn_flutter/shadcn_flutter_experimental.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 import 'package:sizer/sizer.dart';
@@ -29,8 +29,8 @@ class OrchidBackButton extends StatelessWidget {
   Widget build(BuildContext context) => SizedBox.square(
     dimension: 48,
     child: glass.GlassButton(
-      icon: Icon(LucideIcons.chevronLeft,
-        size: 23, color: Theme.of(context).colorScheme.foreground),
+      icon: Icon(CupertinoIcons.chevron_back,
+        size: 24, color: Theme.of(context).colorScheme.foreground),
       onTap: onPressed,
       width: 48,
       height: 48,
@@ -40,7 +40,7 @@ class OrchidBackButton extends StatelessWidget {
         ? OrchidStyle.libraryGlassSettings : OrchidStyle.musicGlassSettings,
       shape: const glass.LiquidOval(),
       style: glass.GlassButtonStyle.filled,
-      stretch: 0.1,
+      stretch: MediaQuery.disableAnimationsOf(context)?0:0.1,
     ),
   );
 }
@@ -286,53 +286,6 @@ class OrchidSectionHeader extends StatelessWidget {
           ],
         )),
         if (trailing != null) trailing!,
-      ],
-    ),
-    );
-  }
-}
-
-class OrchidHero extends StatelessWidget {
-  final String eyebrow;
-  final String title;
-  final String description;
-  final IconData icon;
-  final Widget? action;
-  final String? imageUrl;
-
-  const OrchidHero({
-    super.key,
-    required this.eyebrow,
-    required this.title,
-    required this.description,
-    required this.icon,
-    this.action,
-    this.imageUrl,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final compact = MediaQuery.sizeOf(context).width < 850;
-    return Padding(
-    padding: EdgeInsets.fromLTRB(0, 8, 0, compact ? 18 : 12),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(title, style: TextStyle(
-          color: Theme.of(context).colorScheme.foreground,
-          letterSpacing: -1.1,
-          fontSize: compact ? 36 : 38,
-          fontWeight: FontWeight.w700,
-        )),
-        const SizedBox(height: 7),
-        Text(description, style: TextStyle(
-          color: Theme.of(context).colorScheme.mutedForeground,
-          fontSize: 16,
-        )),
-        if (action != null) ...[
-          const SizedBox(height: 12),
-          action!,
-        ],
       ],
     ),
     );

@@ -1,3 +1,6 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
+import '../widgets/browse_spotlight.dart';
+import '../widgets/playlist_artwork.dart';
 import '../widgets/browse_refresh_list.dart';
 import '../widgets/download_status.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
@@ -248,353 +251,46 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
 
 
 
-  Widget _featureArt(IconData icon) => CustomPaint(
-    painter: const _GroovePainter(),
-    child: Align(
-      alignment: const Alignment(.44, -.48),
-      child: Icon(icon, size: _desktop ? 58 : 48,
-        color: const Color(0xFFF9F6FF)),
-    ),
-  );
-
-  /// Artwork-first home tile shared by mixes, playlists, and features.
-  /// Text is part of the image rather than a separate bordered panel.
   Widget _coverTile({
     required String title,
     required String subtitle,
     required VoidCallback onTap,
-    Widget? artwork,
+    required Widget artwork,
     Widget? status,
-    IconData? icon,
-    List<Color>? colors,
     IconData? badge,
     double? width,
-    double? height,
-    bool desktopLandscape = false,
     bool desktopCircle = false,
     bool highlightCard = true,
   }) {
-    final desktop = _desktop;
-    if (desktop && desktopLandscape) {
-      final wideWidth = width ?? 260.0;
-      final wideHeight = height ?? 174.0;
-      return _clickable(
-        onTap: onTap,
-        child: SizedBox(
-          width: wideWidth, height: wideHeight + 25,
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Expanded(child: ClipRRect(
-            borderRadius: BorderRadius.circular(15),
-            child: Stack(fit: StackFit.expand, children: [
-              if (artwork != null)
-                FittedBox(
-                  fit: BoxFit.cover,
-                  child: SizedBox(width: wideWidth, height: wideWidth,
-                    child: artwork),
-                )
-              else
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: colors ?? const [
-                        Color(0xFF77459B),
-                        Color(0xFF372847),
-                        Color(0xFF171421),
-                      ],
-                    ),
-                  ),
-                  child: _featureArt(icon ?? LucideIcons.music2),
-                ),
-              const DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Color(0x00000000),
-                      Color(0x30000000),
-                      Color(0xEB090612),
-                    ],
-                  ),
-                ),
-              ),
-              if (badge != null)
-                Positioned(top: 12,right: 12,
-                  child: Icon(badge, size: 18,
-                    color: const Color(0xFFE6DBF4))),
-              Positioned(
-                left: 16, right: 16, bottom: 15,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title, maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Color(0xFFFFFFFF),
-                        fontSize: 19, fontWeight: FontWeight.w700,
-                      )),
-                  ],
-                ),
-              ),
-            ]),
-          )),
-          const SizedBox(height: 5),
-          Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis,
-            style: TextStyle(color: Theme.of(context).colorScheme.mutedForeground, fontSize: 14)),
-          ]),
-        ),
-      );
-    }
-    final cardWidth = width ?? (desktop ? 186.0 : OrchidStyle.compact(context, 186));
-    final cardHeight = height ?? (desktop ? 226.0 : cardWidth);
-    if (desktop) {
-      return _clickable(
-        onTap: onTap,
-        child: SizedBox(
-          width: cardWidth,
-          height: cardHeight,
-          child: Column(
-            crossAxisAlignment: desktopCircle
-              ? CrossAxisAlignment.center : CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: Stack(fit: StackFit.expand, children: [
-                    if (artwork != null)
-                      desktopCircle
-                        ? Center(
-                            child: ClipOval(
-                              child: SizedBox(
-                                width: cardWidth * .62,
-                                height: cardWidth * .62,
-                                child: FittedBox(
-                                  fit: BoxFit.cover,
-                                  child: SizedBox(
-                                    width: cardWidth, height: cardWidth,
-                                    child: artwork,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          )
-                        : FittedBox(
-                            fit: BoxFit.cover,
-                            child: SizedBox(
-                              width: cardWidth, height: cardWidth,
-                              child: artwork,
-                            ),
-                          )
-                    else
-                      DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: colors ?? const [
-                              Color(0xFF7A3DB3),
-                              Color(0xFF332247),
-                              Color(0xFF151326),
-                            ],
-                          ),
-                        ),
-                        child: Center(child: Icon(
-                          icon ?? LucideIcons.music2,
-                          size: 58,
-                          color: const Color(0xFFF6E5FF),
-                        )),
-                      ),
-                    if (badge != null)
-                      Positioned(
-                        top: 9, right: 9,
-                        child: Icon(badge, size: 16,
-                          color: const Color(0xFFF6E5FF)),
-                      ),
-                  ]),
-                ),
-              ),
-              const SizedBox(height: 7),
-              Text(title, maxLines: 1,
-                textAlign: desktopCircle ? TextAlign.center : TextAlign.start,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 15, fontWeight: FontWeight.w600,
-                  color: Theme.of(context).colorScheme.foreground)),
-              const SizedBox(height: 2),
-              Text(subtitle, maxLines: 1,
-                textAlign: desktopCircle ? TextAlign.center : TextAlign.start,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 14, color: Theme.of(context).colorScheme.mutedForeground)),
-            ],
-          ),
-        ),
-      );
-    }
-    if (!desktopCircle && artwork != null) {
-      return _clickable(onTap: onTap, highlightCard: highlightCard, child: SizedBox(
-        width: cardWidth,
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          ClipRRect(borderRadius: BorderRadius.circular(9), child: SizedBox.square(
-            dimension: cardWidth,
+    final size = width ?? OrchidStyle.compact(context, 186);
+    final centered = desktopCircle;
+    return _clickable(onTap: onTap, highlightCard: highlightCard, child: SizedBox(
+      width: size,
+      child: Column(crossAxisAlignment: centered
+          ? CrossAxisAlignment.center : CrossAxisAlignment.start, children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(centered ? size : 13),
+          child: SizedBox.square(dimension: centered ? size * .84 : size,
             child: Stack(fit: StackFit.expand, children: [
               artwork,
               if (badge != null) Positioned(top: 8, right: 8,
-                child: Icon(badge, size: 18, color: OrchidStyle.musicText)),
+                child: BrowseGlass(overArt: true, radius: 15,
+                  child: SizedBox.square(dimension: 30,
+                    child: Icon(badge, size: 16, color: OrchidStyle.musicText)))),
             ]),
-          )),
-          const SizedBox(height: 6),
-          Row(children: [
-            Expanded(child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15))),
-            if (status != null) status,
-          ]),
-          Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis,
-            style: TextStyle(color: Theme.of(context).colorScheme.mutedForeground, fontSize: 14)),
-        ]),
-      ));
-    }
-    if (desktopCircle) {
-      return _clickable(
-        onTap: onTap,
-        child: SizedBox(
-          width: cardWidth,
-          height: cardHeight,
-          child: Column(children: [
-            Expanded(child: Center(
-              child: ClipOval(
-                child: SizedBox(
-                  width: cardWidth * .72,
-                  height: cardWidth * .72,
-                  child: artwork == null
-                    ? const ColoredBox(
-                        color: OrchidStyle.panel,
-                        child: Icon(LucideIcons.user,
-                          color: OrchidStyle.lilac))
-                    : FittedBox(
-                        fit: BoxFit.cover,
-                        child: SizedBox(
-                          width: cardWidth, height: cardWidth,
-                          child: artwork,
-                        ),
-                      ),
-                ),
-              ),
-            )),
-            Text(title, textAlign: TextAlign.center,
-              maxLines: 1, overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: Theme.of(context).colorScheme.foreground,
-                fontSize: 15, fontWeight: FontWeight.w600)),
-            const SizedBox(height: 3),
-            Text(subtitle, textAlign: TextAlign.center,
-              maxLines: 1, overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: Theme.of(context).colorScheme.mutedForeground,
-                fontSize: 13)),
-          ]),
-        ),
-      );
-    }
-    return _clickable(
-      onTap: onTap,
-      highlightCard: highlightCard,
-      child: SizedBox(
-        width: cardWidth,
-        height: cardHeight + 28,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-          Expanded(child: ClipRRect(
-          borderRadius: BorderRadius.circular(10),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              if (artwork != null)
-                ClipRect(
-                  child: FittedBox(
-                    fit: BoxFit.cover,
-                    child: SizedBox(
-                      width: cardWidth,
-                      height: cardWidth,
-                      child: artwork,
-                    ),
-                  ),
-                )
-              else
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: colors ?? const [
-                        Color(0xFF7A3DB3),
-                        Color(0xFF332247),
-                        Color(0xFF151326),
-                      ],
-                    ),
-                  ),
-                  child: _featureArt(icon ?? LucideIcons.music2),
-                ),
-              const DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    stops: [0, 0.37, 0.70, 1],
-                    colors: [
-                      Color(0x00000000),
-                      Color(0x00000000),
-                      Color(0x99000000),
-                      Color(0xE9000000),
-                    ],
-                  ),
-                ),
-              ),
-              if (badge != null)
-                Positioned(
-                  top: 11,
-                  right: 11,
-                  child: Icon(
-                    badge,
-                    size: 19,
-                    color: const Color(0xFFF8F5FF),
-                  ),
-                ),
-              Positioned(
-                left: 13,
-                right: 13,
-                bottom: 12,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Color(0xFFFFFFFF),
-                        fontSize: 17,
-                        fontWeight: FontWeight.w700,
-                        height: 1.14,
-                        shadows: [Shadow(blurRadius: 8, color: Color(0xAA000000))],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
           ),
-        )),
-        const SizedBox(height: 5),
-        Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis,
-          style: TextStyle(color: Theme.of(context).colorScheme.mutedForeground, fontSize: 13)),
-        ],
         ),
-      ),
-    );
+        const SizedBox(height: 8),
+        Row(children: [
+          Expanded(child: Text(title, textAlign: centered ? TextAlign.center : TextAlign.start,
+            maxLines: 1, overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16))),
+          if (status != null) status,
+        ]),
+        Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis,
+          style: TextStyle(color: Theme.of(context).colorScheme.mutedForeground, fontSize: 14)),
+      ]),
+    ));
   }
 
   bool get _desktop => (kIsWeb || (
@@ -605,6 +301,7 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
   Widget _songCover(SavedSong song, double size) => DownloadCover(
     widget.addonService.downloads, song, size: size, radius: 0,
     fallback: AppleCover(artist: song.artist, name: song.title, album: song.album,
+      placeholder: sleeveFallback(song.artist, song.title, song.album),
       fallbackUrl: song.artwork, size: size, radius: 0),
   );
 
@@ -629,17 +326,9 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
                   width: width,
                   height: 60,
                   child: Row(children: [
-                if (song != null)
-                  _songCover(song, 60)
-                else
-                  SizedBox(
-                    width: 60, height: 60,
-                    child: ColoredBox(
-                      color: const Color(0xFF6B4284),
-                      child: Icon(id == 'favorites' ? LucideIcons.heart : LucideIcons.listMusic, size: 24,
-                        color: const Color(0xFFECD5FF)),
-                    ),
-                  ),
+                SizedBox.square(dimension: 60,
+                  child: PlaylistArtwork([if (song != null) song],
+                    favorite: id == 'favorites', downloads: widget.addonService.downloads)),
                 const SizedBox(width: 11),
                 Expanded(child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -702,9 +391,7 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
                     title: playlist.name,
                     subtitle: '${playlist.songs.length} songs',
                     badge: LucideIcons.pin,
-                    artwork: playlist.songs.isNotEmpty
-                        ? _songCover(playlist.songs.first, OrchidStyle.compact(context, 186))
-                        : null,
+                    artwork: PlaylistArtwork(playlist.songs, downloads: widget.addonService.downloads),
                     onTap: () => widget.openPlaylist(playlist.id),
                     ),
                   ),
@@ -737,76 +424,71 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
       });
   }
 
-  Widget _dailyMixCards() => ListenableBuilder(
-    listenable: widget.library,
-    builder: (context, _) {
-      final source = _homeMixes;
-      const titles = ['Favorites Mix', 'Similar Sounds', 'Discover'];
-      const subtitles = [
-        'Your comfort songs',
-        'Songs in your orbit',
-        'Something different',
-      ];
-      return SingleChildScrollView(
+  Widget _dailyMixCards() => LayoutBuilder(builder: (context, box) {
+    const titles = ['Favorites Mix', 'Similar Sounds', 'Discover'];
+    final mixes = _homeMixes.take(titles.length).indexed
+        .where((entry) => entry.$2.isNotEmpty).toList();
+    final inset = _desktop ? 0.0 : 16.0;
+    final space = box.maxWidth - inset * 2;
+    final width = _desktop
+        ? ((space - 12 * (mixes.length - 1)) / mixes.length).clamp(280.0, 458.0)
+        : (space - (mixes.length > 1 ? 28 : 0)).clamp(245.0, 398.0);
+    return SizedBox(
+      height: (width * .61).clamp(186.0, 238.0),
+      child: ListView.separated(
         scrollDirection: Axis.horizontal,
-          padding: EdgeInsets.symmetric(horizontal: _desktop ? 0 : 16),
-        child: Row(
-          children: [
-            for (var i = 0; i < titles.length && i < source.length; i++)
-              if (source[i].isNotEmpty) ...[
-              _coverTile(
-                title: titles[i],
-                subtitle: subtitles[i],
-                badge: LucideIcons.sparkles,
-                desktopLandscape: true,
-                colors: const [
-                  Color(0xFF7131A6),
-                  Color(0xFF33274E),
-                  Color(0xFF171526),
-                ],
-                artwork: _songCover(source[i].first, OrchidStyle.compact(context, 186)),
-                onTap: () => _playHomeMix(source[i]),
+        padding: EdgeInsets.symmetric(horizontal: inset),
+        itemCount: mixes.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 12),
+        itemBuilder: (context, i) {
+          final (index, songs) = mixes[i];
+          final artists = songs.map((song) => song.artist).toSet().take(3).join(', ');
+          return SizedBox(width: width, child: BrowseSpotlight(
+            title: titles[index], subtitle: artists, mix: true,
+            cover: _songCover(songs.first, width),
+            onTap: () => _playHomeMix(songs),
+          ));
+        },
+      ),
+    );
+  });
+
+  Widget _personalActions() {
+    final actions = [
+      ('Replay', CupertinoIcons.time, const Color(0xffCB508A), widget.openReplay),
+      ('Top Songs', CupertinoIcons.chart_bar_fill, const Color(0xff7762D6), widget.openTopSongs),
+      ('Radio', CupertinoIcons.antenna_radiowaves_left_right, const Color(0xff3686BA), widget.openRadio),
+      ('Mix Builder', CupertinoIcons.shuffle, const Color(0xff16857A), widget.openMixBuilder),
+    ];
+    return LayoutBuilder(builder: (context, box) {
+      final wide = box.maxWidth >= 760;
+      final side = (box.maxWidth / 5.5).clamp(50.0, 64.0);
+      return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        for (final (label, icon, tint, action) in actions)
+          Expanded(child: _clickable(onTap: action, child: Flex(
+            direction: wide ? Axis.horizontal : Axis.vertical,
+            children: [
+              DecoratedBox(
+                decoration: BoxDecoration(shape: BoxShape.circle,
+                  gradient: LinearGradient(begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [Color.lerp(tint, const Color(0xffffffff), .27)!, tint])),
+                child: BrowseGlass(radius: side / 2, overArt: true, tinted: true,
+                  child: SizedBox.square(dimension: side,
+                    child: Icon(icon, size: side * .46, color: OrchidStyle.musicText))),
               ),
-              const SizedBox(width: 10),
+              SizedBox(height: 8, width: wide ? 12 : 0),
+              if (wide)
+                Flexible(child: Text(label, maxLines: 2, overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)))
+              else
+                Text(label, textAlign: TextAlign.center, maxLines: 2,
+                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
             ],
-          ],
-        ),
-      );
-    },
-  );
-
-  Widget _madeForYouCard() => _coverTile(
-    title: 'Replay',
-    subtitle: 'Your listening story',
-    icon: LucideIcons.history,
-    badge: LucideIcons.sparkles,
-    colors: const [
-      Color(0xFFA348A2),
-      Color(0xFF5C266B),
-      Color(0xFF20142E),
-    ],
-    onTap: widget.openReplay,
-    desktopLandscape: true,
-    width: _desktop ? 240 : null,
-    height: _desktop ? 140 : 134,
-  );
-
-  Widget _personalCard(
-    String title,
-    String subtitle,
-    IconData icon,
-    List<Color> colors,
-    VoidCallback onTap,
-  ) => _coverTile(
-    title: title,
-    subtitle: subtitle,
-    icon: icon,
-    colors: colors,
-    onTap: onTap,
-    desktopLandscape: true,
-    width: _desktop ? 240 : null,
-    height: _desktop ? 140 : 134,
-  );
+          ))),
+      ]);
+    });
+  }
 
   String _count(dynamic value) {
     final number = value is num ? value : num.tryParse('$value') ?? 0;
@@ -857,12 +539,12 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
         title: title,
         subtitle: artist,
         width: size,
-        height: size,
         badge: nowPlaying ? LucideIcons.audioLines : null,
         status: DownloadStatus.track(widget.addonService.downloads, result),
         artwork: DownloadCover.track(widget.addonService.downloads, result,
           size: size, radius: 0,
           fallback: AppleCover(artist: artist, name: title, album: album,
+            placeholder: sleeveFallback(artist, title, album),
             fallbackUrl: image, size: size, radius: 0),
         ),
         onTap: () {
@@ -969,6 +651,7 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
               DownloadCover.track(widget.addonService.downloads, song,
                 size: 44, radius: 6,
                 fallback: AppleCover(artist: artist, name: title, album: album,
+            placeholder: sleeveFallback(artist, title, album),
                   fallbackUrl: image, size: 44, radius: 6),
               ),
               const SizedBox(width: 10),
@@ -1035,12 +718,12 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
       subtitle: isAlbum ? artist : '${_count(item['plays'])} plays',
       width: size,
       desktopCircle: !isAlbum,
-      height: !isAlbum && _desktop ? 172 : OrchidStyle.compact(context, 174),
       artwork: isAlbum
           ? AppleCover(
               artist: artist,
               name: title,
               isAlbum: true,
+              placeholder: sleeveFallback(artist, title),
               fallbackUrl: item['image']?.toString(),
               size: size,
               radius: 0,
@@ -1098,41 +781,14 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
         _homeInset(_desktopShortcuts()),
         _pinnedPlaylists(),
         gap,
-        _homeInset(_desktopSection('Made For You')),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          padding: EdgeInsets.symmetric(horizontal: _desktop ? 0 : 16),
-          child: Row(children: [
-            _madeForYouCard(),
-            const SizedBox(width: 13),
-            _personalCard(
-              'All-Time Top Songs', 'The songs that stay with you',
-              LucideIcons.audioLines,
-              const [Color(0xFF496B9A), Color(0xFF1E355B), Color(0xFF17182F)],
-              widget.openTopSongs,
-            ),
-            const SizedBox(width: 13),
-            _personalCard(
-              'Radio', 'Pick a sound and stay awhile',
-              LucideIcons.radio,
-              const [Color(0xFF197F78), Color(0xFF24536D), Color(0xFF17273B)],
-              widget.openRadio,
-            ),
-            const SizedBox(width: 13),
-            _personalCard(
-              'Mix Builder', 'Blend artists and genres',
-              LucideIcons.shuffle,
-              const [Color(0xFF4F2C59), Color(0xFF282036), Color(0xFF131625)],
-              widget.openMixBuilder,
-            ),
-          ]),
-        ),
-        gap,
         if (_homeMixes.take(3).any((mix) => mix.isNotEmpty)) ...[
           _homeInset(_desktopSection('Daily Mixes')),
           _dailyMixCards(),
           gap,
         ],
+        _homeInset(_desktopSection('Made For You')),
+        _homeInset(_personalActions()),
+        gap,
         if (_homeAccount != null) ...[
           _homeInset(RecommendationShelf(
             listener: _homeAccount!,
@@ -1186,23 +842,4 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
 
   @override
   Widget build(BuildContext context) => _desktopHome();
-}
-
-class _GroovePainter extends CustomPainter {
-  const _GroovePainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width * .72, size.height * .28);
-    final groove = Paint()
-      ..style = PaintingStyle.stroke
-      ..color = const Color(0x24FFFFFF);
-    for (var i = 0; i < 12; i++) {
-      groove.strokeWidth = i % 4 == 0 ? 2.5 : 1;
-      canvas.drawCircle(center, size.height * (.31 + .044 * i), groove);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_GroovePainter oldDelegate) => false;
 }

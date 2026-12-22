@@ -1,3 +1,4 @@
+import 'player_glass.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb, TargetPlatform, debugPrint;
 import 'package:flutter/services.dart';
 import '../services/orchid_connect.dart';
@@ -178,7 +179,7 @@ class _AudioConnectSheetState extends State<_AudioConnectSheet> {
   }
 
   Widget _section(String label) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 20, 16, 9),
+    padding: const EdgeInsets.fromLTRB(22, 18, 16, 8),
     child: Text(label, style: const TextStyle(
       fontSize: 13, fontWeight: FontWeight.w600,
       color: Color(0xFFC6C6CF))),
@@ -190,11 +191,14 @@ class _AudioConnectSheetState extends State<_AudioConnectSheet> {
     behavior: HitTestBehavior.opaque,
     onTap: onTap,
     child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-      child: Row(children: [
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+      child: PlayerGlass(radius: 22, child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 13),
+        child: Row(children: [
         Container(width: 38, height: 38,
-          decoration: BoxDecoration(color: const Color(0x12FFFFFF),
-            borderRadius: BorderRadius.circular(11)),
+          decoration: BoxDecoration(
+            color: subtitleColor?.withValues(alpha: .18) ?? const Color(0x18FFFFFF),
+            shape: BoxShape.circle),
           child: Icon(icon, size: 21, color: subtitleColor ?? OrchidStyle.musicText)),
         const SizedBox(width: 12),
         Expanded(child: Column(
@@ -209,8 +213,8 @@ class _AudioConnectSheetState extends State<_AudioConnectSheet> {
               fontSize: 13)),
           ],
         )),
-        if (trailing != null) trailing,
-      ]),
+        if (trailing != null) ...[const SizedBox(width: 6), trailing],
+      ]))),
     ),
   );
 
@@ -378,16 +382,15 @@ class _AudioConnectSheetState extends State<_AudioConnectSheet> {
             GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: widget.close,
-              child: const Padding(
-                padding: EdgeInsets.all(10),
+              child: const PlayerGlass(child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: 14, vertical: 11),
                 child: Text('Done', style: TextStyle(
                   color: OrchidStyle.musicAccent, fontSize: 17,
                   fontWeight: FontWeight.w600)),
-              ),
+              )),
             ),
           ]),
         ),
-        const Divider(),
         if (!widget.listenTogether) _tile(LucideIcons.smartphone, 'This device',
           widget.player.player.playing?'Currently playing':'Ready to play',
           subtitleColor: OrchidStyle.musicAccent,
@@ -443,7 +446,7 @@ class _AudioConnectSheetState extends State<_AudioConnectSheet> {
             _action('Refresh audio outputs',_loadOutputs),
           ]),
         ),
-        const Divider(),
+        const SizedBox(height: 8),
         _tile(LucideIcons.audioLines, 'Audio Pipeline',
           widget.player.pipelineLabel == 'Untouched'
             ? 'Equalizer, spatial stereo and crossfade' : widget.player.pipelineLabel,

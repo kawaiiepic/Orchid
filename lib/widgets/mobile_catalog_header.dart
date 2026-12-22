@@ -4,10 +4,12 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 import 'artist_artwork.dart';
+import 'catalog_surfaces.dart';
+import 'orchid_adaptive_controls.dart';
 import 'orchid_style.dart';
 import 'orchid_hover_menu.dart';
 
-/// Album art supplies the wash, while the white scrim keeps every track legible.
+/// Fade the sleeve into the current surface behind the track list.
 class AlbumPaper extends StatelessWidget {
   const AlbumPaper({super.key, required this.artwork, required this.child});
   final String? artwork;
@@ -15,13 +17,14 @@ class AlbumPaper extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Stack(fit: StackFit.expand, children: [
-        if (artwork?.startsWith('https://') == true)
+        if (!MediaQuery.highContrastOf(context) &&
+            artwork?.startsWith('https://') == true)
           IgnorePointer(
               child: RepaintBoundary(
                   child: ClipRect(
                       child: ImageFiltered(
             imageFilter: ImageFilter.blur(
-                sigmaX: 64, sigmaY: 64, tileMode: TileMode.clamp),
+                sigmaX: 42, sigmaY: 42, tileMode: TileMode.clamp),
             child: Image.network(artwork!,
                 fit: BoxFit.cover,
                 errorBuilder: (_, __, ___) => const SizedBox.expand()),
@@ -32,9 +35,15 @@ class AlbumPaper extends StatelessWidget {
           gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
+              stops: const [
+                0,
+                .47,
+                .93
+              ],
               colors: [
-                Theme.of(context).colorScheme.background.withValues(alpha: .65),
-                Theme.of(context).colorScheme.background.withValues(alpha: .87),
+                Theme.of(context).colorScheme.background.withValues(alpha: .43),
+                Theme.of(context).colorScheme.background.withValues(alpha: .77),
+                Theme.of(context).colorScheme.background,
               ]),
         ))),
         child,
@@ -111,20 +120,40 @@ class CatalogGlassAction extends StatelessWidget {
           ignoring: action == null,
           child: Opacity(
             opacity: action == null ? .45 : 1,
-            child: glass.GlassButton(
-              width: 50,
-              height: 50,
-              icon: Icon(icon,
-                  size: 21, color: Theme.of(context).colorScheme.foreground),
-              onTap: action ?? () {},
-              useOwnLayer: true,
-              settings: OrchidStyle.isPaper(context)
-                  ? OrchidStyle.libraryGlassSettings
-                  : OrchidStyle.musicGlassSettings,
-              quality: glass.GlassQuality.premium,
-              shape: const glass.LiquidOval(),
-              style: glass.GlassButtonStyle.filled,
-            ),
+            child: !OrchidStyle.liquid(context)
+                ? GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: action,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                          color: Theme.of(context).colorScheme.muted,
+                          shape: BoxShape.circle),
+                      child: SizedBox.square(
+                        dimension: 50,
+                        child: Center(
+                            child: Icon(icon,
+                                size: 21,
+                                color:
+                                    Theme.of(context).colorScheme.foreground)),
+                      ),
+                    ),
+                  )
+                : glass.GlassButton(
+                    width: 50,
+                    height: 50,
+                    stretch: MediaQuery.disableAnimationsOf(context) ? 0 : .18,
+                    icon: Icon(icon,
+                        size: 21,
+                        color: Theme.of(context).colorScheme.foreground),
+                    onTap: action ?? () {},
+                    useOwnLayer: true,
+                    settings: OrchidStyle.isPaper(context)
+                        ? OrchidStyle.libraryGlassSettings
+                        : OrchidStyle.musicGlassSettings,
+                    quality: glass.GlassQuality.premium,
+                    shape: const glass.LiquidOval(),
+                    style: glass.GlassButtonStyle.filled,
+                  ),
           ),
         ),
       );
@@ -150,7 +179,7 @@ class MobileArtistHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
-    final height = (size.width * .88).clamp(245.0, 440.0);
+    final height = (size.width * .94).clamp(245.0, 440.0);
     return Column(children: [
       SizedBox(
         height: height,
@@ -220,7 +249,7 @@ class MobileArtistHeader extends StatelessWidget {
       Row(mainAxisAlignment: MainAxisAlignment.center, children: [
         follow,
         const SizedBox(width: 14),
-        CatalogGlassAction(CupertinoIcons.play_fill, 'Play artist', play),
+        Flexible(child: CatalogPlayButton(play: play)),
         const SizedBox(width: 14),
         if (discography != null)
           CatalogGlassAction(
@@ -253,18 +282,16 @@ class MobileAlbumHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Column(children: [
-        Container(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
-            boxShadow: const [
-              BoxShadow(
-                  color: Color(0x49000000),
-                  blurRadius: 22,
-                  offset: Offset(0, 9))
-            ],
-          ),
-          child: cover,
-        ),
+        LayoutBuilder(builder: (context, bounds) {
+          final height = MediaQuery.sizeOf(context).height;
+          final edge = (bounds.maxWidth * .76)
+              .clamp(0.0, (height * .37).clamp(170.0, 324.0));
+          return Center(
+              child: CatalogSleeve(
+                  elevated: true,
+                  radius: 17,
+                  child: SizedBox.square(dimension: edge, child: cover)));
+        }),
         const SizedBox(height: 18),
         Text(title,
             textAlign: TextAlign.center,
@@ -272,7 +299,7 @@ class MobileAlbumHeader extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
                 color: Theme.of(context).colorScheme.foreground,
-                fontSize: 24,
+                fontSize: 27,
                 fontWeight: FontWeight.w700,
                 height: 1.1,
                 letterSpacing: -.45)),
@@ -287,50 +314,70 @@ class MobileAlbumHeader extends StatelessWidget {
                     child: Text(artist,
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                            fontSize: 19, color: Theme.of(context).colorScheme.foreground))),
+                            fontSize: 18,
+                            fontWeight: FontWeight.w500,
+                            color: openArtist == null
+                                ? Theme.of(context).colorScheme.foreground
+                                : Theme.of(context).colorScheme.primary))),
               )),
+        if (artist.isEmpty && metadata.isNotEmpty) const SizedBox(height: 7),
         if (metadata.isNotEmpty)
           Text(metadata,
+              textAlign: TextAlign.center,
               style: TextStyle(
-                  fontSize: 14, color: Theme.of(context).colorScheme.mutedForeground)),
+                  fontSize: 14,
+                  color: Theme.of(context).colorScheme.mutedForeground)),
         const SizedBox(height: 16),
         Row(mainAxisAlignment: MainAxisAlignment.center, children: [
           CatalogGlassAction(CupertinoIcons.shuffle, 'Shuffle album', shuffle),
           const SizedBox(width: 12),
-          Flexible(
-              child: Semantics(
-            button: true,
-            enabled: play != null,
-            child: GestureDetector(
-              onTap: play,
-              child: Container(
-                height: 50,
-                width: 146,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(25),
-                  color: play == null
-                      ? Theme.of(context).colorScheme.mutedForeground
-                      : Theme.of(context).colorScheme.foreground,
-                ),
-                child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(CupertinoIcons.play_fill,
-                          size: 16, color: Theme.of(context).colorScheme.background),
-                      const SizedBox(width: 6),
-                      Text('Play',
-                          style: TextStyle(
-                              color: Theme.of(context).colorScheme.background,
-                              fontWeight: FontWeight.w700,
-                              fontSize: 17)),
-                    ]),
-              ),
-            ),
-          )),
+          Flexible(child: CatalogPlayButton(play: play)),
           const SizedBox(width: 12),
           trailing ??
               CatalogGlassAction(
                   LucideIcons.listPlus, 'Add album to queue', enqueue),
         ]),
       ]);
+}
+
+/// Reuse one responsive play target for album, playlist and artist pages.
+class CatalogPlayButton extends StatelessWidget {
+  const CatalogPlayButton({super.key, required this.play});
+  final VoidCallback? play;
+
+  @override
+  Widget build(BuildContext context) {
+    const content = Row(
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(CupertinoIcons.play_fill, size: 17),
+          SizedBox(width: 7),
+          Text('Play',
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+        ]);
+    if (!OrchidStyle.liquid(context)) {
+      return OrchidAdaptiveControls.button(
+          onPressed: play,
+          prominent: true,
+          child: const SizedBox(width: 90, child: Center(child: content)));
+    }
+    return glass.GlassButton.custom(
+      onTap: play ?? () {},
+      enabled: play != null,
+      width: 150,
+      height: 50,
+      useOwnLayer: true,
+      settings: OrchidStyle.actionGlass,
+      quality: glass.GlassQuality.premium,
+      shape: const glass.LiquidRoundedSuperellipse(borderRadius: 25),
+      style: glass.GlassButtonStyle.prominent,
+      stretch: MediaQuery.disableAnimationsOf(context) ? 0 : .16,
+      child: DefaultTextStyle.merge(
+          style: const TextStyle(color: Color(0xffffffff)),
+          child: IconTheme.merge(
+              data: const IconThemeData(color: Color(0xffffffff)),
+              child: content)),
+    );
+  }
 }

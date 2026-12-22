@@ -230,8 +230,11 @@ void main() {
     // Line-only providers should highlight all words at the same size.
     expect(find.ancestor(of: line, matching: find.byType(AnimatedScale)),
         findsNothing);
-    expect(find.ancestor(of: line, matching: find.byType(ShaderMask)),
-        findsNothing);
+    // The viewport fades its edges. A line-only lyric must still have no
+    // word-fill shader anywhere between the scrolling list and its text.
+    final rowMasks = find.descendant(
+        of: viewport, matching: find.byType(ShaderMask));
+    expect(find.ancestor(of: line, matching: rowMasks), findsNothing);
 
     await tester.drag(viewport, const Offset(0, -85));
     await tester.pump(const Duration(milliseconds: 300));

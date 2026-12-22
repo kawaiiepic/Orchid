@@ -1,3 +1,5 @@
+import 'liquid_artwork_background.dart';
+import 'player_glass.dart';
 import '../services/downloads.dart';
 import 'download_status.dart';
 import 'package:flutter/widgets.dart' as fw;
@@ -23,12 +25,23 @@ void showQueueSheet(BuildContext context, PlayerService player) {
     return;
   }
   navigator.push(ShadcnPageRoute<void>(
-    builder: (_) => Scaffold(
-      child: SafeArea(child: Center(child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 820),
-        child: _QueueDrawerBody(player: player),
-      ))),
-    ),
+    builder: (_) => OrchidArtworkTheme(child: Scaffold(
+      child: ListenableBuilder(
+        listenable: player,
+        child: SafeArea(child: Center(child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 760),
+            child: _QueueDrawerBody(player: player),
+          ),
+        ))),
+        builder: (context, child) => LiquidArtworkBackground(
+          artwork: player.current == null ? null :
+              PlayerArtwork(player.addonService.downloads, player.current!),
+          child: child!,
+        ),
+      ),
+    )),
   ));
 }
 
@@ -44,8 +57,10 @@ class _QueueDrawerBody extends StatelessWidget {
       builder: (context, _) {
         final count = player.queue.length - player.queueIndex - 1;
 
-        return OrchidGlassPanel(
-          radius: 18,
+        return PlayerGlass(
+          settings: OrchidStyle.isPaper(context)
+              ? OrchidStyle.libraryGlassSettings : OrchidStyle.musicGlassSettings,
+          radius: 28,
           child: SizedBox(
             width: double.infinity,
             child: Column(
@@ -120,11 +135,12 @@ class _MobilePlaybackQueueState extends State<MobilePlaybackQueue> {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        child: Container(
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
           height: 36,
           margin: const EdgeInsets.symmetric(horizontal: 3, vertical: 4),
           decoration: BoxDecoration(
-            color: active ? const Color(0xDFFFFFFF) : const Color(0x1FFFFFFF),
+            color: active ? const Color(0xE6FFFFFF) : const Color(0x00FFFFFF),
             borderRadius: BorderRadius.circular(20),
           ),
           child: Icon(icon, size: 18,
@@ -143,7 +159,7 @@ class _MobilePlaybackQueueState extends State<MobilePlaybackQueue> {
     final player = widget.player;
     final repeat = player.repeatMode;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Row(children: [
+      PlayerGlass(radius: 22, child: Row(children: [
         _option('Shuffle', LucideIcons.shuffle, player.shuffleEnabled, player.toggleShuffle),
         _option('Repeat: ${repeat.name}',
           repeat == OrchidRepeatMode.one ? LucideIcons.repeat1 : LucideIcons.repeat,
@@ -152,7 +168,7 @@ class _MobilePlaybackQueueState extends State<MobilePlaybackQueue> {
           () => player.setKeepPlaying(!player.keepPlaying)),
         _option('History', LucideIcons.history, history,
           () => setState(() => history = !history)),
-      ]),
+      ])),
       const SizedBox(height: 9),
       Expanded(child: _QueueList(player: player, mobile: true, history: history)),
     ]);
@@ -190,7 +206,7 @@ class _QueueList extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 6),
         child: Row(children: [
           Expanded(child: Text(label, style: TextStyle(color: color,
-            fontWeight: FontWeight.w700, fontSize: 17))),
+            fontWeight: FontWeight.w700, fontSize: 20, letterSpacing: -.5))),
           if (clear) _ClearUpcoming(player: player, color: color),
         ]),
       ),

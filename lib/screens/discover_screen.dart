@@ -1,3 +1,6 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
+import '../widgets/browse_spotlight.dart';
+import '../widgets/orchid_adaptive_controls.dart';
 import '../widgets/browse_refresh_list.dart';
 import '../widgets/download_status.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
@@ -114,6 +117,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                 child: Row(children: [
                   DownloadCover.track(widget.addonService.downloads, song, size: 52,
                     fallback: AppleCover(artist: song.artist, name: song.title,
+                      placeholder: sleeveFallback(song.artist, song.title, song.album),
                       fallbackUrl: song.artworkUrl, size: 52, radius: 7, zoomOnHover: true)),
                   SizedBox(width: 40, child: Text('${index + 1}',
                     textAlign: TextAlign.center, style: const TextStyle(
@@ -185,57 +189,56 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   }
 
   Widget _albums() {
-    final albums = _items('featuredAlbums');
-    if (albums.isEmpty) return const SizedBox.shrink();
+    final albums = _items('featuredAlbums').take(14).toList();
     final compact = MediaQuery.sizeOf(context).width < 850;
-    final side = compact ? (MediaQuery.sizeOf(context).width * .425).clamp(125.0, 216.0) : 184.0;
-    return SizedBox(
-      height: side + 64,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        padding: EdgeInsets.symmetric(
-          horizontal: MediaQuery.sizeOf(context).width < 850 ? 16 : 0),
-        children: [
-          for (final item in albums.take(14))
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => openAlbumPage(
-                context,
-                artist: (item['artist'] ?? '').toString(),
-                album: (item['name'] ?? '').toString(),
-                artwork: item['image']?.toString(),
-                player: widget.player, addonService: widget.addonService,
-                addons: widget.addons, library: widget.library,
-              ),
-              child: SizedBox(
-                width: side + (compact ? 12 : 20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    AppleCover(
-                      artist: (item['artist'] ?? '').toString(),
-                      name: (item['name'] ?? '').toString(),
-                      isAlbum: true,
-                      fallbackUrl: item['image']?.toString(),
-                      size: side, radius: 9, zoomOnHover: true,
-                    ),
-                    const SizedBox(height: 6),
-                    SizedBox(width: side, child: Text(
-                      (item['name'] ?? '').toString(),
-                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-                      maxLines: 1, overflow: TextOverflow.ellipsis)),
-                    SizedBox(width: side, child: Text(
-                      (item['artist'] ?? '').toString(),
-                      maxLines: 1, overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 14, color: Theme.of(context).colorScheme.mutedForeground))),
-                  ],
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
+    return LayoutBuilder(builder: (context, box) {
+      final inset = compact ? 16.0 : 0.0;
+      final space = box.maxWidth - inset * 2;
+      final columns = space >= 1000 ? 3 : space >= 620 ? 2 : 1;
+      final peek = albums.length > columns ? 32.0 : 0.0;
+      final width = ((space - peek - (columns - 1) * 14) / columns).clamp(224.0, 440.0);
+      return SizedBox(
+        height: (width * .84).clamp(202.0, 315.0),
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          padding: EdgeInsets.symmetric(horizontal: inset),
+          itemCount: albums.length,
+          separatorBuilder: (_, __) => const SizedBox(width: 14),
+          itemBuilder: (context, index) {
+            final item = albums[index];
+            final artist = (item['artist'] ?? '').toString();
+            final title = (item['name'] ?? '').toString();
+            final image = item['image']?.toString();
+            return SizedBox(width: width, child: BrowseSpotlight(
+              title: title, subtitle: artist,
+              cover: AppleCover(artist: artist, name: title, isAlbum: true,
+                placeholder: sleeveFallback(artist, title),
+                fallbackUrl: image, size: width, radius: 0),
+              onTap: () => openAlbumPage(context, artist: artist,
+                album: title, artwork: image, player: widget.player,
+                addonService: widget.addonService, addons: widget.addons,
+                library: widget.library),
+            ));
+          },
+        ),
+      );
+    });
   }
+
+  Widget _unavailable() => _pageInset(Padding(
+    padding: const EdgeInsets.symmetric(vertical: 42),
+    child: Column(children: [
+      Icon(error == null ? CupertinoIcons.music_albums : CupertinoIcons.wifi_slash,
+        size: 46, color: Theme.of(context).colorScheme.mutedForeground),
+      const SizedBox(height: 14),
+      Text(error == null ? 'No new releases yet' : 'Couldn’t load new music',
+        textAlign: TextAlign.center, style: const TextStyle(
+          fontWeight: FontWeight.w700, fontSize: 21, letterSpacing: -.4)),
+      const SizedBox(height: 16),
+      OrchidAdaptiveControls.button(onPressed: loading ? null : _refresh,
+        child: const Text('Try again')),
+    ]),
+  ));
 
   Widget _pageInset(Widget child) =>
       MediaQuery.sizeOf(context).width >= 850
@@ -274,18 +277,21 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
           const SizedBox(width: 8),
           const Text('Discovering music…').muted(),
         ]),
-      if (error != null) ...[
-        const Text('Discover is unavailable right now.').muted(),
-        OutlineButton(onPressed: _refresh, child: const Text('Try again')),
-      ],
-      if (home != null) ...[
+      if ((home == null && error != null) || (home != null &&
+          _items('featuredAlbums').isEmpty && _items('charts').isEmpty &&
+          _items('artists').isEmpty))
+        _unavailable()
+      else if (home != null) ...[
+        if (error != null) _pageInset(const Text('Couldn’t refresh. Showing the previous releases.').muted()),
         if (_items('featuredAlbums').isNotEmpty) ...[
           _pageInset(const OrchidSectionHeader(title: 'Featured Albums')),
           _albums(),
-          const SizedBox(height: 20),
+          const SizedBox(height: 28),
         ],
-        _pageInset(const OrchidSectionHeader(title: 'Popular Right Now')),
-        _tracks(),
+        if (_items('charts').isNotEmpty) ...[
+          _pageInset(const OrchidSectionHeader(title: 'Popular Right Now')),
+          _tracks(),
+        ],
         if (_items('artists').isNotEmpty) ...[
           const SizedBox(height: 28),
           _pageInset(const OrchidSectionHeader(title: 'Artists to Explore')),

@@ -33,23 +33,27 @@ class MobileSectionNavigation extends StatelessWidget {
         child: Column(children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
-            child: Row(children: [
-              Semantics(
-                  label: 'Back',
-                  button: true,
-                  child: OrchidBackButton(
-                      onPressed: () => Navigator.of(context).maybePop())),
-              const SizedBox(width: 12),
-              Expanded(
-                  child: Text(title ?? '',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                          fontSize: 24,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -.7))),
-              if (trailing != null) ...[const SizedBox(width: 8), trailing!],
-            ]),
+            child: SizedBox(
+                height: 48,
+                child: NavigationToolbar(
+                  centerMiddle: true,
+                  middleSpacing: 8,
+                  leading: Semantics(
+                      label: 'Back',
+                      button: true,
+                      child: OrchidBackButton(
+                          onPressed: () => Navigator.of(context).maybePop())),
+                  middle: title == null
+                      ? null
+                      : Text(title!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              fontSize: 19,
+                              fontWeight: FontWeight.w600,
+                              letterSpacing: -.45)),
+                  trailing: trailing,
+                )),
           ),
           if (accessory != null) accessory!,
           Expanded(child: child),

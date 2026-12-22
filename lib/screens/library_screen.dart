@@ -1,4 +1,6 @@
 import '../widgets/download_list.dart';
+import '../widgets/browse_spotlight.dart';
+import '../widgets/catalog_surfaces.dart';
 import '../widgets/download_status.dart';
 import 'dart:async';
 import 'package:flutter/widgets.dart' as fw;
@@ -184,8 +186,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
     final selected=_mobileSelected.contains(key);
     return Semantics(checked:selected,child:DecoratedBox(
       decoration: BoxDecoration(shape:BoxShape.circle,
-        color:selected ? OrchidStyle.libraryAccent : const Color(0x55000000),
-        border:Border.all(color:const Color(0xEFFFFFFF),width:1.5)),
+        color:selected ? OrchidStyle.libraryAccent : Theme.of(context).colorScheme.background.withValues(alpha:.48),
+        border:Border.all(color:selected ? const Color(0xEFFFFFFF) : Theme.of(context).colorScheme.mutedForeground,width:1.5)),
       child:SizedBox.square(dimension:21,child:selected
         ? const Icon(CupertinoIcons.check_mark,size:15,color:Color(0xFFFFFFFF)) : null),
     ));
@@ -196,7 +198,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
     final count = _mobileSelected.length;
     return Padding(
       padding: const EdgeInsets.only(bottom: 18),
-      child: Row(children: [
+      child: BrowseGlass(radius: 28, child: Padding(
+        padding: const EdgeInsets.fromLTRB(15, 4, 4, 4),
+        child: Row(children: [
         Expanded(child: Text('$count selected',
           style: TextStyle(color: Theme.of(context).colorScheme.mutedForeground,
             fontSize: 13))),
@@ -206,7 +210,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
           child: Text(_mobileSection == 'Artists'
               ? 'Follow selected' : 'Add to queue'),
         ),
-      ]),
+      ]))),
     );
   }
 
@@ -255,12 +259,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
             fontSize: 37, letterSpacing: -1.1, fontWeight: FontWeight.w700,
             color: Theme.of(context).colorScheme.foreground,
           ))),
-          Semantics(button: true, label: 'Library options', child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: _showMobilePlaylistAddMenu,
-            child: SizedBox.square(dimension: 48,
-              child: Icon(LucideIcons.ellipsis, size: 23, color: Theme.of(context).colorScheme.foreground)),
-          )),
+          CatalogGlassAction(CupertinoIcons.ellipsis, 'Library options', _showMobilePlaylistAddMenu),
+          if (widget.openProfile != null) const SizedBox(width: 9),
           if (widget.openProfile != null)
             Semantics(
               button: true,
@@ -268,13 +268,13 @@ class _LibraryScreenState extends State<LibraryScreen> {
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: widget.openProfile,
-                child: SizedBox.square(dimension: 48, child: Center(
-                  child: ClipOval(child: SizedBox.square(dimension: 36,
+                child: BrowseGlass(child: SizedBox.square(dimension: 48, child: Center(
+                  child: ClipOval(child: SizedBox.square(dimension: 40,
                     child: avatar == null ? _libraryAvatarFallback : Image.network(
                       avatar, fit: BoxFit.cover,
                       errorBuilder: (_, __, ___) => _libraryAvatarFallback),
                   )),
-                )),
+                ))),
               ),
             ),
         ]),
@@ -297,8 +297,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 player: widget.player, library: widget.library, addons: widget.addons,
                 addonService: widget.addonService), centered: true),
           ]),
-          const SizedBox(height: 12),
+          const SizedBox(height: 20),
         ],
+        BrowseGlass(radius: 24, child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 3),
+          child: Column(children: [
         for (final entry in entries)
           Semantics(
             button: true,
@@ -306,14 +309,15 @@ class _LibraryScreenState extends State<LibraryScreen> {
               behavior: HitTestBehavior.opaque,
               onTap: () => _openMobileSection(entry.title),
               child: Container(
-                constraints: const BoxConstraints(minHeight: 50),
-                padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 3),
-                decoration: BoxDecoration(border: Border(
-                  bottom: BorderSide(color: Theme.of(context).colorScheme.border, width: .5),
+                constraints: const BoxConstraints(minHeight: 51),
+                padding: const EdgeInsets.symmetric(vertical: 9),
+                decoration: entry == entries.last ? null : BoxDecoration(border: Border(
+                  bottom: BorderSide(color: Theme.of(context).colorScheme.foreground.withValues(alpha: .10), width: .65),
                 )),
                 child: Row(children: [
-                  Icon(entry.icon, size: 22, color: OrchidStyle.libraryAccent),
-                  const SizedBox(width: 16),
+                  SizedBox(width: 28, child: Icon(entry.icon, size: 22,
+                    color: Theme.of(context).colorScheme.primary)),
+                  const SizedBox(width: 12),
                   Expanded(child: Text(entry.title, style: TextStyle(
                     fontSize: 17, color: Theme.of(context).colorScheme.foreground,
                     fontWeight: FontWeight.w500,
@@ -328,21 +332,17 @@ class _LibraryScreenState extends State<LibraryScreen> {
               ),
             ),
           ),
-        const SizedBox(height: 18),
+        ]))),
+        const SizedBox(height: 24),
         Text('Recently Added', style: TextStyle(
           color: Theme.of(context).colorScheme.foreground, fontWeight: FontWeight.w700,
           fontSize: 24, letterSpacing: -.5,
         )),
         const SizedBox(height: 12),
         if (recent.isEmpty)
-          Align(alignment: Alignment.centerLeft, child: Semantics(button: true,
-            child: GestureDetector(onTap: widget.openExplore,
-              behavior: HitTestBehavior.opaque,
-              child: const Padding(padding: EdgeInsets.symmetric(vertical: 14),
-                child: Text('Find music to add', style: TextStyle(
-                  color: OrchidStyle.libraryAccent, fontSize: 17))),
-            ),
-          ))
+          LibraryEmptyState(title: 'Make this library yours',
+            hint: 'Save songs and albums to find them here.',
+            action: 'Find music to add', onTap: widget.openExplore)
         else
           _landingGrid(2, [
             for (final song in recent)
@@ -387,10 +387,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
       child: Column(
         crossAxisAlignment: centered ? CrossAxisAlignment.center : CrossAxisAlignment.start,
         children: [
-          AspectRatio(aspectRatio: 1, child: ClipRRect(
-            borderRadius: BorderRadius.circular(8), child: artwork,
+          AspectRatio(aspectRatio: 1, child: CatalogSleeve(
+            radius: artwork is ClipOval ? 100 : 14, child: artwork,
           )),
-          const SizedBox(height: 5),
+          const SizedBox(height: 8),
           Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
             style: TextStyle(fontSize: centered ? 15 : 16, fontWeight: FontWeight.w600,
               color: Theme.of(context).colorScheme.foreground)),
@@ -790,6 +790,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 DownloadCover(widget.addonService.downloads, song, radius: 6,
                   fallback: AppleCover(artist: song.artist, name: song.title,
                     album: song.album, fallbackUrl: song.artwork,
+                    placeholder: sleeveFallback(song.artist, song.title, song.album),
                     size: 44, radius: 6)),
                 const SizedBox(width: 12),
               ],
@@ -828,10 +829,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
       bool playlistOrder = false}) {
     if (playlistOrder) {
       if (songs.isEmpty && playlist != null) {
-        return Center(child: OrchidAdaptiveControls.button(
-          onPressed: () => _editPlaylist(playlist),
-          child: const Text('Add songs from Library'),
-        ));
+        return LibraryEmptyState(title: 'Start your playlist',
+          hint: 'Choose songs, then drag them into the order you want.',
+          action: 'Add songs from Library', onTap: () => _editPlaylist(playlist));
       }
       if (songs.isNotEmpty) {
         return Column(children: [
@@ -840,9 +840,18 @@ class _LibraryScreenState extends State<LibraryScreen> {
         ]);
       }
     }
-    if (songs.isEmpty) return const Text('No songs found.').muted();
+    if (songs.isEmpty) {
+      return LibraryEmptyState(
+        title: playlistOrder ? 'No favorites yet' : 'No saved songs yet',
+        hint: playlistOrder ? 'Favorite a song from its menu to keep it here.' : 'Add songs to your library from the song menu.',
+        icon: playlistOrder ? CupertinoIcons.heart : CupertinoIcons.music_note_2,
+        action: 'Find music', onTap: widget.openExplore);
+    }
     final items = _filtered(songs);
-    if (items.isEmpty) return const Text('No matching songs.').muted();
+    if (items.isEmpty) {
+      return const LibraryEmptyState(
+        title: 'No matching songs', hint: 'Try another title, album, or artist.', icon: CupertinoIcons.search);
+    }
     if (_view == 'Songs') {
       return Column(children: [
         for (var i = 0; i < items.length; i++)
@@ -872,7 +881,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       if (OrchidStyle.isIOS)
-        CupertinoSearchTextField(
+        BrowseGlass(radius: 23, child: CupertinoSearchTextField(
+          backgroundColor: const Color(0x00000000),
           controller:_queryController,focusNode:_librarySearchFocus,
           placeholder:'Search your library',
           style:DefaultTextStyle.of(context).style.copyWith(fontSize:17,color:Theme.of(context).colorScheme.foreground),
@@ -880,7 +890,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
           padding:const EdgeInsets.symmetric(vertical:11,horizontal:6),
           borderRadius:BorderRadius.circular(22),
           onChanged:(_)=>setState((){}),
-        )
+        ))
       else OrchidGlassPanel(
         radius: 14,
         transparentOnDesktop: false,
@@ -1041,7 +1051,12 @@ class _LibraryScreenState extends State<LibraryScreen> {
           first.artist.toLowerCase().compareTo(second.artist.toLowerCase());
       });
 
-    if (entries.isEmpty) return const Text('No saved albums found.').muted();
+    if (entries.isEmpty) {
+      return LibraryEmptyState(
+        title: _queryController.text.isEmpty ? 'No saved albums yet' : 'No matching albums',
+        hint: _queryController.text.isEmpty ? 'Save a song to see its album here.' : 'Try another album or artist.',
+        icon: CupertinoIcons.music_albums);
+    }
     return LayoutBuilder(builder: (context, constraints) {
       const gap = 12.0;
       return GridView.builder(
@@ -1086,6 +1101,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                           name: song.album!,
                           isAlbum: true,
                           fallbackUrl: song.artwork,
+                          placeholder: sleeveFallback(song.artist, song.title, song.album),
                           size: size.maxWidth,
                           radius: 0, zoomOnHover: true)),
                       ),
@@ -1138,7 +1154,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
         _mobileCollection(songs: songs, title: album.album!, artist: album.artist,
           artwork: DownloadCover(widget.addonService.downloads, album, size: 320, radius: 0,
             fallback: AppleCover(artist: album.artist, name: album.album!,
-              isAlbum: true, fallbackUrl: album.artwork, size: 320, radius: 0))),
+              isAlbum: true, fallbackUrl: album.artwork, placeholder: sleeveFallback(album.artist, album.title, album.album), size: 320, radius: 0))),
         const SizedBox(height: 20),
         for (var i = 0; i < songs.length; i++) _songRow(songs[i], i + 1),
       ]);
@@ -1158,7 +1174,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
             child: ClipRRect(borderRadius: BorderRadius.circular(13),
               child: DownloadCover(widget.addonService.downloads, album, size: 168, radius: 0,
                 fallback: AppleCover(artist: album.artist, name: album.album!,
-                  isAlbum: true, fallbackUrl: album.artwork, size: 168, radius: 0))),
+                  isAlbum: true, fallbackUrl: album.artwork, placeholder: sleeveFallback(album.artist, album.title, album.album), size: 168, radius: 0))),
           );
           final info = Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1318,8 +1334,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
       ),
       const SizedBox(height: 16),
       if (artists.isEmpty)
-        Text(_followingOnly ? 'No followed artists found.' :
-          'No artists in your library yet.').muted()
+        LibraryEmptyState(title: _followingOnly ? 'No followed artists' : 'No artists found',
+          hint: 'Follow artists or save their music to see them here.',
+          icon: CupertinoIcons.person_2)
       else
         LayoutBuilder(builder: (context, bounds) {
       final compact = _compact;
@@ -1543,6 +1560,20 @@ class _LibraryScreenState extends State<LibraryScreen> {
     });
   }
 
+  Widget _playlistShortcut(String title, Widget artwork, VoidCallback open, {int? count}) =>
+    Semantics(button: true, child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: open,
+      child: Padding(padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Row(children: [
+          SizedBox.square(dimension: 50, child: CatalogSleeve(radius: 12, child: artwork)),
+          const SizedBox(width: 14),
+          Expanded(child: Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600))),
+          if (count != null) ...[
+            Text('$count').small().muted(),
+            const SizedBox(width: 9),
+          ],
+          Icon(CupertinoIcons.chevron_forward, size: 16, color: Theme.of(context).colorScheme.mutedForeground),
+        ]))));
+
   Widget _mobilePlaylistsContent(List<MusicPlaylist> playlists) {
     final sorted = _sortedPlaylists(playlists);
     final folders = _playlistFolderId == null
@@ -1565,96 +1596,44 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       if (_playlistFolderId == null) ...[
-        _sharedPlaylistsButton(),
-        const SizedBox(height: 12),
-        GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => _selectMobilePlaylist('favorites'),
-          child: Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.muted,
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Row(children: [
-              SizedBox(width: 86, height: 86,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(13),
-                  child: _playlistArtwork(widget.library.favorites,
-                    favorite: true),
-                )),
-              const SizedBox(width: 16),
-              Expanded(child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('Favorites', style: TextStyle(
-                    fontSize: 20, fontWeight: FontWeight.w700,
-                  )),
-                  const SizedBox(height: 8),
-                  Text('${widget.library.favorites.length} songs',
-                    style: TextStyle(fontSize: 13,
-                      color: Theme.of(context).colorScheme.mutedForeground)),
-                ],
-              )),
-              Icon(LucideIcons.chevronRight, size: 21,
-                color: Theme.of(context).colorScheme.mutedForeground),
-            ]),
-          ),
-        ),
-        const SizedBox(height: 30),
+        BrowseGlass(radius: 23, child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
+          child: Column(children: [
+            _playlistShortcut('Favorites', _playlistArtwork(widget.library.favorites, favorite: true),
+              () => _selectMobilePlaylist('favorites'), count: widget.library.favorites.length),
+            Container(height: .65, margin: const EdgeInsets.only(left: 64),
+              color: Theme.of(context).colorScheme.foreground.withValues(alpha: .12)),
+            _playlistShortcut('Shared playlists', const PlaylistArtwork([], shared: true), _openSharedPlaylists),
+          ]),
+        )),
+        const SizedBox(height: 22),
       ],
       Row(children: [
-        const Text('Playlists', style: TextStyle(
-          fontSize: 22, fontWeight: FontWeight.w700,
-        )),
-        const SizedBox(width: 9),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(15),
-            color: Theme.of(context).colorScheme.muted,
+        Expanded(child: Text(_playlistFolderId == null ? 'My playlists' : 'Playlists',
+          style: const TextStyle(fontSize: 23, fontWeight: FontWeight.w700, letterSpacing: -.6))),
+        BrowseGlass(radius: 23, child: Row(mainAxisSize: MainAxisSize.min, children: [
+          OrchidHoverMenu(
+            showHoverButton: false, openOnTap: true,
+            actions: [
+              for (final sort in const ['Recents', 'Recently Added', 'Alphabetical', 'Creator', 'Custom Order'])
+                OrchidHoverAction(sort, LucideIcons.arrowDownUp,
+                  () => setState(() => _playlistSort = sort)),
+            ],
+            child: Semantics(label: 'Sort by $_playlistSort', button: true,
+              child: const SizedBox.square(dimension: 46, child: Icon(CupertinoIcons.arrow_up_arrow_down, size: 19))),
           ),
-          child: Text('${sorted.length}', style: TextStyle(
-            fontSize: 13, color: Theme.of(context).colorScheme.mutedForeground,
-          )),
-        ),
-        const Spacer(),
-        OrchidHoverMenu(
-          showHoverButton: false,
-          openOnTap: true,
-          actions: [
-            for (final sort in const [
-              'Recents', 'Recently Added', 'Alphabetical',
-              'Creator', 'Custom Order',
-            ])
-              OrchidHoverAction(sort, LucideIcons.arrowDownUp,
-                () => setState(() => _playlistSort = sort)),
-          ],
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              const Icon(LucideIcons.arrowDownUp, size: 16,
-                color: OrchidStyle.libraryAccent),
-              const SizedBox(width: 6),
-              Text(_playlistSort, style: TextStyle(
-                fontSize: 13, color: Theme.of(context).colorScheme.mutedForeground)),
-            ]),
-          ),
-        ),
-        const SizedBox(width: 14),
-        GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => setState(() =>
-            _mobilePlaylistListMode = !_mobilePlaylistListMode),
-          child: Padding(
-            padding: const EdgeInsets.all(6),
-            child: Icon(_mobilePlaylistListMode
-                ? LucideIcons.layoutGrid : LucideIcons.list,
-              color: OrchidStyle.libraryAccent, size: 20),
-          ),
-        ),
+          Container(width: .7, height: 20, color: Theme.of(context).colorScheme.foreground.withValues(alpha: .18)),
+          Semantics(button: true, label: _mobilePlaylistListMode ? 'Grid view' : 'List view',
+            child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => setState(() =>
+                _mobilePlaylistListMode = !_mobilePlaylistListMode),
+              child: SizedBox.square(dimension: 46,
+                child: Icon(_mobilePlaylistListMode ? CupertinoIcons.square_grid_2x2 : CupertinoIcons.list_bullet, size: 20)))),
+        ])),
       ]),
-      const SizedBox(height: 20),
+      const SizedBox(height: 14),
+      if (entries.isEmpty) LibraryEmptyState(
+        title: _playlistFolderId == null ? 'No playlists yet' : 'This folder is empty',
+        hint: 'Collect songs for any mood or moment.', action: 'New playlist', onTap: _newPlaylist),
       if (_mobilePlaylistListMode)
         for (final entry in entries)
           Padding(
@@ -1845,8 +1824,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
       final page = ListView(
         key: ValueKey([_mobileSection, id, _selectedAlbumKey, activeArtist, _playlistFolderId].join('|')),
         padding: EdgeInsets.fromLTRB(mobile ? 18 : 24,
-          collection ? (activeArtist != null && activeAlbumSongs == null ? 0 : 16 + MediaQuery.paddingOf(context).top)
-            : (mobile ? 8 : 24) + MediaQuery.paddingOf(context).top, mobile ? 18 : 30,
+          collection ? (activeArtist != null && activeAlbumSongs == null ? 0 : 10)
+            : mobile ? 6 : 24 + MediaQuery.paddingOf(context).top, mobile ? 18 : 30,
           28 + OrchidStyle.iosDockClearance(context) +
           (!_compact ? 104 : 0)),
         children: [
@@ -1861,12 +1840,14 @@ class _LibraryScreenState extends State<LibraryScreen> {
             ] else ...[
               if (!mobile) Text('Library', style: OrchidStyle.heading.copyWith(fontSize: 32)),
               const SizedBox(height: 8),
-              Text(_view == 'Downloaded' ? '${widget.addonService.downloads.songs.length} downloaded songs' : switch (_view) {
+              if (_view != 'Downloaded') ...[
+                Text(switch (_view) {
                     'Artists' => '${widget.library.savedArtists.length} followed artists',
                     'Albums' => '${albums.length} saved albums',
                     _ => '${widget.library.librarySongs.length} saved songs',
                   }).small().muted(),
-              const SizedBox(height: 18),
+                const SizedBox(height: 18),
+              ],
               _libraryTools(),
               const SizedBox(height: 18),
               if (_view == 'Downloaded')
@@ -1918,8 +1899,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
                             () => _deletePlaylist(activePlaylist!)),
                           ],
                         ],
-                        child: const SizedBox(width: 48, height: 48,
-                          child: Center(child: Icon(LucideIcons.ellipsis))),
+                        child: const BrowseGlass(child: SizedBox.square(dimension: 48,
+                          child: Center(child: Icon(CupertinoIcons.ellipsis, size: 22)))),
                       );
               if (mobile) {
                 return _mobileCollection(songs: selectedSongs, title: selectedTitle,
@@ -1968,17 +1949,18 @@ class _LibraryScreenState extends State<LibraryScreen> {
       final sectionTitle = _playlistFolderId == null ? _mobileSection :
           widget.library.playlistFolders.where((folder)=>folder.id==_playlistFolderId)
             .map((folder)=>folder.name).firstOrNull ?? 'Folder';
-      return MobileSectionNavigation(
+      final navigation = MobileSectionNavigation(
         title:collection ? null : sectionTitle,
         trailing:collection ? null : _selectionAction(showingPlaylists,albums),
         accessory:!_mobileSelecting ? null : Padding(
           padding:const EdgeInsets.symmetric(horizontal:18),
           child:_mobileSelectionBar(albums)),
-        child: collection ? AlbumPaper(
-          artwork: activeAlbumSongs?.first.artwork ?? selectedSongs.firstOrNull?.artwork,
-          child: page,
-        ) : page,
+        child: page,
       );
+      return collection ? AlbumPaper(
+        artwork: activeAlbumSongs?.first.artwork ?? selectedSongs.firstOrNull?.artwork,
+        child: navigation,
+      ) : navigation;
     },
   );
 

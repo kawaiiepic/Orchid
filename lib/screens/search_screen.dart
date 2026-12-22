@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'package:flutter/cupertino.dart' as ios;
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
+import '../widgets/browse_spotlight.dart';
 import 'package:flutter/services.dart' show TextInputAction;
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -20,6 +22,7 @@ import '../widgets/artist_artwork.dart';
 import '../widgets/orchid_style.dart';
 import '../widgets/music_category_grid.dart';
 import '../widgets/mobile_catalog_header.dart';
+import '../widgets/playlist_artwork.dart';
 import '../widgets/song_context_menu.dart';
 import '../widgets/track_duration.dart';
 import 'music_detail_pages.dart';
@@ -287,11 +290,11 @@ class _SearchScreenState extends State<SearchScreen> {
     }
   }
 
-  String _resultStatus({bool searching = false}) {
+  String? _resultStatus({bool searching = false}) {
     final count = _tracks.length + _albums.length + _artists.length +
         (_playlistsOn ? _playlists.length + _applePlaylists.length : 0);
     if (count == 0) return searching ? 'Checking other sources…' : 'No results found';
-    return '$count results';
+    return null;
   }
 
   Future<void> _finishTrackSearch(String query, int generation,
@@ -312,7 +315,7 @@ class _SearchScreenState extends State<SearchScreen> {
           ? 'Music search is temporarily unavailable. Try again.'
           : _resultStatus();
       _status = rateLimited.isEmpty ? results
-          : '$results · ${rateLimited.join(', ')} temporarily rate limited';
+          : [if (results != null) results, "${rateLimited.join(', ')} temporarily rate limited"].join(' · ');
     });
   }
 
@@ -363,12 +366,14 @@ class _SearchScreenState extends State<SearchScreen> {
           DownloadCover.track(widget.addonService.downloads, t,
             size: _mobileSearch ? 48 : 58, radius: 6,
             fallback: t.sourceId == 'orchid-library'
-                ? _savedCover(t.artworkUrl, _mobileSearch ? 48 : 58)
+                ? _savedCover(t.artworkUrl, _mobileSearch ? 48 : 58,
+                    sleeve: sleeveFallback(t.artist, t.title, t.album))
                 : AppleCover(
             artist: t.artist,
             name: t.title,
             album: t.album,
             fallbackUrl: t.artworkUrl,
+            placeholder: sleeveFallback(t.artist, t.title, t.album),
             preferredUrl: t.sourceId == 'apple-music' ? t.artworkUrl : null,
             size: _mobileSearch ? 48 : 58,
             radius: 6,
@@ -424,11 +429,13 @@ class _SearchScreenState extends State<SearchScreen> {
           aspectRatio:1,
           child:LayoutBuilder(builder:(context,constraints) =>
             album.id == null
-                ? _savedCover(album.artwork, constraints.maxWidth)
+                ? _savedCover(album.artwork, constraints.maxWidth,
+                    sleeve: sleeveFallback(album.artist, album.title))
                 : AppleCover(
               artist:album.artist,
               name:album.title,
               isAlbum:true,
+              placeholder: sleeveFallback(album.artist, album.title),
               fallbackUrl:album.artwork,
               size:constraints.maxWidth,
               radius:10,
@@ -443,8 +450,8 @@ class _SearchScreenState extends State<SearchScreen> {
   );
 
   // Local results must not trigger a new metadata lookup for each missing image.
-  Widget _savedCover(String? url, double size, {bool portrait = false}) {
-    Widget placeholder() => ColoredBox(
+  Widget _savedCover(String? url, double size, {bool portrait = false, Widget? sleeve}) {
+    Widget placeholder() => sleeve ?? ColoredBox(
       color: Theme.of(context).colorScheme.muted,
       child: Center(child: Icon(portrait ? LucideIcons.user : LucideIcons.music2)),
     );
@@ -540,10 +547,7 @@ class _SearchScreenState extends State<SearchScreen> {
     ),
   );
 
-  Widget _emptyPlaylistCover() => const OrchidGlassPanel(
-    radius:10,
-    child:Center(child:Icon(LucideIcons.listMusic,size:30)),
-  );
+  Widget _emptyPlaylistCover() => const PlaylistArtwork([]);
 
   Widget _playlistCard({
     required String title,
@@ -574,7 +578,7 @@ class _SearchScreenState extends State<SearchScreen> {
 
   Widget _playlistTile(MusicPlaylist p) => _playlistCard(
     title:p.name,
-    subtitle:'Your playlist · ${p.songs.length} songs',
+    subtitle:'${p.songs.length} ${p.songs.length == 1 ? 'song' : 'songs'}',
     image: p.songs.firstOrNull?.artwork,
     coverSong: p.songs.firstOrNull,
     onTap:()=>_playPlaylist(p),
@@ -659,7 +663,8 @@ class _SearchScreenState extends State<SearchScreen> {
 
   Widget _applePlaylistTile(Map<String,dynamic> item) => _playlistCard(
     title:item['name']?.toString() ?? 'Apple Music Playlist',
-    subtitle:'Apple Music · ${item['curator'] ?? 'Apple Music'}',
+    subtitle:item['curator']?.toString().trim().isNotEmpty == true
+        ? item['curator'].toString() : 'Apple Music',
     image:item['image']?.toString(),
     onTap:()=>_openApplePlaylist(item),
   );
@@ -695,7 +700,9 @@ class _SearchScreenState extends State<SearchScreen> {
 
   Widget _section(String title,int length) => Padding(
     padding:const EdgeInsets.fromLTRB(0,20,0,8),
-    child:OrchidSectionHeader(title:title,subtitle:'$length results'),
+    child: OrchidSectionHeader(title: title,
+      trailing: Text('$length', style: TextStyle(
+        color: Theme.of(context).colorScheme.mutedForeground, fontSize: 16))),
   );
 
   bool get _mobileSearch => MediaQuery.sizeOf(context).width < 850;
@@ -716,13 +723,32 @@ class _SearchScreenState extends State<SearchScreen> {
     SearchCategory.playlists => LucideIcons.listMusic,
   };
 
+  void _setScope(bool? local) {
+    if (local == null || local == _inLibrary) return;
+    _inLibrary = local;
+    unawaited(_search());
+  }
+
   Widget _scopePicker() => Padding(
     padding: const EdgeInsets.fromLTRB(18, 0, 18, 6),
     child: Align(
       alignment: Alignment.centerLeft,
       child: SizedBox(
         width: _mobileSearch ? double.infinity : 320,
-        child: ios.CupertinoSlidingSegmentedControl<bool>(
+        child: OrchidStyle.liquid(context) ? glass.GlassSegmentedControl(
+          segments: const [glass.GlassSegment(label: 'Catalog'),
+            glass.GlassSegment(label: 'Your Library')],
+          selectedIndex: _inLibrary ? 1 : 0,
+          onSegmentSelected: (index) => _setScope(index == 1),
+          height: 40, useOwnLayer: true, quality: glass.GlassQuality.premium,
+          settings: OrchidStyle.isPaper(context) ? OrchidStyle.libraryGlassSettings
+              : OrchidStyle.musicGlassSettings,
+          selectedTextStyle: DefaultTextStyle.of(context).style.copyWith(color: Theme.of(context).colorScheme.foreground,
+            fontSize: 15, fontWeight: FontWeight.w600),
+          unselectedTextStyle: DefaultTextStyle.of(context).style.copyWith(color: Theme.of(context).colorScheme.mutedForeground,
+            fontSize: 15, fontWeight: FontWeight.w500),
+          indicatorColor: Theme.of(context).colorScheme.primary.withValues(alpha: .16),
+        ) : ios.CupertinoSlidingSegmentedControl<bool>(
           groupValue: _inLibrary,
           backgroundColor: Theme.of(context).colorScheme.muted,
           thumbColor: Theme.of(context).colorScheme.background,
@@ -738,11 +764,7 @@ class _SearchScreenState extends State<SearchScreen> {
                   )),
               ),
           },
-          onValueChanged: (local) {
-            if (local == null || local == _inLibrary) return;
-            _inLibrary = local;
-            unawaited(_search());
-          },
+          onValueChanged: _setScope,
         ),
       ),
     ),
@@ -751,23 +773,23 @@ class _SearchScreenState extends State<SearchScreen> {
   Widget _iosSearchBar() {
     final scheme = Theme.of(context).colorScheme;
     return Row(children: [
-      Expanded(child: ios.CupertinoSearchTextField(
+      Expanded(child: BrowseGlass(child: ios.CupertinoSearchTextField(
         controller: _controller,
         focusNode: _searchFocus,
         autocorrect: false,
         cursorColor: scheme.primary,
         itemColor: scheme.mutedForeground,
-        backgroundColor: scheme.muted,
-        borderRadius: BorderRadius.circular(15),
+        backgroundColor: const Color(0x00000000),
+        borderRadius: BorderRadius.circular(25),
         prefixInsets: const EdgeInsetsDirectional.only(start: 12),
         suffixInsets: const EdgeInsetsDirectional.only(end: 10),
-        padding: const EdgeInsetsDirectional.fromSTEB(8, 12, 6, 12),
+        padding: const EdgeInsetsDirectional.fromSTEB(8, 14, 6, 14),
         placeholder: _inLibrary ? 'Search your library' : 'Songs, artists, albums, and more',
         placeholderStyle: TextStyle(fontSize: 17, color: scheme.mutedForeground),
         style: TextStyle(fontSize: 17, color: scheme.foreground),
         onChanged: _onQueryChanged,
         onSubmitted: (_) => _submitSearch(),
-      )),
+      ))),
       if (_searchFocus.hasFocus)
         ios.CupertinoButton(
           padding: const EdgeInsetsDirectional.only(start: 12),
@@ -856,7 +878,7 @@ class _SearchScreenState extends State<SearchScreen> {
   );
 
   Widget _categoryChips() => SizedBox(
-    height: 43,
+    height: 48,
     child: ListView(
       scrollDirection: Axis.horizontal,
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
@@ -875,13 +897,15 @@ class _SearchScreenState extends State<SearchScreen> {
                   borderRadius: BorderRadius.circular(16),
                 ),
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(_categoryIcon(category), size: 13,
-                    color: category == _category
-                      ? Theme.of(context).colorScheme.primaryForeground : Theme.of(context).colorScheme.mutedForeground),
-                  const SizedBox(width: 5),
+                  if (!OrchidStyle.isIOS) ...[
+                    Icon(_categoryIcon(category), size: 13,
+                      color: category == _category
+                        ? Theme.of(context).colorScheme.primaryForeground : Theme.of(context).colorScheme.mutedForeground),
+                    const SizedBox(width: 5),
+                  ],
                   Text(_categoryLabel(category),
                     style: TextStyle(
-                      fontSize: 13,
+                      fontSize: 15,
                       fontWeight: category == _category
                         ? FontWeight.w600 : FontWeight.w500,
                       color: category == _category
@@ -946,28 +970,22 @@ class _SearchScreenState extends State<SearchScreen> {
         ),
       ]),
       const SizedBox(height: 4),
-      Container(
-        clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.muted,
-          borderRadius: BorderRadius.circular(14),
-        ),
-        child: Column(children: [
+      Column(children: [
           for (var i = 0; i < count; i++) ...[
             Row(children: [
               Expanded(child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: () => _selectRecent(_recentSearches[i]),
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 14, 4, 14),
+                  padding: const EdgeInsets.fromLTRB(0, 9, 4, 9),
                   child: Row(children: [
                     Container(
                       height: 36, width: 36,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: Theme.of(context).colorScheme.background,
+                        color: Theme.of(context).colorScheme.muted,
                       ),
-                      child: Icon(LucideIcons.history,
+                      child: Icon(ios.CupertinoIcons.clock,
                         size: 17, color: Theme.of(context).colorScheme.mutedForeground),
                     ),
                     const SizedBox(width: 13),
@@ -987,12 +1005,11 @@ class _SearchScreenState extends State<SearchScreen> {
               ),
             ]),
             if (i < count - 1)
-              Padding(padding: const EdgeInsets.only(left: 65),
+              Padding(padding: const EdgeInsets.only(left: 49),
                 child: SizedBox(height: .5,
                   child: ColoredBox(color: Theme.of(context).colorScheme.border))),
           ],
         ]),
-      ),
     ]),
   );
   }
@@ -1029,15 +1046,26 @@ class _SearchScreenState extends State<SearchScreen> {
    );
   }
 
+  Widget _emptySearch(String title, String detail, IconData icon) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 45),
+    child: Column(children: [
+      Icon(icon, size: 46, color: Theme.of(context).colorScheme.mutedForeground),
+      const SizedBox(height: 14),
+      Text(title, textAlign: TextAlign.center, style: const TextStyle(
+        fontSize: 22, fontWeight: FontWeight.w700, letterSpacing: -.45)),
+      const SizedBox(height: 6),
+      Text(detail, textAlign: TextAlign.center,
+        style: TextStyle(fontSize: 16, color: Theme.of(context).colorScheme.mutedForeground)),
+    ]),
+  );
+
   List<Widget> _results() {
     final query = _controller.text.trim();
     if (query.isEmpty) {
       if (!_inLibrary || _recentSearches.isNotEmpty) return const [];
       return [
-        Padding(
-          padding: const EdgeInsets.all(20),
-          child: const Text('Search saved music, playlists, and downloads.').muted(),
-        ),
+        _emptySearch('Search Your Library', 'Find songs, artists, albums, playlists, and downloads.',
+          ios.CupertinoIcons.music_albums),
       ];
     }
     final local = _inLibrary
@@ -1054,10 +1082,17 @@ class _SearchScreenState extends State<SearchScreen> {
         (_artistsOn ? artists.length : 0) +
         (_playlistsOn ? playlists.length : 0);
     final status = _inLibrary
-        ? (count == 0 ? 'No matches in your library' : '$count ${count == 1 ? "result" : "results"}')
+        ? (count == 0 ? 'No matches in your library' : null)
         : _status;
+    if (status == 'No matches in your library' || status == 'No results found') {
+      return [
+        _emptySearch(status!, 'Try a different title or artist.', ios.CupertinoIcons.search),
+        if (_inLibrary) Center(child: OrchidAdaptiveControls.button(
+          onPressed: () => _setScope(false), child: const Text('Search Catalog'))),
+      ];
+    }
     return [
-      if(status!=null)
+      if (status != null)
         Padding(padding:const EdgeInsets.symmetric(horizontal:20,vertical:6),
           child:Align(alignment:Alignment.centerLeft,
             child:Text(status).small().muted())),

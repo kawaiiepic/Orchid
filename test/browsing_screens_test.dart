@@ -131,8 +131,8 @@ void main() {
     }
   });
 
-  for (final width in [390.0, 393.0, 1120.0]) {
-    final ios = width == 393;
+  for (final width in [320.0, 390.0, 393.0, 1120.0]) {
+    final ios = width == 393 || width == 320;
     testWidgets('music shelves and search fit a $width viewport',
         (tester) async {
       SharedPreferences.setMockInitialValues({
@@ -145,12 +145,28 @@ void main() {
               : TargetPlatform.android;
       addTearDown(() => debugDefaultTargetPlatformOverride = null);
       tester.view.devicePixelRatio = 1;
-      tester.view.physicalSize = Size(width, 844);
+      tester.view.physicalSize = Size(width, width == 320 ? 568 : 844);
       addTearDown(tester.view.resetDevicePixelRatio);
       addTearDown(tester.view.resetPhysicalSize);
       tester.platformDispatcher.platformBrightnessTestValue =
-          width > 850 ? Brightness.light : Brightness.dark;
+          width > 850 || width == 320 ? Brightness.light : Brightness.dark;
       addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+      if (_out.isNotEmpty) {
+        // Optional local sample covers keep the screenshot pass network-free.
+        await tester.runAsync(() async {
+          for (final (index, song) in _songs.indexed) {
+            final file = File('$_out/art/$index.jpg');
+            if (!file.existsSync()) continue;
+            final bytes = await file.readAsBytes();
+            final decoded = await decodeImageFromList(bytes);
+            final provider = NetworkImage(song['image']!);
+            imageCache.putIfAbsent(
+                provider,
+                () => OneFrameImageStreamCompleter(
+                    Future.value(ImageInfo(image: decoded))));
+          }
+        });
+      }
       final account = _Account()..username = 'Sam';
       final library = MusicLibrary()
         ..playlists.add(MusicPlaylist(id: 'one', name: 'Evening drive', songs: [
@@ -164,11 +180,7 @@ void main() {
       addTearDown(scroll.dispose);
       addTearDown(player.dispose);
       final boundary = GlobalKey();
-      Future<void> show(String label, Widget page) async {
-        await tester.pumpWidget(OrchidApp(
-            home:
-                RepaintBoundary(key: boundary, child: Scaffold(child: page))));
-        await tester.pumpAndSettle();
+      Future<void> snapshot(String label) async {
         expect(tester.takeException(), isNull);
         if (_out.isNotEmpty) {
           await tester.runAsync(() async {
@@ -181,6 +193,14 @@ void main() {
             image.dispose();
           });
         }
+      }
+
+      Future<void> show(String label, Widget page) async {
+        await tester.pumpWidget(OrchidApp(
+            home:
+                RepaintBoundary(key: boundary, child: Scaffold(child: page))));
+        await tester.pumpAndSettle();
+        await snapshot(label);
       }
 
       await show(
@@ -207,7 +227,15 @@ void main() {
       expect(find.text('Made For You'), findsOneWidget);
       expect(find.text('Favorites Mix'), findsOneWidget);
       expect(find.text('Something different'), findsNothing);
+      if (width == 320) {
+        scroll.jumpTo(230);
+        await tester.pumpAndSettle();
+      }
       expect(find.byIcon(LucideIcons.circleArrowDown), findsOneWidget);
+      if (width == 320) {
+        scroll.jumpTo(0);
+        await tester.pumpAndSettle();
+      }
       if (ios) {
         expect(find.byType(CupertinoSliverRefreshControl, skipOffstage: false),
             findsOneWidget);
@@ -251,6 +279,12 @@ void main() {
       expect(find.text('Browse Categories'), findsOneWidget);
       if (ios) {
         expect(find.byType(CupertinoSearchTextField), findsOneWidget);
+        await tester.tap(find.text('Your Library').first);
+        await tester.pumpAndSettle();
+        expect(find.text('Search Your Library'), findsOneWidget);
+        await snapshot('library-search');
+        await tester.tap(find.text('Catalog').first);
+        await tester.pumpAndSettle();
         await tester.enterText(find.byType(EditableText), 'cancel me');
         await tester.pump();
         await tester.tap(find.text('Cancel'));
@@ -260,16 +294,25 @@ void main() {
       }
       await tester.enterText(find.byType(EditableText), 'night');
       await tester.pump();
-      await tester.ensureVisible(find.text('Playlists'));
+      if (find.text('Playlists').evaluate().isEmpty) {
+        await tester.drag(find.text('All'), const Offset(-240, 0));
+        await tester.pumpAndSettle();
+      }
+      await tester.ensureVisible(find.text('Playlists').first);
       await tester.pump();
-      await tester.tap(find.text('Playlists'));
+      await tester.tap(find.text('Playlists').first);
       await tester.pumpAndSettle();
+      await snapshot('playlist-results');
       await tester.tap(find.text('Night songs'));
       await tester.pumpAndSettle();
       expect(find.byIcon(LucideIcons.circleArrowDown), findsOneWidget);
       downloads.removeTestSong();
       await tester.pump();
       expect(find.byIcon(LucideIcons.circleArrowDown), findsNothing);
+      if (width == 320) {
+        await tester.dragFrom(const Offset(170, 438), const Offset(0, -290));
+        await tester.pumpAndSettle();
+      }
       await tester.ensureVisible(find.text('Paper Wings'));
       await tester.pump();
       await tester.tap(find.text('Paper Wings'));

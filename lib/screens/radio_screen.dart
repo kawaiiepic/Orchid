@@ -1,3 +1,4 @@
+import '../widgets/feature_artwork.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 import '../widgets/orchid_adaptive_controls.dart';
@@ -135,7 +136,9 @@ class _RadioScreenState extends State<RadioScreen> {
       if (mounted && id == generation) {
         setState(() {
           loading = false;
-          error = e.toString();
+          error = e is StateError
+              ? e.message
+              : 'Couldn’t start this station. Check your connection.';
         });
       }
     }
@@ -144,7 +147,13 @@ class _RadioScreenState extends State<RadioScreen> {
   @override
   Widget build(BuildContext context) {
     final mobile = MediaQuery.sizeOf(context).width < 850;
-    final edge = mobile ? 20.0 : 24.0;
+    final edge = mobile ? 18.0 : 24.0;
+    final stations = choices[type]!;
+    final featured = loading && choice != null
+        ? choice!
+        : stations[
+            DateTime.now().toUtc().difference(DateTime.utc(2020)).inDays %
+                stations.length];
     return ListView(
         padding: EdgeInsets.fromLTRB(
             edge,
@@ -165,7 +174,7 @@ class _RadioScreenState extends State<RadioScreen> {
               barHeight: 44,
               tabPadding: EdgeInsets.zero,
               labelFontSize: 14,
-              glowOpacity: 0,
+              glowOpacity: .12,
               selectedLabelColor: Theme.of(context).colorScheme.primary,
               unselectedLabelColor: Theme.of(context).colorScheme.foreground,
               indicatorColor: Theme.of(context)
@@ -189,7 +198,14 @@ class _RadioScreenState extends State<RadioScreen> {
                   OrchidAdaptiveControls.button(
                       onPressed: () => _changeType(label), child: Text(label)),
             ]),
-          const SizedBox(height: 20),
+          const SizedBox(height: 16),
+          MusicFeatureHeader(
+              art: FeatureArt.broadcast,
+              label: loading ? 'Starting station' : 'Station of the day',
+              title: '$featured Radio',
+              busy: loading && choice == featured,
+              onPlay: loading ? null : () => _start(featured)),
+          const SizedBox(height: 22),
           if (error != null) ...[
             Text(error!,
                 style: TextStyle(

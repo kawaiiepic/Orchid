@@ -1,3 +1,4 @@
+import '../widgets/feature_artwork.dart';
 import '../widgets/download_status.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 import '../models/addon.dart';
@@ -54,6 +55,7 @@ class _MixBuilderScreenState extends State<MixBuilderScreen> {
 
   Future<void> _buildMix() async {
     if (_busy) return;
+    FocusManager.instance.primaryFocus?.unfocus();
     final seeds = _input.text
         .split(',')
         .map((s) => s.trim())
@@ -138,36 +140,20 @@ class _MixBuilderScreenState extends State<MixBuilderScreen> {
         padding:
             EdgeInsets.fromLTRB(20, 18, 20, bottom == 0 ? 120 : bottom + 22),
         children: [
-          const Text('Mix Builder', style: OrchidStyle.heading),
-          const SizedBox(height: 8),
-          const Text(
-                  'Blend up to three artists or genres. Separate them with commas.')
-              .muted(),
+          const MusicFeatureHeader(
+              art: FeatureArt.mix, title: 'Mix Builder', label: 'Your own mix'),
           const SizedBox(height: 22),
+          const OrchidSectionHeader(
+              title: 'Artists or genres',
+              subtitle: 'Enter up to three, separated by commas.'),
           OrchidAdaptiveControls.input(context,
               controller: _input,
               enabled: !_busy,
               onSubmitted: (_) => _buildMix(),
               placeholder: 'Jazz, soul, bossa nova'),
           const SizedBox(height: 16),
-          Wrap(spacing: 8, runSpacing: 10, children: [
-            for (final label in [
-              'Dream pop, indie',
-              'Jazz, soul',
-              'House, disco'
-            ])
-              OrchidAdaptiveControls.button(
-                  onPressed: _busy
-                      ? null
-                      : () {
-                          _input.text = label;
-                          _buildMix();
-                        },
-                  child: Text(label)),
-          ]),
-          const SizedBox(height: 20),
-          Align(
-              alignment: Alignment.centerLeft,
+          SizedBox(
+              width: double.infinity,
               child: OrchidAdaptiveControls.button(
                   prominent: true,
                   onPressed: _busy ? null : _buildMix,
@@ -175,10 +161,53 @@ class _MixBuilderScreenState extends State<MixBuilderScreen> {
                     if (_busy)
                       const OrchidLoadingIndicator()
                     else
-                      const Icon(LucideIcons.shuffle, size: 17),
+                      const Icon(LucideIcons.shuffle, size: 18),
                     const SizedBox(width: 9),
                     Text(_busy ? 'Working…' : 'Build mix')
                   ]))),
+          if (_mix.isEmpty && !_busy) ...[
+            const SizedBox(height: 24),
+            const OrchidSectionHeader(title: 'Try a blend', titleSize: 22),
+            OrchidGlassPanel(
+                radius: 22,
+                transparentOnDesktop: false,
+                child: Column(children: [
+                  for (final (i, label) in [
+                    'Dream pop, indie',
+                    'Jazz, soul',
+                    'House, disco'
+                  ].indexed)
+                    Semantics(
+                        button: true,
+                        child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () {
+                              _input.text = label;
+                              _buildMix();
+                            },
+                            child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 14, vertical: 10),
+                                child: Row(children: [
+                                  FeatureArtwork(
+                                      [
+                                        FeatureArt.profile,
+                                        FeatureArt.favorites,
+                                        FeatureArt.mix
+                                      ][i],
+                                      radius: 10,
+                                      child:
+                                          const SizedBox.square(dimension: 46)),
+                                  const SizedBox(width: 13),
+                                  Expanded(
+                                      child: Text(label,
+                                          style: const TextStyle(
+                                              fontWeight: FontWeight.w600,
+                                              fontSize: 16))),
+                                  const Icon(LucideIcons.shuffle, size: 18),
+                                ])))),
+                ])),
+          ],
           if (_message != null)
             Padding(
                 padding: const EdgeInsets.only(top: 16),

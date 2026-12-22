@@ -1,5 +1,6 @@
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 import 'orchid_style.dart';
+import 'catalog_surfaces.dart';
 
 /// Shared, responsive header for album, artist, and song detail pages.
 class OrchidDetailHeader extends StatelessWidget {
@@ -30,13 +31,13 @@ class OrchidDetailHeader extends StatelessWidget {
             return Column(children: [
               SizedBox.square(
                   dimension: (constraints.maxWidth * .74).clamp(0.0, 340.0),
-                  child: ClipRRect(
-                      borderRadius: BorderRadius.circular(12), child: artwork)),
+                  child: CatalogSleeve(elevated: true, child: artwork)),
               const SizedBox(height: 16),
               Text(title,
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                      fontSize: 24,
+                      fontSize: 27,
+                      letterSpacing: -.55,
                       height: 1.1,
                       color: Theme.of(context).colorScheme.foreground,
                       fontWeight: FontWeight.w700)),

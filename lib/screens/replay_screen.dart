@@ -1,3 +1,6 @@
+import '../widgets/browse_spotlight.dart' show sleeveFallback;
+import 'package:flutter/cupertino.dart' as cu;
+import '../widgets/feature_artwork.dart';
 import '../services/downloads.dart';
 import '../services/music_library.dart';
 import '../widgets/download_status.dart';
@@ -190,6 +193,7 @@ class _ReplayScreenState extends State<ReplayScreen> {
         artist: artist,
         name: name,
         isAlbum: albums,
+        placeholder: sleeveFallback(artist, name, item['album']?.toString()),
         fallbackUrl: item['image']?.toString(),
         size: size,
         radius: albums ? 10 : 7,
@@ -201,8 +205,7 @@ class _ReplayScreenState extends State<ReplayScreen> {
         album: item['album']?.toString());
     final store = widget.downloads;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(title).large().semiBold(),
-      const SizedBox(height: 12),
+      OrchidSectionHeader(title: title),
       if (artists || albums)
         SizedBox(
             height: 190,
@@ -287,6 +290,34 @@ class _ReplayScreenState extends State<ReplayScreen> {
     ]);
   }
 
+  Future<void> _pickPeriod(List<int> years) async {
+    final options = <(int, int)>[
+      for (final y in years) ...[
+        (y, 0),
+        for (int m = 12; m > 0; m--)
+          if (availablePeriods.contains('$y-${m.toString().padLeft(2, '0')}'))
+            (y, m),
+      ],
+    ];
+    final picked = await cu.showCupertinoModalPopup<(int, int)>(
+        context: context,
+        builder: (context) => cu.CupertinoActionSheet(
+              title: const Text('Listening period'),
+              actions: [
+                for (final (y, m) in options)
+                  cu.CupertinoActionSheetAction(
+                      isDefaultAction: year == y && month == m,
+                      onPressed: () => Navigator.pop(context, (y, m)),
+                      child:
+                          Text(m == 0 ? 'Full year · $y' : '${months[m]} $y'))
+              ],
+              cancelButton: cu.CupertinoActionSheetAction(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Cancel')),
+            ));
+    if (mounted && picked != null) _select(picked.$1, picked.$2);
+  }
+
   @override
   Widget build(BuildContext context) {
     final stats = _map(data?['stats']);
@@ -307,56 +338,32 @@ class _ReplayScreenState extends State<ReplayScreen> {
         padding: EdgeInsets.fromLTRB(24, 24 + MediaQuery.paddingOf(context).top,
             24, 24 + OrchidStyle.playerClearance(context)),
         children: [
-          const OrchidHero(
-            eyebrow: 'Made for You',
-            title: 'Replay',
-            description:
-                'Your listening story, month by month and year by year.',
-            icon: LucideIcons.audioLines,
-          ),
-          const SizedBox(height: 6),
-          const Text('Choose your year').small().muted(),
-          const SizedBox(height: 8),
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            for (final y in sortedYears)
-              if (y == year)
-                OrchidAdaptiveControls.button(
-                    prominent: true,
-                    onPressed: () => _select(y, month),
-                    child: Text('$y'))
-              else
-                OrchidAdaptiveControls.button(
-                    onPressed: () => _select(y, month), child: Text('$y')),
+          MusicFeatureHeader(
+              art: FeatureArt.replay,
+              title: 'Replay',
+              label: isAnnual ? '$year in music' : '${months[month]} $year'),
+          const SizedBox(height: 22),
+          Row(children: [
+            const Expanded(
+                child: Text('Listening',
+                    style: TextStyle(
+                        fontSize: 23,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -.65))),
+            if (periods.isNotEmpty)
+              OrchidAdaptiveControls.button(
+                  onPressed: () => _pickPeriod(sortedYears),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Text(isAnnual
+                        ? '$year'
+                        : '${months[month].substring(0, 3)} $year'),
+                    const SizedBox(width: 6),
+                    const Icon(cu.CupertinoIcons.chevron_down, size: 12),
+                  ])),
           ]),
-          const SizedBox(height: 16),
-          const Text('Choose a period').small().muted(),
-          const SizedBox(height: 8),
-          Wrap(spacing: 7, runSpacing: 8, children: [
-            for (var m = 0; m < months.length; m++)
-              if (m == 0 ||
-                  periods.contains('$year-${m.toString().padLeft(2, '0')}'))
-                if (m == month)
-                  OrchidAdaptiveControls.button(
-                      prominent: true,
-                      onPressed: () => _select(year, m),
-                      child: Text(m == 0 ? 'Full year' : months[m]))
-                else
-                  OrchidAdaptiveControls.button(
-                      onPressed: () => _select(year, m),
-                      child: Text(m == 0 ? 'Full year' : months[m])),
-          ]),
-          const SizedBox(height: 24),
-          Text(isAnnual ? '$year in music' : '${months[month]} $year')
-              .x2Large()
-              .semiBold(),
-          const SizedBox(height: 6),
-          const Text(
-                  'Based on plays recorded by Orchid. Dates use UTC. Offline plays count when synced.')
-              .small()
-              .muted(),
-          const SizedBox(height: 18),
+          const SizedBox(height: 14),
           if (loading)
-            const Center(child: Text('Loading…'))
+            const Center(child: OrchidLoadingIndicator())
           else if (error != null) ...[
             Text(error!).small(),
             const SizedBox(height: 10),
@@ -380,45 +387,30 @@ class _ReplayScreenState extends State<ReplayScreen> {
                     (seconds / 3600).toStringAsFixed(1), LucideIcons.clock),
               ]);
             }),
-            const SizedBox(height: 10),
-            Text('${_number(stats['timedPlays'])} of ${_number(stats['plays'])} plays include a duration. Listening time is estimated from full track lengths.')
-                .xSmall()
-                .muted(),
-            const SizedBox(height: 22),
-            if (!isAnnual) ...[
-              const Text('Compared with the previous month').large().semiBold(),
-              const SizedBox(height: 10),
-              OrchidGlassPanel(
-                radius: 16,
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(difference == 0
-                                ? 'No change'
-                                : difference > 0
-                                    ? 'More listening time'
-                                    : 'Less listening time')
-                            .semiBold(),
-                        const SizedBox(height: 4),
-                        Text('${difference > 0 ? '+' : ''}${(difference / 3600).toStringAsFixed(1)} estimated hours')
-                            .large(),
-                        Text('Previous month: ${(previousSeconds / 3600).toStringAsFixed(1)} h · Selected month: ${(seconds / 3600).toStringAsFixed(1)} h')
-                            .small()
-                            .muted(),
-                        if (previousSeconds > 0)
-                          Text('${difference >= 0 ? '+' : ''}${(difference * 100 / previousSeconds).toStringAsFixed(1)}% versus last month')
-                              .small()
-                              .muted(),
-                      ]),
-                ),
-              ),
-              const SizedBox(height: 25),
+            if (!isAnnual && previousSeconds > 0) ...[
+              const SizedBox(height: 16),
+              Row(children: [
+                Icon(
+                    difference > 0
+                        ? cu.CupertinoIcons.arrow_up_right
+                        : difference < 0
+                            ? cu.CupertinoIcons.arrow_down_right
+                            : cu.CupertinoIcons.minus,
+                    size: 18),
+                const SizedBox(width: 8),
+                Expanded(
+                    child: Text(difference == 0
+                            ? 'Same listening time as last month'
+                            : '${(difference.abs() / 3600).toStringAsFixed(1)} h ${difference > 0 ? 'more' : 'less'} than last month · ${(100 * difference.abs() / previousSeconds).toStringAsFixed(0)}%')
+                        .small()),
+              ]),
             ],
+            const SizedBox(height: 24),
             _ranking('Top songs', _items('topSongs')),
-            _ranking('Top artists', _items('topArtists'), artists: true),
-            _ranking('Top albums', _items('topAlbums'), albums: true),
+            if (_items('topArtists').isNotEmpty)
+              _ranking('Top artists', _items('topArtists'), artists: true),
+            if (_items('topAlbums').isNotEmpty)
+              _ranking('Top albums', _items('topAlbums'), albums: true),
             if (_items('topGenres').isEmpty) ...[
               const Text('Top genres').large().semiBold(),
               const SizedBox(height: 8),
@@ -427,6 +419,10 @@ class _ReplayScreenState extends State<ReplayScreen> {
                   .muted(),
             ] else
               _ranking('Top genres', _items('topGenres'), genres: true),
+            const SizedBox(height: 20),
+            Text('Hours are estimated from ${_number(stats['timedPlays'])} plays with track lengths. Offline plays count when synced. Dates use UTC.')
+                .xSmall()
+                .muted(),
             const SizedBox(height: 25),
           ],
         ]);

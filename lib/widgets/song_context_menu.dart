@@ -1,3 +1,4 @@
+import 'player_glass.dart';
 import 'download_status.dart';
 import '../services/playback_failure.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
@@ -341,7 +342,7 @@ class _SongActionPanelState extends State<_SongActionPanel> {
   Widget build(BuildContext context) => widget.mobileSheet
       ? _mobilePanelBody()
       : OrchidGlassPanel(
-          radius: 17,
+          radius: 23,
           transparentOnDesktop: false,
           child: _panelBody(),
         );
@@ -428,17 +429,16 @@ class _SongActionPanelState extends State<_SongActionPanel> {
   }
 
   Widget _mobileSection(String title) => Padding(
-    padding: const EdgeInsets.fromLTRB(22, 21, 22, 10),
+    padding: const EdgeInsets.fromLTRB(12, 21, 12, 8),
     child: Text(title, style: const TextStyle(
-      fontSize: 12, fontWeight: FontWeight.w600,
+      fontSize: 14, fontWeight: FontWeight.w600,
       color: OrchidStyle.musicSecondary,
     )),
   );
 
-  Widget _mobileDivider() => const Padding(
-    padding: EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-    child: SizedBox(height: 1,
-      child: ColoredBox(color: Color(0x335F5364))),
+  Widget _actionGroup(List<Widget> actions) => PlayerGlass(
+    radius: 22,
+    child: Column(mainAxisSize: MainAxisSize.min, children: actions),
   );
 
   Widget _mobileRow(String label, IconData icon, VoidCallback action, {
@@ -447,7 +447,7 @@ class _SongActionPanelState extends State<_SongActionPanel> {
     behavior: HitTestBehavior.opaque,
     onTap: action,
     child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 15),
+      padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 14),
       child: Row(children: [
         SizedBox(width: 28, child: Icon(icon,
           size: 21, color: const Color(0xFFE5DDEB))),
@@ -465,12 +465,8 @@ class _SongActionPanelState extends State<_SongActionPanel> {
       VoidCallback action) => Expanded(child: GestureDetector(
     behavior: HitTestBehavior.opaque,
     onTap: action,
-    child: Container(
+    child: PlayerGlass(radius: 21, child: SizedBox(
       height: 78,
-      decoration: BoxDecoration(
-        color: const Color(0x1FFFFFFF),
-        borderRadius: BorderRadius.circular(17),
-      ),
       child: Column(mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Icon(icon, size: 25, color: const Color(0xFFF5EDF9)),
@@ -479,7 +475,7 @@ class _SongActionPanelState extends State<_SongActionPanel> {
             fontSize: 14, fontWeight: FontWeight.w600,
             color: Color(0xFFF5EDF9))),
         ]),
-    ),
+    )),
   ));
 
   Widget _mobilePanelBody() => ListenableBuilder(
@@ -557,8 +553,8 @@ class _SongActionPanelState extends State<_SongActionPanel> {
             _mobileQuickAction('Playlist', LucideIcons.listMusic,
               _openPlaylistSubmenu),
           ]),
-          const SizedBox(height: 22),
-          if (_showMobilePlaylists) ...[
+          const SizedBox(height: 14),
+          if (_showMobilePlaylists) _actionGroup([
             _mobileRow('Back to actions', LucideIcons.arrowLeft,
               () => setState(() => _showMobilePlaylists = false)),
             for (final playlist in widget.library.visiblePlaylists)
@@ -571,7 +567,8 @@ class _SongActionPanelState extends State<_SongActionPanel> {
                 _showMobilePlaylists = false;
                 _creating = true;
               })),
-          ] else ...[
+          ]) else ...[
+            _actionGroup([
             _mobileRow('Play', LucideIcons.play, _playNow),
             _downloadAction(),
             _mobileRow('Play Next', LucideIcons.listPlus, () {
@@ -599,14 +596,16 @@ class _SongActionPanelState extends State<_SongActionPanel> {
                 widget.library.removeFromPlaylist(widget.playlist!, _saved);
                 widget.dismiss();
               }),
-            _mobileDivider(),
+            ]),
             _mobileSection('Playback'),
+            _actionGroup([
             _mobileRow('View Song & Lyrics', LucideIcons.music2,
               _openSongDetails, trailing: true),
             _mobileRow('Find Playback Sources', LucideIcons.search,
               _openSongDetails, trailing: true),
-            _mobileDivider(),
+            ]),
             _mobileSection('Explore'),
+            _actionGroup([
             _mobileRow('Go to Artist', LucideIcons.user, () {
               openArtistPage(context,
                 artist: widget.track.artist,
@@ -629,6 +628,7 @@ class _SongActionPanelState extends State<_SongActionPanel> {
               }, trailing: true),
             _mobileRow('Start Radio', LucideIcons.radio,
               _startSongRadio),
+            ]),
           ],
           if (_error != null) Padding(
             padding: const EdgeInsets.symmetric(
@@ -667,8 +667,21 @@ class _SongActionPanelState extends State<_SongActionPanel> {
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(14, 8, 14, 7),
-            child: Text(widget.track.title, maxLines: 1,
-              overflow: TextOverflow.ellipsis).semiBold(),
+            child: Row(children: [
+              DownloadCover.track(widget.player.addonService.downloads, widget.track,
+                size: 40, radius: 9, fallback: AppleCover(
+                  artist: widget.track.artist, name: widget.track.title,
+                  album: widget.track.album, fallbackUrl: widget.track.artworkUrl,
+                  size: 40, radius: 9)),
+              const SizedBox(width: 10),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(widget.track.title, maxLines: 1,
+                    overflow: TextOverflow.ellipsis).semiBold(),
+                  Text(widget.track.artist, maxLines: 1,
+                    overflow: TextOverflow.ellipsis).small().muted(),
+                ])),
+            ]),
           ),
           if (widget.showViewSong)
           _action('View Song', LucideIcons.info, () {

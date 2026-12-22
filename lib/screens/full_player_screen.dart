@@ -1,3 +1,4 @@
+import '../widgets/player_glass.dart';
 import '../widgets/download_status.dart';
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
@@ -222,14 +223,14 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
         if (showSearch)
           Align(
             alignment: Alignment.centerRight,
-            child: GhostButton(
+            child: PlayerGlass(child: GhostButton(
               onPressed: widget.player.current == null ? null : _findLyrics,
               child: const Row(mainAxisSize: MainAxisSize.min, children: [
                 Icon(LucideIcons.search, size: 16),
                 SizedBox(width: 8),
                 Text('Search lyrics', style: TextStyle(fontSize: 14)),
               ]),
-            ),
+            )),
           ),
         Expanded(
           child: AnimatedSwitcher(
@@ -538,7 +539,7 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
                                                 ? CupertinoIcons.pause_fill
                                                 : CupertinoIcons.play_fill,
                                             widget.player.togglePlayPause,
-                                            46, widget.player.player.playing ? 'Pause' : 'Play'),
+                                            36, widget.player.player.playing ? 'Pause' : 'Play', primary: true),
                                       _mobileTransport(
                                           CupertinoIcons.forward_fill,
                                           widget.player.hasNext
@@ -565,11 +566,10 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
     );
   }
 
-  Widget _mobileBadge(IconData icon) => Container(
-    width: 33, height: 33,
-    decoration: const BoxDecoration(color: Color(0x24FFFFFF), shape: BoxShape.circle),
+  Widget _mobileBadge(IconData icon) => PlayerGlass(
+    radius: 18, child: SizedBox.square(dimension: 36,
     child: Icon(icon, size: 17, color: icon == CupertinoIcons.star_fill
-        ? OrchidStyle.musicAccent : OrchidStyle.musicText),
+        ? OrchidStyle.musicAccent : OrchidStyle.musicText)),
   );
 
   Widget _mobileSquareCover(TrackResult? track, double size) => Align(
@@ -578,9 +578,11 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
       key: const ValueKey('mobile-square-cover'),
       width: size, height: size,
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(14),
-        boxShadow: const [BoxShadow(color: Color(0x55000000),
-          blurRadius: 26, offset: Offset(0, 12))],
+        borderRadius: BorderRadius.circular(19),
+        boxShadow: const [
+          BoxShadow(color: Color(0x66000000), blurRadius: 32, offset: Offset(0, 16)),
+          BoxShadow(color: Color(0x33000000), blurRadius: 5, offset: Offset(0, 2)),
+        ],
       ),
       clipBehavior: Clip.antiAlias,
       child: Stack(fit: StackFit.expand, children: [
@@ -657,23 +659,30 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
 
   Widget _mobileEmptyArtwork() => PlayerArtworkFallback(widget.player.current);
 
-  Widget _mobileTransport(IconData icon, VoidCallback? action, double size, String label) =>
-      Semantics(button: true, label: label, enabled: action != null, child: GestureDetector(
+  Widget _mobileTransport(IconData icon, VoidCallback? action, double size,
+      String label, {bool primary = false}) {
+    final glyph = Icon(icon, size: size, color: action == null
+        ? const Color(0x77FFFFFF) : const Color(0xFFF9F5F8));
+    return Semantics(
+      button: true, label: label, enabled: action != null,
+      child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: action,
         child: SizedBox(
-          width: size + 28,
+          width: primary ? 74 : size + 28,
           height: 74,
-          child: Center(
-              child: Icon(icon,
-                  size: size,
-                  color: action == null
-                      ? const Color(0x77FFFFFF)
-                      : const Color(0xFFF9F5F8))),
+          child: Center(child: primary
+              ? PlayerGlass(radius: 35, child: SizedBox.square(
+                  dimension: 70, child: Center(child: Padding(
+                    padding: EdgeInsets.only(left: icon == CupertinoIcons.play_fill ? 4 : 0),
+                    child: glyph))))
+              : glyph),
         ),
-      ));
+      ),
+    );
+  }
 
-  Widget _playerActions() => Row(children: [
+  Widget _playerActions() => PlayerGlass(child: Row(children: [
     _playerAction(LucideIcons.messageSquareQuote, 'Lyrics', () => setState(() {
       _mobileLyrics = !_mobileLyrics;
       _mobileQueue = false;
@@ -685,7 +694,7 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
       _mobileQueue = !_mobileQueue;
       _mobileLyrics = false;
     }), selected: _mobileQueue),
-  ]);
+  ]));
 
   Widget _playerAction(IconData icon, String label, VoidCallback action,
       {bool? selected}) {
@@ -703,14 +712,16 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
           onTap: action,
           child: SizedBox(
             height: 48,
-            child: Center(child: Container(
-              width: 36, height: 36,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              margin: const EdgeInsets.all(4),
               decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: active ? const Color(0xBFFFFFFF) : null,
+                borderRadius: BorderRadius.circular(21),
+                color: active ? const Color(0xE6FFFFFF) : const Color(0x00FFFFFF),
               ),
               child: Icon(icon, size: 21, color: active ? OrchidStyle.ink : color),
-            )),
+            ),
           ),
         ),
       ),
@@ -830,10 +841,16 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
           {double size = 20, bool selected = false}) =>
       Tooltip(
         tooltip: (context) => TooltipContainer(child: Text(label)),
-        child: IconButton(
-          variance: selected ? ButtonVariance.secondary : ButtonVariance.ghost,
-          onPressed: action,
-          icon: Icon(icon, size: size),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          decoration: BoxDecoration(
+            color: selected ? const Color(0xEAFFFFFF) : const Color(0x00FFFFFF),
+            shape: BoxShape.circle,
+          ),
+          child: IconButton.ghost(
+            onPressed: action,
+            icon: Icon(icon, size: size, color: selected ? OrchidStyle.ink : null),
+          ),
         ),
       );
 
@@ -955,9 +972,7 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
                       dimension: 44,
                       child: Center(child: OrchidLoadingIndicator()))
                 else
-                  DecoratedBox(
-                    decoration: const BoxDecoration(
-                      shape: BoxShape.circle, color: Color(0x21FFFFFF)),
+                  PlayerGlass(
                     child: _desktopButton(
                       widget.player.player.playing
                           ? CupertinoIcons.pause_fill
@@ -993,15 +1008,18 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
           child: Row(children: [
-            GhostButton(
+            PlayerGlass(child: GhostButton(
               onPressed: _minimize,
               child: const Row(mainAxisSize: MainAxisSize.min, children: [
                 Icon(LucideIcons.chevronDown, size: 18),
                 SizedBox(width: 6),
                 Text('Minimize'),
               ]),
-            ),
+            )),
             const Spacer(),
+            PlayerGlass(child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
             _desktopButton(LucideIcons.messageSquareQuote, 'Lyrics',
                 () => setState(() => _desktopLyrics = !_desktopLyrics),
                 selected: _desktopLyrics),
@@ -1014,6 +1032,7 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
                     listenTogether: true)),
             _desktopButton(LucideIcons.listMusic, 'Queue',
                 () => showQueueSheet(context, widget.player)),
+            ]))),
           ]),
         ),
         Expanded(child: LayoutBuilder(builder: (context, bounds) {

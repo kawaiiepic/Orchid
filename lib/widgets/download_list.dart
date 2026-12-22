@@ -2,6 +2,10 @@ import 'dart:async';
 
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 import 'download_status.dart';
+import 'browse_spotlight.dart';
+import 'catalog_surfaces.dart';
+import 'mobile_catalog_header.dart';
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'player_artwork_fallback.dart';
 import '../models/addon.dart';
 import '../services/downloads.dart';
@@ -48,27 +52,57 @@ class _DownloadListState extends State<DownloadList> {
                     sourceName: 'Downloaded'),
           ];
           if (tracks.isEmpty) {
-            return Text(store.songs.isEmpty
+            return LibraryEmptyState(
+                title: store.songs.isEmpty
+                    ? 'No downloads yet'
+                    : 'No matching downloads',
+                icon: CupertinoIcons.arrow_down_circle,
+                hint: store.songs.isEmpty
                     ? 'Choose Download in a song menu to listen offline. Only save music you have permission to download.'
-                    : 'No matching downloads.')
-                .muted();
+                    : 'Try a different title, artist, or album.');
           }
+          void play(TrackResult track) {
+            // PlayerService publishes the listener-facing error.
+            unawaited(player
+                .playTrack(track, fromQueue: tracks)
+                .catchError((Object _) {}));
+          }
+
           return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text('${(store.bytes / 1048576).toStringAsFixed(1)} MB on this device')
-                    .small()
-                    .muted(),
-                const SizedBox(height: 10),
+                BrowseGlass(
+                    radius: 23,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(17, 13, 13, 13),
+                      child: Row(children: [
+                        Expanded(
+                            child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                              Text(
+                                  '${tracks.length} ${tracks.length == 1 ? "song" : "songs"}',
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 19)),
+                              const SizedBox(height: 3),
+                              Text(
+                                  '${(store.bytes / 1048576).toStringAsFixed(1)} MB on this device',
+                                  style: TextStyle(
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .mutedForeground,
+                                      fontSize: 14)),
+                            ])),
+                        const SizedBox(width: 8),
+                        CatalogGlassAction(CupertinoIcons.play_fill,
+                            'Play downloads', () => play(tracks.first)),
+                      ]),
+                    )),
+                const SizedBox(height: 12),
                 for (final track in tracks)
                   _DownloadRow(
-                      track: track,
-                      onPlay: () => player
-                              .playTrack(track, fromQueue: tracks)
-                              .catchError((Object _) {
-                            // PlayerService publishes the listener-facing error.
-                          }),
-                      store: store),
+                      track: track, onPlay: () => play(track), store: store),
               ]);
         });
   }

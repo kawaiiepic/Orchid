@@ -13,6 +13,7 @@ class AppleCover extends StatelessWidget {
   final bool zoomOnHover;
   final double size;
   final double radius;
+  final Widget? placeholder;
 
   const AppleCover({
     super.key,
@@ -25,6 +26,7 @@ class AppleCover extends StatelessWidget {
     this.zoomOnHover = false,
     this.size = 48,
     this.radius = 8,
+    this.placeholder,
   });
 
   @override
@@ -58,7 +60,7 @@ class AppleCover extends StatelessWidget {
                 : fallback != null && fallback.startsWith('https://')
                     ? fallback
                     : null;
-        Widget placeholder() => ColoredBox(
+        Widget placeholder() => this.placeholder ?? ColoredBox(
           color: Theme.of(context).colorScheme.muted,
           child: const Center(child: Icon(LucideIcons.music2, size: 20)),
         );

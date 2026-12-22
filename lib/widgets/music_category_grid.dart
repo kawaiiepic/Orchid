@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'orchid_style.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 /// A responsive shelf shared by the radio picker and the empty search view.
@@ -49,7 +50,7 @@ class MusicCategoryGrid extends StatelessWidget {
                     height: (width * .62).clamp(98.0, 158.0),
                     clipBehavior: Clip.antiAlias,
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(11),
+                      borderRadius: BorderRadius.circular(17),
                       gradient: LinearGradient(
                           begin: Alignment.topRight,
                           end: Alignment.bottomLeft,
@@ -73,9 +74,9 @@ class MusicCategoryGrid extends StatelessWidget {
                                       color: Color(0x55000000),
                                       blurRadius: 12,
                                       offset: Offset(-3, 5))
-                                ], borderRadius: BorderRadius.circular(5)),
+                                ], borderRadius: BorderRadius.circular(8)),
                                 child: ClipRRect(
-                                    borderRadius: BorderRadius.circular(5),
+                                    borderRadius: BorderRadius.circular(8),
                                     child: CustomPaint(
                                         painter: _Sleeve(
                                             i, _colors[i % _colors.length]))),
@@ -84,7 +85,7 @@ class MusicCategoryGrid extends StatelessWidget {
                         const Positioned(
                             bottom: 12,
                             left: 12,
-                            child: Icon(LucideIcons.loader,
+                            child: OrchidLoadingIndicator(
                                 color: Color(0xFFFFFFFF))),
                       Positioned(
                           left: 13,

@@ -31,7 +31,11 @@ class MobileMusicDock extends StatelessWidget {
   static const tabs = [
     (page: 0, label: 'Home', icon: ios.CupertinoIcons.house_fill),
     (page: 3, label: 'New', icon: ios.CupertinoIcons.square_grid_2x2_fill),
-    (page: 6, label: 'Radio', icon: LucideIcons.radio),
+    (
+      page: 6,
+      label: 'Radio',
+      icon: ios.CupertinoIcons.antenna_radiowaves_left_right
+    ),
     (page: 2, label: 'Library', icon: ios.CupertinoIcons.music_albums_fill),
   ];
 
@@ -63,12 +67,12 @@ class MobileMusicDock extends StatelessWidget {
             barHeight: 56,
             barBorderRadius: 28,
             iconLabelSpacing: 2,
-            iconSize: 20,
+            iconSize: MediaQuery.sizeOf(context).width < 350 ? 20 : 23,
             selectedIconColor: selectedIndex < 0 ? _label : _accent,
             selectedLabelColor: selectedIndex < 0 ? _label : _accent,
             unselectedIconColor: _label,
             unselectedLabelColor: _label,
-            indicatorColor: _label.withValues(alpha: .11),
+            indicatorColor: _accent.withValues(alpha: light ? .12 : .20),
             glowOpacity: OrchidStyle.liquid(context) ? .16 : 0,
             quality: glass.GlassQuality.premium,
             backgroundQuality: glass.GlassQuality.premium,

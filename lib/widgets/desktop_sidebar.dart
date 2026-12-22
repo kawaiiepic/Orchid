@@ -51,8 +51,10 @@ class DesktopSidebar extends StatelessWidget {
         child: Container(
           height: 42,
           decoration: BoxDecoration(
-            color: selected ? OrchidStyle.violet.withValues(alpha: 0.17) : null,
-            borderRadius: BorderRadius.circular(9),
+            color: selected
+                ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.14)
+                : null,
+            borderRadius: BorderRadius.circular(21),
           ),
           padding: const EdgeInsets.symmetric(horizontal: 12),
           child: Row(children: [
@@ -111,16 +113,17 @@ class DesktopSidebar extends StatelessWidget {
                   selected: selectedTab == 0),
               _nav(context, 'Search', LucideIcons.search, onSearch,
                   selected: selectedTab == 1),
-              _nav(context, 'Discover', LucideIcons.compass, onDiscover,
+              _nav(context, 'New', LucideIcons.compass, onDiscover,
                   selected: selectedTab == 3),
+              _nav(context, 'Radio', LucideIcons.radio, onRadio,
+                  selected: selectedTab == 6),
+              const SizedBox(height: 12),
               _nav(context, 'Library', LucideIcons.library, onLibrary,
                   selected: selectedTab == 2),
               _nav(context, 'Playlists', LucideIcons.listMusic, onPlaylists,
                   selected: selectedTab == 4 && selectedPlaylistId == null),
               _nav(context, 'Replay', LucideIcons.audioLines, onReplay,
                   selected: selectedTab == 5),
-              _nav(context, 'Radio', LucideIcons.radio, onRadio,
-                  selected: selectedTab == 6),
               const SizedBox(height: 17),
               const Padding(
                 padding: EdgeInsets.fromLTRB(21, 0, 12, 9),
@@ -167,16 +170,19 @@ class DesktopSidebar extends StatelessWidget {
                       height: 42,
                       alignment: Alignment.center,
                       decoration: const BoxDecoration(
-                        color: OrchidStyle.panelLight,
+                        gradient: LinearGradient(
+                            colors: [Color(0xFF8855C9), Color(0xFF522B96)],
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight),
                         shape: BoxShape.circle,
                       ),
                       child: avatarUrl == null
                           ? Text(
                               accountName.isNotEmpty
-                                  ? accountName[0].toUpperCase()
+                                  ? accountName.characters.first.toUpperCase()
                                   : '?',
                               style: const TextStyle(
-                                  color: OrchidStyle.lilac,
+                                  color: OrchidStyle.musicText,
                                   fontSize: 15,
                                   fontWeight: FontWeight.w700))
                           : ClipOval(

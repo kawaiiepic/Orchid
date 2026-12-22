@@ -1,3 +1,4 @@
+import '../widgets/browse_spotlight.dart';
 import '../widgets/download_status.dart';
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:shadcn_flutter/shadcn_flutter.dart';
@@ -58,23 +59,18 @@ void openAlbumPage(BuildContext context, {
 Widget _cover(BuildContext context, String? artwork, {
   double size = 128,
   bool zoomOnHover = false,
+  String artist = '',
+  String title = '',
 }) {
-  if (artwork == null || !artwork.startsWith('https://')) {
-    return Container(
-      width: size, height: size,
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.muted,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: const Icon(LucideIcons.music2, size: 32),
-    );
-  }
+  Widget fallback() => SizedBox.square(dimension: size,
+    child: ClipRRect(borderRadius: BorderRadius.circular(12), child: sleeveFallback(artist, title)));
+  if (artwork == null || !artwork.startsWith('https://')) return fallback();
   return ClipRRect(
     borderRadius: BorderRadius.circular(12),
     child: Builder(builder: (context) {
       final image = Image.network(
         artwork, width: size, height: size, fit: BoxFit.cover,
-        errorBuilder: (_, __, ___) => _cover(context, null, size: size),
+        errorBuilder: (_, __, ___) => fallback(),
       );
       return zoomOnHover ? OrchidHoverZoom(child: image) : image;
     }),
@@ -250,7 +246,7 @@ class _CatalogTrackTileState extends State<_CatalogTrackTile> {
                 ],
                 if (!albumRow) ...[
                   DownloadCover.track(widget.addonService.downloads, widget.song,
-                    size: 42, fallback: _cover(context, widget.song.artworkUrl, size: 42)),
+                    size: 42, fallback: _cover(context, widget.song.artworkUrl, size: 42, artist: widget.song.artist, title: widget.song.title)),
                   const SizedBox(width: 12),
                 ],
                 Expanded(child: Column(
@@ -365,13 +361,15 @@ class _ArtistDetailPageState extends State<ArtistDetailPage> {
 
   Widget _releaseCards(List<MusicAlbum> items) {
     if (items.isEmpty) return const Text('No releases available.').muted();
-    return Wrap(
+    return LayoutBuilder(builder: (_, bounds) {
+      final side = bounds.maxWidth < 540 ? (bounds.maxWidth - 13) / 2 : 148.0;
+      return Wrap(
       spacing: 13,
       runSpacing: 20,
       children: [
         for (final album in items)
           SizedBox(
-            width: 148,
+            width: side,
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: () => openAlbumPage(context,
@@ -382,11 +380,11 @@ class _ArtistDetailPageState extends State<ArtistDetailPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _cover(context, album.artwork, size: 148, zoomOnHover: true),
+                  _cover(context, album.artwork, size: side, artist: album.artist, title: album.title, zoomOnHover: true),
                   const SizedBox(height: 9),
                   Text(album.title, maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 13,
+                    style: TextStyle(fontSize: 15,
                       color: Theme.of(context).colorScheme.foreground, fontWeight: FontWeight.w600)),
                   const SizedBox(height: 3),
                   Text(album.releaseType == 'single' ? 'Single' :
@@ -398,6 +396,7 @@ class _ArtistDetailPageState extends State<ArtistDetailPage> {
           ),
       ],
     );
+    });
   }
 
   Widget _popularTracks(List<TrackResult> songs) {
@@ -538,22 +537,21 @@ class _ArtistDetailPageState extends State<ArtistDetailPage> {
                   album: featured.title, artwork: featured.artwork, collectionId: featured.id,
                   player: widget.player, addonService: widget.addonService,
                   addons: widget.addons, library: widget.library),
-                child: Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(color: const Color(0x1CFFFFFF),
-                    borderRadius: BorderRadius.circular(18)),
+                child: BrowseGlass(radius: 21, overArt: true, child: Padding(
+                  padding: const EdgeInsets.all(11),
                   child: Row(children: [
-                    _cover(context, featured.artwork, size: 56),
+                    _cover(context, featured.artwork, size: 62, artist: featured.artist, title: featured.title),
                     const SizedBox(width: 12),
                     Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text('FEATURED ${featured.releaseType.toUpperCase()}',
                         style: const TextStyle(color: OrchidStyle.musicSecondary, fontSize: 11)),
-                      Text(featured.title, maxLines: 1, overflow: TextOverflow.ellipsis).semiBold(),
+                      Text(featured.title, maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
                       if (featured.trackCount != null) Text('${featured.trackCount} tracks').small().muted(),
                     ])),
                     const Icon(LucideIcons.chevronRight, size: 17, color: OrchidStyle.musicText),
                   ]),
-                ),
+                )),
               )),
             ],
           ] else _musicHeader(context,
@@ -769,7 +767,7 @@ class _AlbumDetailPageState extends State<AlbumDetailPage> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              _cover(context, release.artwork,
+                              _cover(context, release.artwork, artist: release.artist, title: release.title,
                                 size: 148, zoomOnHover: true),
                               const SizedBox(height: 9),
                               Text(release.title,
@@ -804,7 +802,7 @@ class _AlbumDetailPageState extends State<AlbumDetailPage> {
         final mobile = width < 600;
         final artwork = widget.artwork ?? tracks.firstOrNull?.artworkUrl;
         Widget albumCover(double size) {
-          final fallback = _cover(context, artwork, size: size);
+          final fallback = _cover(context, artwork, size: size, artist: widget.artist, title: widget.album);
           if (tracks.isEmpty) return fallback;
           return DownloadCover.track(widget.addonService.downloads,
             tracks.first, size: size, radius: 12, fallback: fallback);

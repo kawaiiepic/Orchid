@@ -1,3 +1,5 @@
+import '../widgets/browse_spotlight.dart';
+import '../widgets/mobile_catalog_header.dart';
 import '../widgets/download_status.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 import '../widgets/orchid_adaptive_controls.dart';
@@ -121,6 +123,7 @@ class _SongDetailScreenState extends State<SongDetailScreen>{
                    DownloadCover.track(widget.addonService.downloads, track, fallback: AppleCover(
                      artist: track.artist,
                      name: track.title,
+                     placeholder: sleeveFallback(track.artist, track.title, track.album),
                      album: track.album,
                      fallbackUrl: track.artworkUrl,
                      size: 44,
@@ -266,22 +269,23 @@ class _SongDetailScreenState extends State<SongDetailScreen>{
      final lines = result.displayText.trim().split('\n')
          .where((line) => line.trim().isNotEmpty).take(6).toList();
      if (lines.isEmpty) return const SizedBox.shrink();
-     return Column(
+     return Padding(padding: const EdgeInsets.only(top: 28),
+       child: BrowseGlass(radius: 23, child: Padding(padding: const EdgeInsets.all(19),
+       child: Column(
        crossAxisAlignment: CrossAxisAlignment.start,
        children: [
-         const SizedBox(height: 28),
          const OrchidSectionHeader(title: 'Lyrics'),
          const SizedBox(height: 12),
          for (final line in lines)
            Padding(
              padding: const EdgeInsets.only(bottom: 7),
              child: Text(line, style: const TextStyle(
-               fontSize: 16, height: 1.35)),
+               fontSize: 18, fontWeight: FontWeight.w500, height: 1.35)),
            ),
          const SizedBox(height: 4),
          Text('Via ${result.providerLabel}').small().muted(),
        ],
-     );
+     ))));
    },
  );
  String norm(String s) => s.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{M}\p{N}]+', unicode: true), ' ').trim();
@@ -362,10 +366,9 @@ class _SongDetailScreenState extends State<SongDetailScreen>{
     showViewSong:false,
     showMenuButton:false,
     openOnTap:true,
-    child:const Padding(
-      padding:EdgeInsets.all(12),
-      child:Icon(LucideIcons.ellipsis,size:22),
-    ),
+    child:const BrowseGlass(child: SizedBox.square(dimension: 48,
+      child: Center(child: Icon(LucideIcons.ellipsis,size:22)))),
+
   );
  }
 
@@ -378,6 +381,7 @@ class _SongDetailScreenState extends State<SongDetailScreen>{
    size: 340, radius: 12, fallback: AppleCover(
    artist: widget.artist,
    name: widget.title,
+   placeholder: sleeveFallback(widget.artist, widget.title, widget.album),
    fallbackUrl: widget.artworkUrl ?? widget.track?.artworkUrl,
    size: 148,
    radius: 12,
@@ -385,7 +389,9 @@ class _SongDetailScreenState extends State<SongDetailScreen>{
  ));
 
  @override
- Widget build(BuildContext context) => ListView(
+ Widget build(BuildContext context) {
+   final mobile = MediaQuery.sizeOf(context).width < 600;
+   final page = ListView(
      padding: MediaQuery.sizeOf(context).width < 600
        ? EdgeInsets.fromLTRB(18, MediaQuery.paddingOf(context).top + 60, 18,
            OrchidStyle.iosDockClearance(context) + 20)
@@ -401,11 +407,20 @@ class _SongDetailScreenState extends State<SongDetailScreen>{
            if (widget.nowPlaying) 'Now playing',
          ].join(' · '),
          artwork: artwork(),
-         trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+         trailing: mobile ? null : Row(mainAxisSize: MainAxisSize.min, children: [
            DownloadStatus(widget.addonService.downloads, savedSong),
            if (widget.library != null) _libraryActions(),
          ]),
-         actions: Wrap(alignment: WrapAlignment.center, spacing: 10, runSpacing: 10, children: [
+         actions: mobile ? Column(children: [
+           Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+             CatalogGlassAction(LucideIcons.listPlus, 'Add to queue', busy ? null : queueFirst),
+             const SizedBox(width: 12),
+             Flexible(child: CatalogPlayButton(play: busy ? null : playFirst)),
+             if (widget.library != null) ...[const SizedBox(width: 12), _libraryActions()],
+           ]),
+           if (playing) const Text('Starting…'),
+           DownloadStatus(widget.addonService.downloads, savedSong),
+         ]) : Wrap(alignment: WrapAlignment.center, spacing: 10, runSpacing: 10, children: [
            OrchidAdaptiveControls.button(
              prominent: true,
              onPressed: busy ? null : playFirst,
@@ -485,4 +500,6 @@ class _SongDetailScreenState extends State<SongDetailScreen>{
        ],
      ],
    );
+   return mobile ? AlbumPaper(artwork: widget.artworkUrl ?? widget.track?.artworkUrl, child: page) : page;
+ }
 }

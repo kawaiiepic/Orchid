@@ -1,3 +1,4 @@
+import 'player_glass.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -318,12 +319,12 @@ class _KaraokeLyricsState extends State<KaraokeLyrics> with SingleTickerProvider
     }
     final result = widget.lyrics;
     if (result == null || !result.hasAny) {
-      return Center(child: FittedBox(fit: BoxFit.scaleDown,
+      return const Center(child: FittedBox(fit: BoxFit.scaleDown,
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Icon(LucideIcons.messageSquareQuote, size: 32,
-            color: Theme.of(context).colorScheme.mutedForeground),
-          const SizedBox(height: 12),
-          const Text('No lyrics found.', style: TextStyle(
+          PlayerGlass(radius: 32, child: SizedBox.square(dimension: 64,
+            child: Icon(LucideIcons.messageSquareQuote, size: 28))),
+          SizedBox(height: 12),
+          Text('No lyrics found.', style: TextStyle(
             fontSize: 17, fontWeight: FontWeight.w600)),
         ]),
       ));
@@ -378,7 +379,15 @@ class _KaraokeLyricsState extends State<KaraokeLyrics> with SingleTickerProvider
                 }
                 return false;
               },
-              child: SuperListView.builder(
+              child: ShaderMask(
+                blendMode: BlendMode.dstIn,
+                shaderCallback: (bounds) => const LinearGradient(
+                  begin: Alignment.topCenter, end: Alignment.bottomCenter,
+                  colors: [Color(0x00FFFFFF), Color(0xFFFFFFFF),
+                    Color(0xFFFFFFFF), Color(0x00FFFFFF)],
+                  stops: [0, .065, .92, 1],
+                ).createShader(bounds),
+                child: SuperListView.builder(
                 key: ObjectKey(result),
                 controller: _scroll,
                 listController: _list,
@@ -473,7 +482,7 @@ class _KaraokeLyricsState extends State<KaraokeLyrics> with SingleTickerProvider
                     ),
                 );
                 },
-              ),
+              )),
             ),
           ),
         ),

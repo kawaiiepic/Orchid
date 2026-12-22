@@ -1,3 +1,4 @@
+import 'player_glass.dart';
 import 'download_status.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 import 'package:cupertino_ui/cupertino_ui.dart' as ios;
@@ -13,46 +14,6 @@ import 'orchid_style.dart';
 import 'queue_sheet.dart';
 import 'content_drawer.dart';
 import 'player_artwork_fallback.dart';
-
-/// Cross-platform shader-backed glass surface for the mini-player.
-class _BorderlessPlayerGlass extends StatelessWidget {
-  final double radius;
-  final Widget child;
-  const _BorderlessPlayerGlass({required this.radius, required this.child});
-
-  @override
-  Widget build(BuildContext context) {
-    final desktop = MediaQuery.sizeOf(context).width >= 850;
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(radius),
-      child: Stack(
-        children: [
-          // Crop the shader's edge highlights so only the frosted glass
-          // body appears. Keep all player controls above the shader.
-          Positioned.fill(
-            left: -8, top: -8, right: -8, bottom: -8,
-            child: IgnorePointer(
-              child: glass.GlassContainer(
-                useOwnLayer: true,
-                quality: desktop
-                    ? glass.GlassQuality.standard
-                    : glass.GlassQuality.premium,
-                shape: glass.LiquidRoundedSuperellipse(
-                  borderRadius: radius + 8),
-                settings: OrchidStyle.isPaper(context)
-                    ? OrchidStyle.libraryGlassSettings
-                    : desktop ? OrchidStyle.desktopGlassSettings
-                    : OrchidStyle.glassSettings,
-                child: const SizedBox.expand(),
-              ),
-            ),
-          ),
-          child,
-        ],
-      ),
-    );
-  }
-}
 
 class MiniPlayerBar extends StatelessWidget {
   final PlayerService player;
@@ -81,7 +42,8 @@ class MiniPlayerBar extends StatelessWidget {
 
         return Padding(
           padding: EdgeInsets.fromLTRB(10, OrchidStyle.compact(context,6), 10, OrchidStyle.compact(context,5)),
-          child: _BorderlessPlayerGlass(
+          child: PlayerGlass(
+            settings: OrchidStyle.isPaper(context) ? OrchidStyle.libraryGlassSettings : OrchidStyle.musicGlassSettings,
             radius: 18,
             child: Padding(
               padding: EdgeInsets.symmetric(horizontal: 14, vertical: OrchidStyle.compact(context,10)),
@@ -213,12 +175,9 @@ class IOSMiniPlayer extends StatelessWidget {
         if (track == null) return const SizedBox.shrink();
         final label = light ? OrchidStyle.libraryLabel : OrchidStyle.musicText;
         final secondary = light ? OrchidStyle.librarySecondary : OrchidStyle.musicSecondary;
-        return glass.GlassContainer(
-          useOwnLayer: true,
-          quality: glass.GlassQuality.premium,
-          shape: const glass.LiquidRoundedSuperellipse(borderRadius: 28),
+        return PlayerGlass(
+          radius: 28,
           settings: light ? OrchidStyle.libraryGlassSettings : OrchidStyle.musicGlassSettings,
-          clipBehavior: Clip.antiAlias,
           child: Container(
               height: compact ? 56 : 52,
               padding: EdgeInsets.only(left: compact ? 10 : 12, right: 7),
@@ -450,8 +409,10 @@ class DesktopPlayerBar extends StatelessWidget {
           final narrow = constraints.maxWidth < 800;
           final sideWidth = narrow ? 164.0 : 235.0;
           final volumeWidth = narrow ? 40.0 : 54.0;
-          return _BorderlessPlayerGlass(
-            radius: 17,
+          return PlayerGlass(
+            settings: OrchidStyle.isPaper(context) ? OrchidStyle.libraryGlassSettings : OrchidStyle.musicGlassSettings,
+            quality: glass.GlassQuality.standard,
+            radius: 25,
             child: SizedBox(
               height: 82,
               child: Padding(

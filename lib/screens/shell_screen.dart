@@ -1,4 +1,6 @@
 import '../widgets/download_list.dart';
+import '../widgets/orchid_adaptive_controls.dart';
+import '../widgets/feature_artwork.dart';
 import 'dart:async';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb, TargetPlatform;
 import 'package:shadcn_flutter/shadcn_flutter.dart';
@@ -317,10 +319,10 @@ class _ShellScreenState extends State<ShellScreen> with WidgetsBindingObserver{
     return Stack(children: [
      Positioned.fill(child: IgnorePointer(child: DecoratedBox(decoration: BoxDecoration(
       gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter,
-        colors: [tint.withValues(alpha: 0), tint.withValues(alpha: .38), tint.withValues(alpha: .84)],
+        colors: [tint.withValues(alpha: 0), tint.withValues(alpha: .27), tint.withValues(alpha: .77)],
         stops: const [0, .55, 1]),
      )))),
-     Padding(padding: EdgeInsets.fromLTRB(12, 18, 12, MediaQuery.viewPaddingOf(context).bottom + 8),
+     Padding(padding: EdgeInsets.fromLTRB(12, 18, 12, (MediaQuery.viewPaddingOf(context).bottom * .62).clamp(10.0, 36.0)),
      child: AnimatedSize(
      duration: const Duration(milliseconds: 260),
      curve: Curves.easeInOutCubic,
@@ -375,15 +377,8 @@ class _ShellScreenState extends State<ShellScreen> with WidgetsBindingObserver{
           child:GestureDetector(
            behavior:HitTestBehavior.opaque,
            onTap:_openSettings,
-           child:ClipOval(child:SizedBox(width:36,height:36,
-            child:_account.avatarUrl==null
-             ? ColoredBox(
-                color:Theme.of(context).colorScheme.muted,
-                child:const Icon(LucideIcons.user,color:OrchidStyle.libraryAccent,size:20))
-             : Image.network(_account.avatarUrl!,fit:BoxFit.cover,
-               errorBuilder:(_,__,___)=>const Icon(
-                LucideIcons.user,color:OrchidStyle.lilac,size:20)),
-           )),
+           child:Semantics(button:true,label:'Account settings',child:SizedBox.square(
+             dimension:48,child:Center(child:ProfileAvatar(account:_account,size:38)))),
           ),
          ),
           ]),
@@ -504,54 +499,52 @@ class _ShellScreenState extends State<ShellScreen> with WidgetsBindingObserver{
 
  @override Widget build(BuildContext context){
   if(_account.loading){
-   return const SafeArea(child:Scaffold(child:Center(child:Row(
-    mainAxisSize:MainAxisSize.min,children:[OrchidLoadingIndicator(),
-    SizedBox(width:8),Text('Checking your Petal session…')],
+   return Scaffold(child:OrchidMusicSurface(child:Center(child:Column(
+    mainAxisSize:MainAxisSize.min,children:[
+      Image.asset('assets/branding/orchid_icon.png',width:82,height:82),
+      const SizedBox(height:24),const OrchidLoadingIndicator(),
+    ],
    ))));
   }
   if(!_account.signedIn){
    if(_account.hasStoredSession){
     return ListenableBuilder(listenable:_addonService.downloads,builder:(context,_) {
      if(_addonService.downloads.songs.isNotEmpty || _player.current?.sourceId == 'orchid-download'){
-      return SafeArea(child:Scaffold(child:Column(children:[
-       Expanded(child:ListView(padding:const EdgeInsets.all(22),children:[
-        const Text('Downloaded').large().semiBold(),
-        const SizedBox(height:8),
-        const Text('Offline listening • Your Petal session could not be verified.').muted(),
-        Wrap(children:[
-         Button.ghost(onPressed:_account.retryRestore,child:const Text('Retry connection')),
-         Button.ghost(onPressed:_account.clearSavedSession,child:const Text('Sign out')),
+      return Scaffold(child:OrchidMusicSurface(child:SafeArea(child:Column(children:[
+       Expanded(child:ListView(padding:const EdgeInsets.all(18),children:[
+        const MusicFeatureHeader(art:FeatureArt.mix,title:'Downloaded',label:'Offline listening'),
+        const SizedBox(height:18),
+        const Text('Your saved songs are available offline.').muted(),
+        const SizedBox(height:14),
+        Wrap(spacing:10,runSpacing:8,children:[
+         OrchidAdaptiveControls.button(prominent:true,onPressed:_account.retryRestore,child:const Text('Reconnect')),
+         OrchidAdaptiveControls.button(onPressed:_account.clearSavedSession,child:const Text('Sign out')),
         ]),
+        const SizedBox(height:22),
         ListenableBuilder(listenable:_player,builder:(context,_) =>
           _player.error == null ? const SizedBox.shrink() : Text(_player.error!)),
         DownloadList(player:_player),
        ])),
        MiniPlayerBar(player:_player),
-      ])));
+      ]))));
      }
-     return SafeArea(child:Scaffold(
-     child:Center(
-      child:ConstrainedBox(
-       constraints:const BoxConstraints(maxWidth:420),
-       child:Padding(
+     return Scaffold(child:OrchidMusicSurface(child:SafeArea(
+       child:Center(child:SingleChildScrollView(
         padding:const EdgeInsets.all(24),
-        child:Column(
-         mainAxisSize:MainAxisSize.min,
-         crossAxisAlignment:CrossAxisAlignment.stretch,
-         children:[
-          const Text('Session temporarily unavailable').large().semiBold(),
-          const SizedBox(height:10),
-          Text(_account.restoreError??'We could not verify your saved Petal login. Your session is still saved.').muted(),
-          const SizedBox(height:16),
-          PrimaryButton(onPressed:_account.retryRestore,child:const Text('Retry connection')),
-          const SizedBox(height:8),
-          OutlineButton(onPressed:_account.clearSavedSession,child:const Text('Sign in with another account')),
-         ],
-        ),
-       ),
-      ),
-     ),
-    ));
+        child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:380),
+         child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+           Center(child:Image.asset('assets/branding/orchid_icon.png',width:80,height:80)),
+           const SizedBox(height:22),
+           const Text('Can’t connect to Orchid',textAlign:TextAlign.center,style:TextStyle(fontSize:25,fontWeight:FontWeight.w700,letterSpacing:-.65)),
+           const SizedBox(height:10),
+           const Text('Your sign-in is saved. Check your connection and try again.',textAlign:TextAlign.center).muted(),
+           const SizedBox(height:24),
+           OrchidAdaptiveControls.button(prominent:true,onPressed:_account.retryRestore,child:const Text('Retry connection')),
+           const SizedBox(height:10),
+           OrchidAdaptiveControls.button(onPressed:_account.clearSavedSession,child:const Text('Use another account')),
+         ])),
+       )),
+     )));
     });
    }
    return SafeArea(child:Scaffold(child:ProfileScreen(account:_account)));

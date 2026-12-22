@@ -11,7 +11,9 @@ import '../services/music_library.dart';
 import '../services/orchid_account.dart';
 import '../services/player_service.dart';
 import 'apple_cover.dart';
+import 'browse_spotlight.dart';
 import 'orchid_style.dart';
+import 'orchid_adaptive_controls.dart';
 import 'song_context_menu.dart';
 
 class RecommendationShelf extends StatefulWidget {
@@ -193,6 +195,8 @@ class _RecommendationShelfState extends State<RecommendationShelf>
                   size: 54,
                   radius: 8,
                   fallback: AppleCover(
+                      placeholder:
+                          sleeveFallback(song.artist, song.title, song.album),
                       artist: song.artist,
                       name: song.title,
                       album: song.album,
@@ -261,41 +265,36 @@ class _RecommendationShelfState extends State<RecommendationShelf>
           title: 'Picked for You',
           trailing: _picks.isEmpty
               ? null
-              : OrchidStyle.isIOS
-                  ? ios.CupertinoButton.tinted(
-                      color: Theme.of(context).colorScheme.primary,
-                      sizeStyle: ios.CupertinoButtonSize.medium,
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
-                      onPressed: () => _play(0),
-                      child: Row(mainAxisSize: MainAxisSize.min, children: [
-                        Icon(ios.CupertinoIcons.play_fill,
-                            size: 14,
-                            color: Theme.of(context).colorScheme.primary),
-                        const SizedBox(width: 6),
-                        Text('Play all',
-                            style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w600,
-                                color: Theme.of(context).colorScheme.primary)),
-                      ]),
-                    )
-                  : GhostButton(
-                      onPressed: () => _play(0),
-                      child:
-                          const Row(mainAxisSize: MainAxisSize.min, children: [
-                        Icon(LucideIcons.play, size: 14),
-                        SizedBox(width: 6),
-                        Text('Play all'),
-                      ]),
-                    ),
+              : OrchidAdaptiveControls.button(
+                  onPressed: () => _play(0),
+                  child: const Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(ios.CupertinoIcons.play_fill, size: 14),
+                    SizedBox(width: 6),
+                    Text('Play all'),
+                  ]),
+                ),
         ),
         if (_picks.isEmpty)
-          Text(widget.loading || _hidden == null || _pending.isNotEmpty
-                  ? 'Finding music for you…'
-                  : hasHidden
-                      ? 'No more suggestions right now.'
-                      : 'Play a few songs or favorite an artist to get suggestions.')
-              .muted(),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            child: Row(children: [
+              if (widget.loading || _hidden == null || _pending.isNotEmpty)
+                const OrchidLoadingIndicator()
+              else
+                Icon(ios.CupertinoIcons.music_note_2,
+                    size: 26, color: Theme.of(context).colorScheme.primary),
+              const SizedBox(width: 12),
+              Expanded(
+                  child: Text(widget.loading ||
+                              _hidden == null ||
+                              _pending.isNotEmpty
+                          ? 'Finding music for you…'
+                          : hasHidden
+                              ? 'No more suggestions right now.'
+                              : 'Play a few songs or favorite an artist to get suggestions.')
+                      .muted()),
+            ]),
+          ),
         for (var i = 0; i < count; i += wide ? 2 : 1)
           if (wide)
             Row(children: [

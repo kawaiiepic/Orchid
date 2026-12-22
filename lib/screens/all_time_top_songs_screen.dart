@@ -1,3 +1,4 @@
+import '../widgets/feature_artwork.dart';
 import '../widgets/download_status.dart';
 import '../widgets/player_artwork_fallback.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
@@ -87,14 +88,16 @@ class _AllTimeTopSongsScreenState extends State<AllTimeTopSongsScreen> {
               (MediaQuery.sizeOf(context).width >= 850 ? 128 : 24) +
                   OrchidStyle.iosDockClearance(context)),
           children: [
-            const OrchidHero(
-                eyebrow: 'Made for You',
-                title: 'All-Time Top Songs',
-                description: 'The songs you keep coming back to.',
-                icon: LucideIcons.trophy),
+            MusicFeatureHeader(
+                art: FeatureArt.favorites,
+                title: MediaQuery.sizeOf(context).width < 850
+                    ? 'All-Time\nTop Songs'
+                    : 'All-Time Top Songs',
+                label: 'Made for you',
+                onPlay: songs.isEmpty || error != null ? null : () => _play(0)),
             const SizedBox(height: 20),
             if (loading)
-              const Center(child: Text('Loading…'))
+              const Center(child: OrchidLoadingIndicator())
             else if (error != null) ...[
               Text(error!).muted(),
               OrchidAdaptiveControls.button(
@@ -103,11 +106,7 @@ class _AllTimeTopSongsScreenState extends State<AllTimeTopSongsScreen> {
               const Text('Play a few songs to start your all-time ranking.')
                   .muted()
             else ...[
-              OrchidAdaptiveControls.button(
-                  prominent: true,
-                  onPressed: () => _play(0),
-                  child: const Text('Play your top songs')),
-              const SizedBox(height: 16),
+              const OrchidSectionHeader(title: 'Most played'),
               for (var i = 0; i < songs.length; i++)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),

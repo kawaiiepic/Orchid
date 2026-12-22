@@ -2,6 +2,10 @@ import 'dart:async';
 
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
+
+import 'orchid_style.dart';
+import 'player_glass.dart';
 import '../models/addon.dart';
 import '../services/lyrics_service.dart';
 
@@ -71,74 +75,100 @@ class _LyricsSearchDialogState extends State<LyricsSearchDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-        title: const Text('Search lyrics'),
-        content: SizedBox(
-          width: 480,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-                maxHeight: MediaQuery.sizeOf(context).height * .45),
-            child: SingleChildScrollView(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  TextField(
-                      controller: _title,
-                      placeholder: const Text('Song title')),
-                  const SizedBox(height: 8),
-                  TextField(
-                      controller: _artist,
-                      placeholder: const Text('Artist (optional)')),
-                  const SizedBox(height: 8),
-                  PrimaryButton(
-                      onPressed: _busy ? null : _search,
-                      child: const Text('Search LRCLIB')),
-                  if (_busy || _message != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 12),
-                      child: Text(_busy ? 'Searching…' : _message!).muted(),
-                    ),
-                  for (final match in _matches)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: OutlineButton(
-                        onPressed: () =>
-                            Navigator.of(context).pop(match.lyrics),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(match.title,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis)
-                                .semiBold(),
-                            Text(
-                                    [
-                                      if (match.artist.isNotEmpty) match.artist,
-                                      if (match.album.isNotEmpty) match.album,
-                                      if (match.duration case final seconds?)
-                                        '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}',
-                                      match.lyrics.hasSync
-                                          ? 'Synced'
-                                          : 'Plain text',
-                                    ].join(' · '),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis)
-                                .small()
-                                .muted(),
-                          ],
-                        ),
+  Widget build(BuildContext context) => OrchidArtworkTheme(
+        child: Padding(
+          padding: MediaQuery.viewInsetsOf(context) + const EdgeInsets.all(16),
+          child: Center(
+              child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: PlayerGlass(
+              radius: 28,
+              settings: const glass.LiquidGlassSettings(
+                  glassColor: Color(0xE80E0D14), blur: 18, thickness: 20),
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Row(children: [
+                    const Expanded(
+                        child: Text('Search lyrics',
+                            style: TextStyle(
+                                fontSize: 22,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: -.6))),
+                    GhostButton(
+                        onPressed: () => Navigator.of(context).pop(),
+                        child: const Text('Close')),
+                  ]),
+                  const SizedBox(height: 12),
+                  Flexible(
+                      child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                        maxHeight: MediaQuery.sizeOf(context).height * .5),
+                    child: SingleChildScrollView(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          TextField(
+                              controller: _title,
+                              placeholder: const Text('Song title')),
+                          const SizedBox(height: 8),
+                          TextField(
+                              controller: _artist,
+                              onSubmitted: (_) => _search(),
+                              placeholder: const Text('Artist (optional)')),
+                          const SizedBox(height: 8),
+                          PrimaryButton(
+                              onPressed: _busy ? null : _search,
+                              child: const Text('Search LRCLIB')),
+                          if (_busy || _message != null)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 12),
+                              child: Text(_busy ? 'Searching…' : _message!)
+                                  .muted(),
+                            ),
+                          for (final match in _matches)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 8),
+                              child: OutlineButton(
+                                onPressed: () =>
+                                    Navigator.of(context).pop(match.lyrics),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(match.title,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis)
+                                        .semiBold(),
+                                    Text(
+                                            [
+                                              if (match.artist.isNotEmpty)
+                                                match.artist,
+                                              if (match.album.isNotEmpty)
+                                                match.album,
+                                              if (match.duration
+                                                  case final seconds?)
+                                                '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}',
+                                              match.lyrics.hasSync
+                                                  ? 'Synced'
+                                                  : 'Plain text',
+                                            ].join(' · '),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis)
+                                        .small()
+                                        .muted(),
+                                  ],
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
                     ),
-                ],
+                  )),
+                ]),
               ),
             ),
-          ),
+          )),
         ),
-        actions: [
-          OutlineButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Close'))
-        ],
       );
 }
