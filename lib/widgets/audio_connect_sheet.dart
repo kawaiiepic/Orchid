@@ -6,6 +6,7 @@ import 'package:miniaudio_player/miniaudio_player.dart' as mini;
 
 import '../services/player_service.dart';
 import 'content_drawer.dart';
+import 'spatial_audio_controls.dart';
 
 /// Device outputs, Orchid Connect handoff and shared listening controls.
 void showAudioConnectSheet(
@@ -297,6 +298,13 @@ class _AudioConnectSheetState extends State<_AudioConnectSheet> {
             _action(widget.player.normalizationEnabled?'On':'Off',
               ()=>_run(()=>widget.player.setNormalization(!widget.player.normalizationEnabled))),
           ]),
+          if (!kIsWeb) ...[
+            const SizedBox(height: 12),
+            SpatialAudioControls(
+              mode: widget.player.spatialMode,
+              onChanged: (mode) => _run(() => widget.player.setSpatialMode(mode)),
+            ),
+          ],
           const SizedBox(height:10),
           Row(children:[
             const Text('Crossfade',style:TextStyle(fontWeight:FontWeight.w600)),
@@ -310,7 +318,7 @@ class _AudioConnectSheetState extends State<_AudioConnectSheet> {
             onChanged:(v)=>_run(()=>widget.player.setCrossfade(v.value)),
           ),
           const SizedBox(height: 12),
-          Text('Pipeline: ${widget.player.eqEnabled?'EQ · ':''}${widget.player.normalizationEnabled?'Normalized · ':''}${widget.player.crossfadeSeconds>0?'Crossfade':'Untouched'}',
+          Text('Pipeline: ${widget.player.pipelineLabel}',
             style: const TextStyle(fontSize: 12,
               color: Color(0xFFAAA5B0))),
           const SizedBox(height:4),
@@ -429,8 +437,7 @@ class _AudioConnectSheetState extends State<_AudioConnectSheet> {
         ),
         const Divider(),
         _tile(LucideIcons.audioLines, 'Audio Pipeline',
-          widget.player.eqEnabled||widget.player.normalizationEnabled||widget.player.crossfadeSeconds>0
-            ? 'Custom audio effects' : 'Untouched',
+          widget.player.pipelineLabel,
           onTap: () => setState(() => _pipeline = !_pipeline),
           trailing: Icon(_pipeline ? LucideIcons.chevronDown
               : LucideIcons.chevronRight,

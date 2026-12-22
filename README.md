@@ -51,3 +51,9 @@ On a machine with an audio output, run `flutter test --dart-define=ORCHID_NATIVE
 | `GET /stream/{id}` | An object containing a playable `url` |
 
 Only install sources you trust. A source handles search and playback requests and determines which music is available.
+
+## TestFlight features
+
+- **Playlists → Shared playlists** lets you create a collection or join one with an invitation code. You can also create a shared copy of a personal playlist. Members can rename it and change the track list. The owner can generate a new seven-day code to invalidate the previous code or delete the playlist for everyone. Changes refresh every 15 seconds while the page is visible. If another member saves first, review the latest version before editing again. Only song metadata is shared. Each member needs their own playback sources.
+- **Home → Picked for You** ranks music using recent listens, favorites, followed artists and mixes. Hide a suggestion to tune future picks on the same device, or undo the hide.
+- **Audio Pipeline → Spatial stereo** offers headphone crossfeed and a wider stereo image. Both modes process stereo locally. The default is Off. This does not provide Dolby Atmos decoding or head tracking.

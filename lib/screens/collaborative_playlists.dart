@@ -1,0 +1,371 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
+import 'package:shadcn_flutter/shadcn_flutter.dart';
+
+import '../services/collaborative_playlists.dart';
+import '../services/music_library.dart';
+import '../services/orchid_account.dart';
+import '../widgets/orchid_adaptive_controls.dart';
+import '../widgets/orchid_style.dart';
+import '../widgets/playlist_editor.dart';
+
+class CollaborativePlaylists extends StatefulWidget {
+  final OrchidAccount account;
+  final MusicLibrary library;
+  final MusicPlaylist? source;
+  final void Function(List<SavedSong>, int) play;
+
+  const CollaborativePlaylists({
+    super.key,
+    required this.account,
+    required this.library,
+    required this.play,
+    this.source,
+  });
+
+  @override
+  State<CollaborativePlaylists> createState() => _CollaborativePlaylistsState();
+}
+
+class _CollaborativePlaylistsState extends State<CollaborativePlaylists> {
+  late final _service = CollaborativePlaylistService(widget.account);
+  late final _accountId = widget.account.email ?? widget.account.username;
+  late final Timer _timer;
+  List<SharedPlaylist> _items = [];
+  String? _selected;
+  String? _error;
+  bool _saving = false;
+  bool _loading = false;
+  bool _loaded = false;
+  int _request = 0;
+
+  bool get _active =>
+      mounted &&
+      widget.account.signedIn &&
+      _accountId == (widget.account.email ?? widget.account.username);
+
+  @override
+  void initState() {
+    super.initState();
+    widget.account.addListener(_accountChanged);
+    _refresh();
+    _timer = Timer.periodic(const Duration(seconds: 15), (_) {
+      if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+          ModalRoute.of(context)?.isCurrent == true &&
+          TickerMode.valuesOf(context).enabled) {
+        _refresh();
+      }
+    });
+    if (widget.source != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_active) _edit(source: widget.source);
+      });
+    }
+  }
+
+  void _accountChanged() {
+    if (!_active) {
+      _request++;
+      _items = [];
+      _selected = null;
+      _loading = false;
+      _saving = false;
+    }
+    setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _timer.cancel();
+    widget.account.removeListener(_accountChanged);
+    super.dispose();
+  }
+
+  Future<void> _refresh({String? notice}) async {
+    if (!_active || _loading || _saving) return;
+    final request = ++_request;
+    setState(() => _loading = true);
+    try {
+      final items = await _service.list();
+      if (!_active || request != _request) return;
+      setState(() {
+        _items = items;
+        _loaded = true;
+        _error = notice;
+        if (!_items.any((item) => item.id == _selected)) _selected = null;
+      });
+    } catch (error) {
+      if (_active && request == _request) {
+        setState(() => _error = error.toString());
+      }
+    } finally {
+      if (_active && request == _request) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _write(Future<void> Function() action) async {
+    if (!_active || _saving) return;
+    // Ignore a refresh that started before the write.
+    final request = ++_request;
+    setState(() {
+      _loading = false;
+      _saving = true;
+      _error = null;
+    });
+    String? conflict;
+    try {
+      await action();
+    } on OrchidAuthException catch (error) {
+      if (error.status == 409) {
+        conflict =
+            'Another member edited this playlist. Your changes were not saved. Review the latest version and edit again.';
+      } else {
+        if (_active && request == _request) _error = error.message;
+      }
+    } catch (error) {
+      if (_active && request == _request) _error = error.toString();
+    } finally {
+      if (_active && request == _request) {
+        setState(() => _saving = false);
+        if (conflict != null || !_loaded) {
+          await _refresh(notice: conflict ?? _error);
+        }
+      }
+    }
+  }
+
+  void _open(SharedPlaylist item) {
+    if (!_active) return;
+    _items = [item, ..._items.where((other) => other.id != item.id)];
+    _selected = item.id;
+  }
+
+  Future<void> _edit({SharedPlaylist? existing, MusicPlaylist? source}) async {
+    final draft = await showPlaylistEditor(
+        context,
+        existing?.playlist ??
+            source ??
+            MusicPlaylist(id: '', name: 'New shared playlist'),
+        widget.library.librarySongs);
+    if (!_active || draft == null) return;
+    await _write(() async {
+      _open(await _service.save(draft.name, draft.songs, existing: existing));
+    });
+  }
+
+  Future<void> _join() async {
+    var code = '';
+    final value = await showPlaylistDialog<String>(
+        context,
+        Builder(
+            builder: (context) => SingleChildScrollView(
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  const Text('Join shared playlist').large().semiBold(),
+                  const SizedBox(height: 12),
+                  TextField(
+                      placeholder: const Text('Invite code'),
+                      onChanged: (value) => code = value.trim(),
+                      onSubmitted: (value) {
+                        if (value.trim().isNotEmpty) {
+                          Navigator.pop(context, value.trim());
+                        }
+                      }),
+                  const SizedBox(height: 12),
+                  Wrap(spacing: 8, children: [
+                    _button('Cancel', () => Navigator.pop(context)),
+                    _button('Join', () {
+                      if (code.isNotEmpty) Navigator.pop(context, code);
+                    }, prominent: true),
+                  ]),
+                ]))));
+    if (value != null && _active) {
+      await _write(() async => _open(await _service.join(value)));
+    }
+  }
+
+  Future<bool> _confirm(String title, String message, String action) async =>
+      await showPlaylistDialog<bool>(
+          context,
+          Builder(
+              builder: (context) => SingleChildScrollView(
+                      child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    Text(title).large().semiBold(),
+                    const SizedBox(height: 12),
+                    Text(message),
+                    const SizedBox(height: 16),
+                    Wrap(spacing: 8, runSpacing: 8, children: [
+                      _button('Cancel', () => Navigator.pop(context)),
+                      _button(action, () => Navigator.pop(context, true),
+                          prominent: true),
+                    ]),
+                  ])))) ??
+      false;
+
+  Future<void> _invite(SharedPlaylist item) async {
+    if (!await _confirm(
+        'Generate an invite code?',
+        'Anyone with the code can join and edit “${item.playlist.name}”. Codes expire after seven days. A new code invalidates all previous codes.',
+        'Generate')) {
+      return;
+    }
+    await _write(() async {
+      final code = await _service.invite(item);
+      if (!_active) return;
+      final copy = await _confirm('Invite code', code, 'Copy code');
+      if (copy && _active) await Clipboard.setData(ClipboardData(text: code));
+    });
+  }
+
+  Future<void> _leave(SharedPlaylist item) async {
+    final action = item.owner ? 'Delete' : 'Leave';
+    if (!await _confirm(
+        '$action “${item.playlist.name}”?',
+        item.owner
+            ? 'This permanently deletes the shared playlist for every member.'
+            : 'You will need an invite code to join again.',
+        action)) {
+      return;
+    }
+    await _write(() async {
+      await _service.leave(item);
+      if (!_active) return;
+      _items.removeWhere((other) => other.id == item.id);
+      _selected = null;
+    });
+  }
+
+  Widget _button(String text, VoidCallback? action, {bool prominent = false}) =>
+      OrchidAdaptiveControls.button(
+          onPressed: action, prominent: prominent, child: Text(text));
+
+  Widget _entry(SharedPlaylist item) => GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: _saving ? null : () => setState(() => _selected = item.id),
+        child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            child: Row(children: [
+              const Icon(LucideIcons.users),
+              const SizedBox(width: 14),
+              Expanded(
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                    Text(item.playlist.name,
+                            maxLines: 1, overflow: TextOverflow.ellipsis)
+                        .semiBold(),
+                    Text(_details(item)).small().muted(),
+                  ])),
+              const Icon(LucideIcons.chevronRight),
+            ])),
+      );
+
+  String _details(SharedPlaylist item) {
+    final count = item.playlist.songs.length;
+    return '${item.owner ? "Owner" : "Member"} · ${item.members} ${item.members == 1 ? "member" : "members"} · $count ${count == 1 ? "song" : "songs"}';
+  }
+
+  Widget _header(SharedPlaylist? current) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (current != null)
+            _button('All shared playlists',
+                _saving ? null : () => setState(() => _selected = null)),
+          const SizedBox(height: 12),
+          Row(children: [
+            Expanded(
+                child: Text(current?.playlist.name ?? 'Shared playlists')
+                    .x2Large()
+                    .semiBold()),
+            Semantics(
+                label: 'Refresh playlists',
+                child: IconButton.ghost(
+                    onPressed: _loading || _saving ? null : _refresh,
+                    icon: const Icon(LucideIcons.refreshCw))),
+          ]),
+          const SizedBox(height: 8),
+          Text(current == null
+                  ? 'All members can edit. Personal playlists stay separate.'
+                  : _details(current))
+              .small()
+              .muted(),
+          const SizedBox(height: 16),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            if (current == null) ...[
+              _button('New shared playlist', _saving ? null : () => _edit(),
+                  prominent: true),
+              _button('Join with code', _saving ? null : _join),
+            ] else ...[
+              _button(
+                  'Play',
+                  current.playlist.songs.isEmpty
+                      ? null
+                      : () => widget.play(current.playlist.songs, 0),
+                  prominent: true),
+              _button('Edit playlist',
+                  _saving ? null : () => _edit(existing: current)),
+              if (current.owner)
+                _button('Invite', _saving ? null : () => _invite(current)),
+              _button(current.owner ? 'Delete' : 'Leave',
+                  _saving ? null : () => _leave(current)),
+            ],
+          ]),
+          const SizedBox(height: 16),
+          if (_error != null)
+            Text(_error!,
+                style: TextStyle(
+                    color: Theme.of(context).colorScheme.destructive)),
+          if (_saving)
+            const Text('Saving…').muted()
+          else if (_loading && !_loaded)
+            const Text('Loading playlists…').muted()
+          else if (_loaded && _items.isEmpty)
+            const Text('No shared playlists yet.').muted()
+          else if (current != null && current.playlist.songs.isEmpty)
+            const Text('Edit this playlist to add songs from your library.')
+                .muted(),
+        ],
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_active) {
+      return const Center(child: Text('Sign in to use shared playlists.'));
+    }
+    final current = _items.where((item) => item.id == _selected).firstOrNull;
+    final songs = current?.playlist.songs;
+    return OrchidMusicSurface(
+        child: ListView.builder(
+      key: ValueKey(_selected),
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
+      itemCount: 1 + (songs?.length ?? _items.length),
+      itemBuilder: (context, index) {
+        if (index == 0) return _header(current);
+        if (songs == null) return _entry(_items[index - 1]);
+        final song = songs[index - 1];
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => widget.play(songs, index - 1),
+          child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Row(children: [
+                SizedBox(width: 34, child: Text('$index').small().muted()),
+                Expanded(
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                      Text(song.title,
+                              maxLines: 1, overflow: TextOverflow.ellipsis)
+                          .semiBold(),
+                      Text(song.artist,
+                              maxLines: 1, overflow: TextOverflow.ellipsis)
+                          .small()
+                          .muted(),
+                    ])),
+                const Icon(LucideIcons.play, size: 16),
+              ])),
+        );
+      },
+    ));
+  }
+}

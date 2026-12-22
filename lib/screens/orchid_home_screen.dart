@@ -13,6 +13,7 @@ import '../widgets/artist_artwork.dart';
 import '../widgets/apple_cover.dart';
 import '../widgets/song_context_menu.dart';
 import '../widgets/track_duration.dart';
+import '../widgets/recommendation_shelf.dart';
 
 class OrchidHomeScreen extends StatefulWidget {
   final Widget header;
@@ -1103,7 +1104,6 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
 
   Widget _desktopHome(Map<String, dynamic> stats) {
     final gap = SizedBox(height: _desktop ? 31 : 24);
-    final charts = _items('charts');
     final recent = _uniqueRecent();
     return ListView(
       controller: widget.scrollController,
@@ -1148,17 +1148,20 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
         _homeInset(_desktopSection('Daily Mixes')),
         _dailyMixCards(),
         gap,
-        _homeInset(_desktopSection('New For You')),
-        if (_loading && _history == null)
-          _homeInset(Row(children: [
-            const OrchidLoadingIndicator(), const SizedBox(width: 8),
-            const Text('Finding music for you…').muted(),
-          ]))
-        else if (charts.isNotEmpty)
-          _desktopSongList(charts)
-        else
-          _homeInset(const Text('Fresh music will appear here soon.').muted()),
-        gap,
+        if (_homeAccount != null) ...[
+          _homeInset(RecommendationShelf(
+            listener: _homeAccount!,
+            account: widget.account,
+            library: widget.library,
+            player: widget.player,
+            addonService: widget.addonService,
+            addons: widget.addons,
+            history: _history,
+            mixes: _homeMixes,
+            loading: _loading,
+          )),
+          gap,
+        ],
         if (recent.isNotEmpty) ...[
           _homeInset(_desktopSection('Recently Played')),
           _desktopSongList(recent),

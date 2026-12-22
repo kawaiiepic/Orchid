@@ -11,6 +11,7 @@ import 'lyrics_appearance.dart';
 import 'lyrics_service.dart';
 import 'playback_failure.dart';
 import 'stream_quality.dart';
+import 'spatial_audio.dart';
 import 'flac_playback_source.dart';
 
 enum OrchidRepeatMode { off, all, one }
@@ -19,6 +20,30 @@ class PlayerService extends ChangeNotifier {
   final OrchidAudioPlayer player=OrchidAudioPlayer();
   bool eqEnabled=false;
   bool normalizationEnabled=false;
+  static const _spatialKey = 'orchid_spatial_stereo';
+  SpatialAudioMode spatialMode = SpatialAudioMode.off;
+  int _spatialRevision = 0;
+
+  String get pipelineLabel {
+    final effects = [
+      if (eqEnabled) 'EQ',
+      if (normalizationEnabled) 'Normalized',
+      if (spatialMode != SpatialAudioMode.off) 'Spatial stereo (${spatialMode.label})',
+      if (crossfadeSeconds > 0) 'Crossfade',
+    ];
+    return effects.isEmpty ? 'Untouched' : effects.join(' · ');
+  }
+
+  Future<void> setSpatialMode(SpatialAudioMode mode) async {
+    final revision = ++_spatialRevision;
+    await player.setSpatialMode(mode);
+    if (_disposed || revision != _spatialRevision) return;
+    spatialMode = mode;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    if (revision == _spatialRevision) await prefs.setString(_spatialKey, mode.name);
+  }
+
   String eqPreset='Flat';
   List<double> eqBands=List<double>.filled(10,0);
   double crossfadeSeconds=0;
@@ -44,6 +69,7 @@ class PlayerService extends ChangeNotifier {
   };
 
   Future<void> _restoreAudioPipeline() async{
+    final revision = _spatialRevision;
     try{
       final prefs=await SharedPreferences.getInstance();
       if(_disposed)return;
@@ -59,6 +85,11 @@ class PlayerService extends ChangeNotifier {
       await player.setCrossfade(Duration(milliseconds:(crossfadeSeconds*1000).round()));
       await player.setNormalization(normalizationEnabled);
       await _applyEqPreset();
+      if (!_disposed && revision == _spatialRevision) {
+        final savedMode = SpatialAudioMode.fromPreference(prefs.get(_spatialKey));
+        await player.setSpatialMode(savedMode);
+        if (revision == _spatialRevision) spatialMode = savedMode;
+      }
       if(!_disposed)notifyListeners();
     }catch(e){debugPrint('[Orchid Audio] Could not restore effects: $e');}
   }
@@ -695,6 +726,7 @@ class PlayerService extends ChangeNotifier {
           if (_disposed || generation != lyricsGeneration) return;
           await player.setCrossfade(Duration(milliseconds: (crossfadeSeconds * 1000).round()));
           await player.setNormalization(normalizationEnabled);
+          await player.setSpatialMode(spatialMode);
           await _applyEqPreset();
           await player.setRepeatOne(repeatMode == OrchidRepeatMode.one);
           if (_disposed || generation != lyricsGeneration) return;

@@ -7,7 +7,7 @@ import 'orchid_style.dart';
 
 typedef PlaylistDraft = ({String name, List<SavedSong> songs});
 
-Future<T?> _playlistDialog<T>(BuildContext context, Widget child) =>
+Future<T?> showPlaylistDialog<T>(BuildContext context, Widget child) =>
     fw.showGeneralDialog<T>(
       context: context,
       barrierDismissible: true,
@@ -29,7 +29,7 @@ Future<T?> _playlistDialog<T>(BuildContext context, Widget child) =>
     );
 
 Future<bool?> confirmPlaylistDeletion(BuildContext context, String name) =>
-    _playlistDialog<bool>(
+    showPlaylistDialog<bool>(
         context,
         Builder(
             builder: (context) => SingleChildScrollView(
@@ -59,7 +59,7 @@ Future<bool?> confirmPlaylistDeletion(BuildContext context, String name) =>
 
 Future<PlaylistDraft?> showPlaylistEditor(BuildContext context,
         MusicPlaylist playlist, List<SavedSong> library) =>
-    _playlistDialog<PlaylistDraft>(context, _PlaylistEditor(playlist, library));
+    showPlaylistDialog<PlaylistDraft>(context, _PlaylistEditor(playlist, library));
 
 class _PlaylistEditor extends StatefulWidget {
   final MusicPlaylist playlist;

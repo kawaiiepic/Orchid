@@ -18,6 +18,8 @@ import 'song_detail_screen.dart';
 import '../widgets/orchid_style.dart';
 import '../widgets/song_context_menu.dart';
 import '../widgets/playlist_editor.dart';
+import '../widgets/content_drawer.dart';
+import 'collaborative_playlists.dart';
 import '../widgets/track_duration.dart';
 import '../widgets/orchid_hover_menu.dart';
 import '../widgets/mobile_catalog_header.dart';
@@ -579,6 +581,28 @@ class _LibraryScreenState extends State<LibraryScreen> {
     await result.future;
   }
 
+  void _openSharedPlaylists([MusicPlaylist? source]) {
+    final library = widget.library;
+    final account = widget.account;
+    showContentDrawer(context, builder: (_) => CollaborativePlaylists(
+      account: account,
+      library: library,
+      source: source,
+      play: (songs, index) {
+        if (mounted) _playCollection(songs, start: index);
+      },
+    ));
+  }
+
+  Widget _sharedPlaylistsButton() => OrchidAdaptiveControls.button(
+    onPressed: _openSharedPlaylists,
+    child: const Row(mainAxisSize: MainAxisSize.min, children: [
+      Icon(LucideIcons.users, size: 17),
+      SizedBox(width: 8),
+      Text('Shared playlists'),
+    ]),
+  );
+
   Future<void> _editPlaylist(MusicPlaylist playlist) async {
     final draft = await showPlaylistEditor(context, playlist, widget.library.librarySongs);
     if (!mounted || draft == null) return;
@@ -658,7 +682,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     );
   }
 
-  Future<void> _playCollection(List<SavedSong> songs) async {
+  Future<void> _playCollection(List<SavedSong> songs, {int start = 0}) async {
     if (songs.isEmpty) return;
     widget.player.setAddons(widget.addons);
     // Source-independent tracks: PlayerService looks for a matching stream
@@ -674,7 +698,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
       sourceName: 'Library',
     )).toList();
     try {
-      await widget.player.playTrack(queue.first, fromQueue: queue);
+      await widget.player.playTrack(queue[start], fromQueue: queue);
     } catch (e) {
       debugPrint('[Orchid Library] Playlist playback failed: $e');
     }
@@ -1550,6 +1574,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       if (_playlistFolderId == null) ...[
+        _sharedPlaylistsButton(),
+        const SizedBox(height: 12),
         GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: () => _selectMobilePlaylist('favorites'),
@@ -1724,6 +1750,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
             ],
             child: _playlistToolbarChip(LucideIcons.arrowDownUp, _playlistSort),
           ),
+          _sharedPlaylistsButton(),
           if (_playlistSort == 'Custom Order')
             OrchidAdaptiveControls.button(
               prominent: _reorderingPlaylists,
@@ -1919,6 +1946,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
                                 }
                               }),
                           if (activePlaylist != null) ...[
+                          OrchidHoverAction('Create shared copy', LucideIcons.users,
+                            () => _openSharedPlaylists(activePlaylist)),
                           OrchidHoverAction('Edit playlist', LucideIcons.pencil,
                             () => _editPlaylist(activePlaylist!)),
                           OrchidHoverAction(

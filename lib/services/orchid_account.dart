@@ -241,6 +241,13 @@ class OrchidAccount extends ChangeNotifier {
  Future<Map<String,dynamic>> saveInstalledAddons(List<Map<String,dynamic>> addons,int revision) =>
    _request('PUT','/addons',{'addons':addons,'revision':revision});
 
+ Future<Map<String,dynamic>> collabGet(String path) =>
+   _request('GET','/collaborations$path');
+ Future<Map<String,dynamic>> collabPost(String path,Map<String,dynamic> body) =>
+   _request('POST','/collaborations$path',body);
+ Future<Map<String,dynamic>> collabPut(String path,Map<String,dynamic> body) =>
+   _request('PUT','/collaborations$path',body);
+
  /// Authenticated Orchid Connect API. Keep the session cookie on the account,
  /// not in individual widgets or media services.
  Future<Map<String,dynamic>> connectGet(String path) => _request('GET','/connect$path');

@@ -3,6 +3,8 @@ import 'dart:isolate';
 
 import 'package:miniaudio_player/miniaudio_player.dart' as mini;
 
+import 'spatial_audio.dart';
+
 enum OrchidProcessingState { idle, loading, buffering, ready, completed }
 
 class OrchidPlayerState {
@@ -27,6 +29,12 @@ class _Deck {
     pauseOnDeviceChange: true,
   );
   String? active, prepared;
+  SpatialAudioMode spatialMode = SpatialAudioMode.off;
+
+  Future<void> setSpatialMode(SpatialAudioMode mode) async {
+    await mode.apply(engine);
+    spatialMode = mode;
+  }
 
   _Deck(this.events) {
     final stream = engine.stream;
@@ -70,6 +78,9 @@ class _Deck {
     if (engine.state.phase == mini.EnginePhase.error) {
       throw StateError('Could not open the stream');
     }
+    // The Rust engine is created lazily on open. Settings sent before
+    // initialization affect Dart state only, so reapply before playback.
+    if (spatialMode != SpatialAudioMode.off) await spatialMode.apply(engine);
     events.send((position: engine.state.position));
     events.send((duration: engine.state.duration));
     publish();
@@ -332,6 +343,8 @@ class OrchidAudioPlayer {
       _send((deck) => deck.engine.action.setVolume(v));
   Future<void> setCrossfade(Duration v) =>
       _send((deck) => deck.engine.action.setCrossfadeDuration(v));
+  Future<void> setSpatialMode(SpatialAudioMode mode) =>
+      _send((deck) => deck.setSpatialMode(mode));
   Future<void> setNormalization(bool value) =>
       _send((deck) => deck.engine.action.setVolumeNormalization(value));
   Future<void> setRepeatOne(bool enabled) => _send((deck) => deck.engine.action
