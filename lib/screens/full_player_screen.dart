@@ -9,7 +9,6 @@ import 'package:orchid/widgets/player_dismiss_gestures.dart';
 import 'package:orchid/widgets/liquid_artwork_background.dart';
 import 'package:orchid/widgets/queue_sheet.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/addon.dart';
 import '../services/lyrics_service.dart';
@@ -41,8 +40,8 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
   bool get _showingPanel => _mobileLyrics || _mobileQueue;
   bool _mobileControlsHidden = false;
   bool _animatedEnabled = true;
-  bool _animationFailed = false;
-  static const _animatedPreferenceKey = 'orchid_animated_artwork_enabled';
+  final _failedArtwork = <String>{};
+  bool _preferenceReady = false;
   OverlayEntry? _optionsOverlay;
   AnimatedArtwork? _appleArtwork;
   String? _artworkTrackKey;
@@ -52,14 +51,14 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
   void initState() {
     super.initState();
     widget.player.addListener(_onTrackChanged);
-    _onTrackChanged();
     _restoreArtworkPreference();
   }
 
   void _onTrackChanged() {
+    if (!_preferenceReady || !_animatedEnabled) return;
     final track = widget.player.current;
     final key =
-        '${track?.artist ?? ''}|${track?.album ?? ''}|${track?.title ?? ''}';
+        '${widget.player.addonService.online}|${track?.artist ?? ''}|${track?.album ?? ''}|${track?.title ?? ''}';
     if (key == _artworkTrackKey) return;
     _artworkTrackKey = key;
     final request = ++_artworkRequest;
@@ -68,7 +67,7 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
         track.title.trim().isNotEmpty;
     setState(() {
       _appleArtwork = null;
-      _animationFailed = false;
+      _failedArtwork.clear();
     });
     if (!canSearch) return;
     AnimatedArtworkService.instance
@@ -94,28 +93,24 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
   }
 
   Future<void> _restoreArtworkPreference() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      if (mounted) {
-        setState(() {
-          _animatedEnabled = prefs.getBool(_animatedPreferenceKey) ?? true;
-        });
-      }
-    } catch (_) {
-      // Animated covers remain enabled by default if storage is unavailable.
-    }
+    final enabled = await ArtworkPreference.read();
+    if (!mounted || _preferenceReady) return;
+    _preferenceReady = true;
+    setState(() => _animatedEnabled = enabled);
+    _onTrackChanged();
   }
 
   Future<void> _setAnimatedEnabled(bool enabled) async {
     setState(() {
+      _preferenceReady = true;
       _animatedEnabled = enabled;
-      if (enabled) _animationFailed = false;
+      _artworkTrackKey = null;
+      _appleArtwork = null;
+      ++_artworkRequest;
     });
     _closeOptions();
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool(_animatedPreferenceKey, enabled);
-    } catch (_) {}
+    _onTrackChanged();
+    await ArtworkPreference.write(enabled);
   }
 
   void _closeOptions() {
@@ -174,10 +169,21 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
     Overlay.of(context).insert(_optionsOverlay!);
   }
 
-  void _artworkFailed() {
-    if (mounted && !_animationFailed) {
-      setState(() => _animationFailed = true);
-    }
+  Widget _cover(TrackResult? track, {bool cinema = false, bool efficient = false}) {
+    final url = _appleArtwork?.select(cinema: cinema, failed: _failedArtwork);
+    if (!_animatedEnabled || url == null) return _stillArtwork(track);
+    final request = _artworkRequest;
+    return CanvasVideo(
+      key: ValueKey(url),
+      url: url,
+      efficient: efficient,
+      fallback: _stillArtwork(track),
+      onFailure: () {
+        if (mounted && request == _artworkRequest) {
+          setState(() => _failedArtwork.add(url));
+        }
+      },
+    );
   }
 
   String _fmt(Duration d) {
@@ -287,20 +293,7 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
                 ],
                 stops: [0, .76, 1],
               ).createShader(bounds),
-              child: ClipRect(
-                  child: Stack(fit: StackFit.expand, children: [
-                _stillArtwork(track),
-                if (_animatedEnabled &&
-                    !_animationFailed &&
-                    _appleArtwork != null)
-                  CanvasVideo(
-                    key: ValueKey('mobile-hero-${_appleArtwork!.url}'),
-                    url: _appleArtwork!.url,
-                    efficient: true,
-                    fallbackArtworkUrl: track?.artworkUrl,
-                    onFailure: _artworkFailed,
-                  ),
-              ])),
+              child: ClipRect(child: _cover(track, cinema: true, efficient: true)),
             ),
           ))),
           // Only cinema mode has full-bleed video behind the text.
@@ -430,7 +423,7 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
                                     if (_showingPanel) ...[
                                       ClipRRect(
                                         borderRadius: BorderRadius.circular(6),
-                                        child: SizedBox.square(dimension: 56, child: _stillArtwork(track)),
+                                        child: SizedBox.square(dimension: 56, child: _cover(track, efficient: true)),
                                       ),
                                       const SizedBox(width: 10),
                                     ],
@@ -581,15 +574,7 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
         borderRadius: BorderRadius.circular(19),
       ),
       clipBehavior: Clip.antiAlias,
-      child: Stack(fit: StackFit.expand, children: [
-        _stillArtwork(track),
-        if (_animatedEnabled && !_animationFailed && _appleArtwork != null)
-          CanvasVideo(
-            key: ValueKey('mobile-cover-${_appleArtwork!.url}'),
-            url: _appleArtwork!.url, efficient: true,
-            fallbackArtworkUrl: track?.artworkUrl, onFailure: _artworkFailed,
-          ),
-      ]),
+      child: _cover(track, efficient: true),
     ),
   );
 
@@ -855,18 +840,11 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
       : PlayerArtwork(widget.player.addonService.downloads, track);
 
   Widget _desktopCover(TrackResult? track, double side) {
-    final art = _appleArtwork;
     return ClipRRect(
       borderRadius: BorderRadius.circular(14),
       child: SizedBox.square(
         dimension: side,
-        child: _animatedEnabled && !_animationFailed && art != null
-            ? CanvasVideo(
-                key: ValueKey(art.url),
-                url: art.url,
-                fallbackArtworkUrl: track?.artworkUrl,
-                onFailure: _artworkFailed)
-            : _stillArtwork(track),
+        child: _cover(track),
       ),
     );
   }

@@ -7,6 +7,7 @@ import '../widgets/orchid_adaptive_controls.dart';
 
 import '../models/addon.dart';
 import '../services/addon_service.dart';
+import '../services/animated_artwork_service.dart';
 import '../services/discord_presence.dart';
 import '../services/lyrics_appearance.dart';
 import '../services/orchid_account.dart';
@@ -46,6 +47,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   String? _discordError;
   bool _savingDiscord = false;
   bool _adding = false;
+  bool? _animatedCovers;
   int _section = -1;
   String? _status;
   final _appearance = LyricsAppearance.instance;
@@ -54,6 +56,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void initState() {
     super.initState();
     _section = widget.initialSection ?? -1;
+    ArtworkPreference.read().then((enabled) {
+      if (mounted && _animatedCovers == null) {
+        setState(() => _animatedCovers = enabled);
+      }
+    });
     _appearance.load().then((_) {
       if (mounted) setState(() {});
     });
@@ -664,9 +671,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                       const SizedBox(height: 6),
                       const SizedBox(height: 6),
-                      _builtInRow(
+                      _switchTile(
                         'Apple Music Animated Artwork',
-                        'Animated covers in Now Playing',
+                        'Play animated covers automatically in Now Playing',
+                        _animatedCovers ?? true,
+                        (enabled) {
+                          setState(() => _animatedCovers = enabled);
+                          ArtworkPreference.write(enabled);
+                        },
                       ),
                       const SizedBox(height: 6),
                       const SizedBox(height: 6),

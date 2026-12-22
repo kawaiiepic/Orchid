@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 import 'package:media_kit/media_kit.dart' as mk;
 import 'package:media_kit_video/media_kit_video.dart';
@@ -11,22 +10,37 @@ import '../services/hls_variant_service.dart';
 /// are actually decodable. Falls back to the static cover on MPV errors.
 class CanvasVideo extends StatefulWidget {
   final String url;
-  final String? fallbackArtworkUrl;
+  final Widget fallback;
   final VoidCallback? onFailure;
+
   /// Fired after the video has actually rendered its first frame.
   final VoidCallback? onReady;
+
   /// Prefer a lower-bandwidth HLS stream for fullscreen ambient playback.
   final bool efficient;
   const CanvasVideo({
-    super.key, required this.url, this.fallbackArtworkUrl,
-    this.onFailure, this.onReady, this.efficient = false,
+    super.key,
+    required this.url,
+    required this.fallback,
+    this.onFailure,
+    this.onReady,
+    this.efficient = false,
   });
 
   @override
   State<CanvasVideo> createState() => _CanvasVideoState();
 }
 
-class _CanvasVideoState extends State<CanvasVideo> {
+class _CanvasVideoState extends State<CanvasVideo> with WidgetsBindingObserver {
+  bool _background = false;
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _background =
+        state == AppLifecycleState.paused || state == AppLifecycleState.hidden;
+    if (!_background) _lastProgress = DateTime.now();
+  }
+
   late final mk.Player _video;
   late final VideoController _controller;
   StreamSubscription<String>? _errorSubscription;
@@ -56,6 +70,7 @@ class _CanvasVideoState extends State<CanvasVideo> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _video = mk.Player();
     _controller = VideoController(
       _video,
@@ -73,15 +88,15 @@ class _CanvasVideoState extends State<CanvasVideo> {
       if (position > _lastPosition + const Duration(milliseconds: 150) ||
           position < _lastPosition - const Duration(milliseconds: 500)) {
         _lastProgress = DateTime.now();
+        _lastPosition = position;
       }
-      _lastPosition = position;
     });
     // Single-file looping should handle normal EOF itself. Do not restart on
     // completed events: some HLS streams emit one at every normal loop.
     // HLS can silently freeze without emitting an mpv error or completion.
     // Inspect only this standalone silent artwork player, never music audio.
     _stallWatchdog = Timer.periodic(const Duration(seconds: 3), (_) {
-      if (!mounted || !_ready || _failed || _recovering) return;
+      if (!mounted || _background || !_ready || _failed || _recovering) return;
       final stalledFor = DateTime.now().difference(_lastProgress);
       if (stalledFor >= const Duration(seconds: 9)) {
         debugPrint('[Orchid Artwork] Canvas stalled for '
@@ -91,7 +106,7 @@ class _CanvasVideoState extends State<CanvasVideo> {
     });
     _errorSubscription = _video.stream.error.listen((message) {
       debugPrint('[Orchid Artwork] MPV error: $message');
-      if (!mounted || _failed || _recovering) return;
+      if (!mounted || _background || _failed || _recovering) return;
       // Transient HLS failures should retry before disabling animation.
       unawaited(_recoverPlayback());
     });
@@ -111,7 +126,10 @@ class _CanvasVideoState extends State<CanvasVideo> {
       }
       if (++_recoveries > 3) {
         debugPrint('[Orchid Artwork] Repeated stalls; using still cover');
-        if (mounted) setState(() { _failed = true; _ready = false; });
+        setState(() {
+          _failed = true;
+          _ready = false;
+        });
         _reportFailure();
         return;
       }
@@ -124,8 +142,11 @@ class _CanvasVideoState extends State<CanvasVideo> {
       await _start();
     } catch (e) {
       debugPrint('[Orchid Artwork] Recovery failed: $e');
-      if (_recoveries >= 3 && mounted) {
-        setState(() { _failed = true; _ready = false; });
+      if (mounted) {
+        setState(() {
+          _failed = true;
+          _ready = false;
+        });
         _reportFailure();
       }
     } finally {
@@ -149,13 +170,15 @@ class _CanvasVideoState extends State<CanvasVideo> {
       if (generation != _generation) return;
       await _video.setPlaylistMode(mk.PlaylistMode.single);
       if (generation != _generation) return;
-      final playableUrl = await HlsVariantService.instance.preferredUrl(
-        widget.url, efficient: widget.efficient);
+      final playableUrl = await HlsVariantService.instance
+          .preferredUrl(widget.url, efficient: widget.efficient);
       if (generation != _generation) return;
-      await _video.open(mk.Media(playableUrl, httpHeaders: const {
-        'User-Agent': 'Mozilla/5.0',
-        'Accept': '*/*',
-      }));
+      await _video.open(
+          mk.Media(playableUrl, httpHeaders: const {
+            'User-Agent': 'Mozilla/5.0',
+            'Accept': '*/*',
+          }),
+          play: true);
       if (!mounted || generation != _generation) return;
       // MPV can report "playing" while the texture still contains a black
       // frame. Wait for media_kit_video's actual first-render notification.
@@ -166,7 +189,8 @@ class _CanvasVideoState extends State<CanvasVideo> {
         // media_kit's first-frame future completes only once per controller.
         // After reopening, wait until the new stream is actually advancing.
         await _video.stream.position
-            .firstWhere((position) => position >= const Duration(milliseconds: 100))
+            .firstWhere(
+                (position) => position >= const Duration(milliseconds: 100))
             .timeout(const Duration(seconds: 15));
       }
       if (!mounted || generation != _generation || _failed) return;
@@ -216,6 +240,7 @@ class _CanvasVideoState extends State<CanvasVideo> {
   @override
   void dispose() {
     ++_generation;
+    WidgetsBinding.instance.removeObserver(this);
     _stallWatchdog?.cancel();
     _positionSubscription?.cancel();
     _bufferingSubscription?.cancel();
@@ -227,42 +252,28 @@ class _CanvasVideoState extends State<CanvasVideo> {
   @override
   Widget build(BuildContext context) {
     final showCover = !_ready || _failed || _buffering;
-    Widget cover() {
-      final url = widget.fallbackArtworkUrl;
-      const placeholder = Center(child: Icon(LucideIcons.music2, size: 52));
-      return ColoredBox(
-        color: const Color(0xFF211627),
-        child: url != null && url.startsWith('https://')
-            ? CachedNetworkImage(
-                imageUrl: url,
-                fit: BoxFit.cover,
-                fadeInDuration: Duration.zero,
-                errorWidget: (_, __, ___) => placeholder,
-              )
-            : placeholder,
-      );
-    }
     // Keep the video mounted so it can render its first frame. The same
-    // cover sits underneath it and masks its texture while buffering.
+    // local or remote cover masks its texture while buffering.
     return ClipRRect(
       borderRadius: BorderRadius.circular(12),
       child: Stack(
         fit: StackFit.expand,
         children: [
-          RepaintBoundary(child: cover()),
           if (!_failed)
             Video(
               controller: _controller,
               controls: NoVideoControls,
+              resumeUponEnteringForegroundMode: true,
               fit: BoxFit.cover,
               fill: const Color(0x00000000),
             ),
           IgnorePointer(
             child: AnimatedOpacity(
               opacity: showCover ? 1 : 0,
-              duration: showCover ? Duration.zero : const Duration(milliseconds: 280),
+              duration:
+                  showCover ? Duration.zero : const Duration(milliseconds: 280),
               curve: Curves.easeInOut,
-              child: cover(),
+              child: widget.fallback,
             ),
           ),
         ],
