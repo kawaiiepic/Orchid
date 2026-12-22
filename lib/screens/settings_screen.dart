@@ -203,17 +203,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
     LucideIcons.info,
   ];
 
+  Widget _preferencesRail(BuildContext context, bool desktopPlayer,
+      {required List<Widget> children}) {
+    if (!desktopPlayer) {
+      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: children);
+    }
+    return ListView(
+      padding: EdgeInsets.only(bottom: OrchidStyle.playerClearance(context) + 12),
+      children: children,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final a = _appearance;
     return LayoutBuilder(builder: (context, bounds) {
       final desktop = bounds.maxWidth >= 650 && MediaQuery.sizeOf(context).width >= 850;
+      final desktopPlayer = OrchidStyle.iosDockClearance(context) == 0;
       final currentSection = desktop && _section == -1 ? 0 : _section;
       final content = ListView(
       padding: EdgeInsets.fromLTRB(desktop ? 4 : 16,
         desktop ? 0 : 12 + MediaQuery.paddingOf(context).top,
         desktop ? 18 : 16,
-        desktop ? 100 : 20 + OrchidStyle.iosDockClearance(context)),
+        desktop && !desktopPlayer ? 100 : 20 + OrchidStyle.playerClearance(context)),
       children: [
         if (!desktop && _section == -1) ...[
           const Text('Settings', style: OrchidStyle.heading),
@@ -552,8 +564,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 children: [
                   SizedBox(
                     width: 198,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                    child: _preferencesRail(context, desktopPlayer,
                       children: [
                         Padding(
                           padding: const EdgeInsets.fromLTRB(12, 0, 0, 12),

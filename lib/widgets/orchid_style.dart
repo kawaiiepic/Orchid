@@ -67,6 +67,12 @@ abstract final class OrchidStyle {
     return 124 + MediaQuery.viewPaddingOf(context).bottom;
   }
 
+  // Desktop playback bar is 82 points tall and floats 16 above the edge.
+  static double playerClearance(BuildContext context) {
+    final dock = iosDockClearance(context);
+    return dock == 0 ? 98 : dock;
+  }
+
   // A single orchid accent across account, navigation and playback.
   static const violet = Color(0xFFB598FF);
   static const lilac = Color(0xFFDAC9FF);

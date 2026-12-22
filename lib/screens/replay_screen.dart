@@ -291,7 +291,7 @@ class _ReplayScreenState extends State<ReplayScreen> {
     final sortedYears = years.toList()..sort((a, b) => b.compareTo(a));
     return ListView(
         padding: EdgeInsets.fromLTRB(24, 24 + MediaQuery.paddingOf(context).top,
-            24, 24 + OrchidStyle.iosDockClearance(context)),
+            24, 24 + OrchidStyle.playerClearance(context)),
         children: [
           const OrchidHero(
             eyebrow: 'Made for You',
