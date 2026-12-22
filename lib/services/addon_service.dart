@@ -1,4 +1,5 @@
 import 'downloads.dart';
+import 'apple_artwork_service.dart';
 import 'dart:convert';
 import 'dart:async';
 import 'dart:io' show HttpDate, HttpException;
@@ -41,7 +42,9 @@ class AddonService {
   final List<String> lastDebug = [];
 
   AddonService({http.Client? client, DateTime Function()? now, Downloads? downloads})
-      : downloads = downloads ?? Downloads(),
+      : downloads = downloads ?? Downloads(artworkLookup: (song) =>
+          AppleArtworkService.instance.trackOrAlbum(artist: song.artist,
+            title: song.title, album: song.album)),
         _client = client ?? http.Client(), _now = now ?? DateTime.now;
 
   void _log(String msg) {

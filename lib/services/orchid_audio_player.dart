@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:isolate';
+import 'dart:developer' show Timeline;
 
 import 'package:miniaudio_player/miniaudio_player.dart' as mini;
 
@@ -38,7 +39,7 @@ class _Deck {
 
   _Deck(this.events) {
     final stream = engine.stream;
-    stream.position.listen((v) => events.send((position: v)));
+    stream.position.listen((v) => events.send((position: v, sampledAt: Timeline.now)));
     stream.duration.listen((v) => events.send((duration: v)));
     stream.bufferedPosition.listen((v) => events.send((buffered: v)));
     stream.visualizer.listen(events.send);
@@ -81,7 +82,7 @@ class _Deck {
     // The Rust engine is created lazily on open. Settings sent before
     // initialization affect Dart state only, so reapply before playback.
     if (spatialMode != SpatialAudioMode.off) await spatialMode.apply(engine);
-    events.send((position: engine.state.position));
+    events.send((position: engine.state.position, sampledAt: Timeline.now));
     events.send((duration: engine.state.duration));
     publish();
   }
@@ -246,16 +247,19 @@ class OrchidAudioPlayer {
   Stream<Duration> get bufferedPositionStream => _buffered.stream;
   Duration get position => _position;
 
-  // The decoder publishes positions roughly every 30 ms. Interpolate for
-  // lyric animation only; never run ahead indefinitely during a stall.
-  final _sincePosition = Stopwatch();
+  // Anchor the ~30 ms telemetry to the worker's monotonic clock. Starting
+  // at delivery time would add main-isolate rendering stalls to lyric lag.
+  int? _sampledAt;
   Duration get lyricPosition {
-    if (!playing || processingState != OrchidProcessingState.ready) {
+    final sample = _sampledAt;
+    if (sample == null || !playing || processingState != OrchidProcessingState.ready) {
       return position;
     }
-    return position +
-        Duration(
-            microseconds: _sincePosition.elapsedMicroseconds.clamp(0, 80000));
+    // Allow a few missed reports, but freeze on a genuine decoder stall.
+    final elapsed = (Timeline.now - sample).clamp(0, 120000);
+    final estimate = position + Duration(microseconds: elapsed);
+    final end = duration;
+    return end != null && end >= position && estimate > end ? end : estimate;
   }
 
   Duration? get duration => _duration;
@@ -267,10 +271,11 @@ class OrchidAudioPlayer {
   void _receive(Object event) {
     if (_disposed) return;
     switch (event) {
+      case (position: Duration v, sampledAt: int sampledAt):
+        _sampledAt = sampledAt;
+        _positions.add(_position = v);
       case (position: Duration v):
-        _sincePosition
-          ..reset()
-          ..start();
+        _sampledAt = null;
         _positions.add(_position = v);
       case (duration: Duration v):
         _durations.add(_duration = v == Duration.zero ? null : v);
@@ -285,9 +290,7 @@ class OrchidAudioPlayer {
       case OrchidPlayerState state:
         if (!state.playing ||
             state.processingState != OrchidProcessingState.ready) {
-          _sincePosition
-            ..stop()
-            ..reset();
+          _sampledAt = null;
         }
         _state.add(_snapshot = state);
     }

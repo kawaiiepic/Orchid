@@ -1,3 +1,5 @@
+import 'package:flutter/cupertino.dart' as ios;
+import 'download_status.dart';
 import 'dart:async';
 
 import 'package:shadcn_flutter/shadcn_flutter.dart';
@@ -185,13 +187,19 @@ class _RecommendationShelfState extends State<RecommendationShelf>
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
               child: Row(children: [
-                AppleCover(
-                    artist: song.artist,
-                    name: song.title,
-                    album: song.album,
-                    fallbackUrl: song.artwork,
-                    size: 54,
-                    radius: 8),
+                DownloadCover(
+                  widget.addonService.downloads,
+                  song,
+                  size: 54,
+                  radius: 8,
+                  fallback: AppleCover(
+                      artist: song.artist,
+                      name: song.title,
+                      album: song.album,
+                      fallbackUrl: song.artwork,
+                      size: 54,
+                      radius: 8),
+                ),
                 const SizedBox(width: 12),
                 Expanded(
                     child: Column(
@@ -217,13 +225,24 @@ class _RecommendationShelfState extends State<RecommendationShelf>
               ]),
             ),
           )),
-          IconButton.ghost(
-            onPressed: () => _changeHidden(song),
-            icon: Icon(LucideIcons.circleMinus,
-                size: 18,
-                color: muted,
-                semanticLabel: 'Hide ${song.title} from recommendations'),
-          ),
+          DownloadStatus(widget.addonService.downloads, song),
+          if (OrchidStyle.isIOS)
+            ios.CupertinoButton(
+              padding: EdgeInsets.zero,
+              onPressed: () => _changeHidden(song),
+              child: Icon(ios.CupertinoIcons.minus_circle,
+                  size: 20,
+                  color: muted,
+                  semanticLabel: 'Hide ${song.title} from recommendations'),
+            )
+          else
+            IconButton.ghost(
+              onPressed: () => _changeHidden(song),
+              icon: Icon(LucideIcons.circleMinus,
+                  size: 18,
+                  color: muted,
+                  semanticLabel: 'Hide ${song.title} from recommendations'),
+            ),
         ]),
       ),
     );
@@ -242,14 +261,33 @@ class _RecommendationShelfState extends State<RecommendationShelf>
           title: 'Picked for You',
           trailing: _picks.isEmpty
               ? null
-              : GhostButton(
-                  onPressed: () => _play(0),
-                  child: const Row(mainAxisSize: MainAxisSize.min, children: [
-                    Icon(LucideIcons.play, size: 14),
-                    SizedBox(width: 6),
-                    Text('Play all'),
-                  ]),
-                ),
+              : OrchidStyle.isIOS
+                  ? ios.CupertinoButton.tinted(
+                      color: Theme.of(context).colorScheme.primary,
+                      sizeStyle: ios.CupertinoButtonSize.medium,
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      onPressed: () => _play(0),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        Icon(ios.CupertinoIcons.play_fill,
+                            size: 14,
+                            color: Theme.of(context).colorScheme.primary),
+                        const SizedBox(width: 6),
+                        Text('Play all',
+                            style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                                color: Theme.of(context).colorScheme.primary)),
+                      ]),
+                    )
+                  : GhostButton(
+                      onPressed: () => _play(0),
+                      child:
+                          const Row(mainAxisSize: MainAxisSize.min, children: [
+                        Icon(LucideIcons.play, size: 14),
+                        SizedBox(width: 6),
+                        Text('Play all'),
+                      ]),
+                    ),
         ),
         if (_picks.isEmpty)
           Text(widget.loading || _hidden == null || _pending.isNotEmpty

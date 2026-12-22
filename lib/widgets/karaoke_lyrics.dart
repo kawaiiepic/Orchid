@@ -269,7 +269,7 @@ class _KaraokeLyricsState extends State<KaraokeLyrics> with SingleTickerProvider
           activeIdx >= range.$1 - 1 && activeIdx <= range.$2 + 1) {
         // Animate the single viewport in place, even for the next cached row.
         unawaited(_scroll.position.ensureVisible(row, alignment: alignment,
-          duration: const Duration(milliseconds: 320), curve: Curves.easeOutCubic));
+          duration: const Duration(milliseconds: 190), curve: Curves.easeOutCubic));
       } else {
         // Seek directly to distant lyrics without sweeping over intervening lines.
         _list.jumpToItem(index: activeIdx, scrollController: _scroll, alignment: alignment);
@@ -345,7 +345,12 @@ class _KaraokeLyricsState extends State<KaraokeLyrics> with SingleTickerProvider
     final focusIdx = result.lineIndexAt(t);
     final beat = widget.player.playing ? _beat.strengthAt(_beatTime) : 0.0;
     final fontSize = a.fontSize * _pinchScale * widget.fontScale;
-    _maybeFollow(focusIdx);
+    // Bring the next line into place before the onset. Keep word fill and
+    // focus tied to the unmodified lyric clock, including on paused seeks.
+    final next = focusIdx + 1;
+    final anticipate = widget.player.playing && next < result.lines.length &&
+        result.lines[next].start > t && result.lines[next].start <= t + .14;
+    _maybeFollow(anticipate ? next : focusIdx);
 
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       if (_copyHint != null)
@@ -692,11 +697,13 @@ class _SyllableGlyphState extends State<_SyllableGlyph> {
       _SylState.sung => 1.0,
       _SylState.active => _progress(t, syllable.start, syllable.end),
     };
-    final unlitEdge = simple ? -0.5 : -0.2;
+    final fade = simple ? _Curves.simpleFillFade : _Curves.fillFade;
+    // Align the center of the feathered edge with the sung portion. Starting
+    // a full fade-width outside the glyph delayed simple mode especially.
     final gradient = switch (st) {
-      _SylState.notSung => unlitEdge,
+      _SylState.notSung => -fade,
       _SylState.sung => 1.0,
-      _SylState.active => unlitEdge + 1.2 * p,
+      _SylState.active => p - fade / 2,
     };
     double scaleGoal, yGoal, glowGoal;
     if (simple) {
@@ -712,7 +719,6 @@ class _SyllableGlyphState extends State<_SyllableGlyph> {
     final fontSize = widget.fontSize.isFinite && widget.fontSize > 0 ? widget.fontSize : 18.0;
     final lit = widget.compact ? _Curves.bgLit : (simple ? _Curves.simpleLeadLit : _Curves.leadLit);
     final unlit = widget.compact ? _Curves.bgUnlit : (simple ? _Curves.simpleLeadUnlit : _Curves.leadUnlit);
-    final fade = simple ? _Curves.simpleFillFade : _Curves.fillFade;
     final emphasize = !widget.compact && !simple && (syllable.end - syllable.start) >= 1.0 && syllable.text.runes.length > 1 && st == _SylState.active;
     final displayText = widget.appearance.showTransliteration && syllable.transliteratedText != null && syllable.transliteratedText!.isNotEmpty
         ? syllable.transliteratedText! : syllable.text;
@@ -740,19 +746,16 @@ class _EmphasizedWord extends StatelessWidget {
     if (chars.isEmpty) return const SizedBox.shrink();
     final dur = (end - start).clamp(0.001, 60.0);
     final letterDur = dur / chars.length;
+    final activeLetter = t < start || t >= end
+        ? -1 : ((t - start) / letterDur).floor().clamp(0, chars.length - 1);
+    final activeP = activeLetter < 0 ? 0.0
+        : _progress(t, start + activeLetter * letterDur, start + (activeLetter + 1) * letterDur);
     return Row(mainAxisSize: MainAxisSize.min, children: [
       for (var i = 0; i < chars.length; i++)
         Builder(builder: (context) {
           final ls = start + i * letterDur;
           final le = ls + letterDur;
           final st = _state(t, ls, le);
-          var activeLetter = -1;
-          var activeP = 0.0;
-          for (var j = 0; j < chars.length; j++) {
-            final a = start + j * letterDur;
-            final b = a + letterDur;
-            if (t >= a && t < b) { activeLetter = j; activeP = _progress(t, a, b); break; }
-          }
           final restScale = _Curves.letterScale.at(0);
           final restY = _Curves.letterYOffset.at(0);
           final restGlow = _Curves.glow.at(0);

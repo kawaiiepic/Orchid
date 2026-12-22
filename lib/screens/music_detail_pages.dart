@@ -1,3 +1,4 @@
+import '../widgets/download_status.dart';
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 import '../services/artist_image_service.dart';
@@ -248,7 +249,8 @@ class _CatalogTrackTileState extends State<_CatalogTrackTile> {
                   const SizedBox(width: 8),
                 ],
                 if (!albumRow) ...[
-                  _cover(context, widget.song.artworkUrl, size: 42),
+                  DownloadCover.track(widget.addonService.downloads, widget.song,
+                    size: 42, fallback: _cover(context, widget.song.artworkUrl, size: 42)),
                   const SizedBox(width: 12),
                 ],
                 Expanded(child: Column(
@@ -264,6 +266,7 @@ class _CatalogTrackTileState extends State<_CatalogTrackTile> {
                   ],
                 )),
                 const SizedBox(width: 8),
+                DownloadStatus.track(widget.addonService.downloads, widget.song),
                 if (!mobile || albumRow) SizedBox(
                   width: 49,
                   child: Text(
@@ -800,6 +803,12 @@ class _AlbumDetailPageState extends State<AlbumDetailPage> {
         final width = MediaQuery.sizeOf(context).width;
         final mobile = width < 600;
         final artwork = widget.artwork ?? tracks.firstOrNull?.artworkUrl;
+        Widget albumCover(double size) {
+          final fallback = _cover(context, artwork, size: size);
+          if (tracks.isEmpty) return fallback;
+          return DownloadCover.track(widget.addonService.downloads,
+            tracks.first, size: size, radius: 12, fallback: fallback);
+        }
         void viewArtist() => openArtistPage(context, artist: widget.artist,
           player: widget.player, addonService: widget.addonService,
           addons: widget.addons, library: widget.library);
@@ -820,7 +829,7 @@ class _AlbumDetailPageState extends State<AlbumDetailPage> {
             18, OrchidStyle.iosDockClearance(context) + 16) : const EdgeInsets.all(24),
           children: [
             if (mobile) MobileAlbumHeader(
-              cover: _cover(context, artwork, size: width * .68),
+              cover: albumCover(width * .68),
               title: widget.album, artist: widget.artist,
               openArtist: viewArtist,
               metadata: tracks.isEmpty ? '' : [
@@ -868,9 +877,7 @@ class _AlbumDetailPageState extends State<AlbumDetailPage> {
                       color: Theme.of(context).colorScheme.mutedForeground, fontSize: 15)),
                 ],
               ),
-              artwork:_cover(context,
-                widget.artwork ?? (tracks.isNotEmpty ? tracks.first.artworkUrl:null),
-                size:148),
+              artwork: albumCover(232),
               actions: Wrap(spacing: 10, runSpacing: 10, children: [
                 OrchidAdaptiveControls.button(
                   prominent: true,

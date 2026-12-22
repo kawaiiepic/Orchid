@@ -241,18 +241,26 @@ class LyricsService {
 
   LyricsService({http.Client? client}) : _client = client ?? http.Client();
 
-  Future<LyricsResult?> fetchFor(TrackResult track) async {
-    debugPrint('[Orchid] lyrics: lookup "${track.title}" by "${track.artist}"');
-    // Start LRCLIB immediately. Spotify matching can take longer than the
-    // player's lyrics timeout, so it must never prevent the fallback request.
-    final lrclib = _fetchLrclib(track);
-    final spicy = await _fetchSpicy(track)
-        .timeout(const Duration(seconds: 4), onTimeout: () => null);
-    if (spicy?.hasAny == true) return spicy;
-    final fallback = await lrclib;
-    if (fallback?.hasAny == true) return fallback;
-    debugPrint('[Orchid] lyrics: no match from Spicy Lyrics or LRCLIB');
-    return null;
+  Future<LyricsResult?> fetchFor(TrackResult track, {
+    ValueChanged<LyricsResult>? onSynced,
+  }) async {
+    // Surface line timing immediately while the syllable provider resolves.
+    // Never replace synced lines with a slower, plain-text response.
+    var finished = false;
+    final lrclib = _fetchLrclib(track).then((result) {
+      if (!finished && result != null && result.hasSync) onSynced?.call(result);
+      return result;
+    });
+    try {
+      final spicy = await _fetchSpicy(track)
+          .timeout(const Duration(seconds: 4), onTimeout: () => null);
+      if (spicy?.hasSync == true) return spicy;
+      final fallback = await lrclib;
+      if (fallback?.hasSync == true) return fallback;
+      return spicy?.hasAny == true ? spicy : fallback;
+    } finally {
+      finished = true;
+    }
   }
 
   Future<LyricsResult?> _fetchSpicy(TrackResult track) async {
@@ -411,26 +419,23 @@ class LyricsService {
   }
 
   List<LyricLine> _parseLrc(String lrc) {
-    final re = RegExp(r'\[(\d+):(\d+)(?:[.:](\d+))?\]\s*(.*)');
+    final stamp = RegExp(r'\[(\d+):(\d+)(?:[.,:](\d+))?\]');
+    final offset = RegExp(r'\[offset:\s*([+-]?\d+)\s*\]', caseSensitive: false)
+        .firstMatch(lrc)?.group(1);
+    final lead = (int.tryParse(offset ?? '') ?? 0) / 1000;
     final timed = <(double, String)>[];
     for (final line in lrc.split('\n')) {
-      final m = re.firstMatch(line.trim());
-      if (m == null) continue;
-      final min = int.parse(m.group(1)!);
-      final sec = int.parse(m.group(2)!);
-      final frac = m.group(3);
-      double fracSec = 0;
-      if (frac != null) {
-        if (frac.length <= 2) {
-          fracSec = int.parse(frac) / 100;
-        } else {
-          fracSec = int.parse(frac) / 1000;
-        }
-      }
-      final t = min * 60 + sec + fracSec;
-      final text = m.group(4)?.trim() ?? '';
+      final stamps = stamp.allMatches(line);
+      if (stamps.isEmpty) continue;
+      final text = line.substring(stamps.last.end).trim();
       if (text.isEmpty) continue;
-      timed.add((t, text));
+      for (final match in stamps) {
+        final minutes = int.parse(match.group(1)!);
+        final seconds = int.parse(match.group(2)!);
+        final fraction = double.parse('0.${match.group(3) ?? '0'}');
+        final t = minutes * 60 + seconds + fraction - lead;
+        timed.add((math.max(0.0, t), text));
+      }
     }
     timed.sort((a, b) => a.$1.compareTo(b.$1));
     final lines = <LyricLine>[];

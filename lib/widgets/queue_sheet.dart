@@ -1,4 +1,5 @@
-import 'package:cached_network_image/cached_network_image.dart';
+import '../services/downloads.dart';
+import 'download_status.dart';
 import 'package:flutter/widgets.dart' as fw;
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 import 'orchid_adaptive_controls.dart';
@@ -9,13 +10,19 @@ import '../services/playback_failure.dart';
 import 'track_duration.dart';
 import 'player_artwork_fallback.dart';
 import 'orchid_style.dart';
+import 'mobile_section_navigation.dart';
 
 /// Queue and listening history open as a real page instead of an overlay.
 void showQueueSheet(BuildContext context, PlayerService player) {
   // The fullscreen player is on the root navigator. Pushing onto the
   // shell's nested content navigator would place Queue *behind* the player.
-  Navigator.of(context, rootNavigator: true)
-      .push(ShadcnPageRoute<void>(
+  final navigator = Navigator.of(context, rootNavigator: true);
+  if (OrchidStyle.iosDockClearance(context)>0) {
+    pushMobileSection(navigator.overlay!.context, (_) => MobileSectionNavigation(
+      title:'Queue',child:SafeArea(top:false,child:_QueueDrawerBody(player:player))));
+    return;
+  }
+  navigator.push(ShadcnPageRoute<void>(
     builder: (_) => Scaffold(
       child: SafeArea(child: Center(child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 820),
@@ -44,7 +51,9 @@ class _QueueDrawerBody extends StatelessWidget {
             child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Padding(
+              if (OrchidStyle.iosDockClearance(context)>0)
+                Padding(padding:const EdgeInsets.all(14),child:Text('$count up next').small().muted())
+              else Padding(
                 padding: const EdgeInsets.fromLTRB(16, 16, 8, 8),
                 child: Row(
                   children: [
@@ -192,6 +201,7 @@ class _QueueList extends StatelessWidget {
         if (!history) ...[
           if (!mobile && player.current != null)
             fw.SliverToBoxAdapter(child: _TrackTile(
+              downloads: player.addonService.downloads,
               track: player.current!, subtitle: 'Now playing', highlighted: true,
               onTap: () => Navigator.of(context).maybePop(),
             )),
@@ -212,7 +222,7 @@ class _QueueList extends StatelessWidget {
               return Row(
                 key: ValueKey((index, track)),
                 children: [
-                  Expanded(child: _TrackTile(track: track, subtitle: '',
+                  Expanded(child: _TrackTile(downloads: player.addonService.downloads, track: track, subtitle: '',
                     onTap: () => _play(context, track, index))),
                   SizedBox.square(dimension: 44, child: Semantics(label: 'Remove ${track.title} from queue', button: true,
                     child: IconButton(
@@ -235,7 +245,7 @@ class _QueueList extends StatelessWidget {
           ),
           if (suggestions.isNotEmpty && upcoming > 0) heading('Similar music'),
           fw.SliverList.builder(itemCount: suggestions.length, itemBuilder: (context, i) =>
-            _TrackTile(track: suggestions[i], subtitle: '',
+            _TrackTile(downloads: player.addonService.downloads, track: suggestions[i], subtitle: '',
               onTap: () => _play(context, suggestions[i]))),
         ],
         if (history || (!mobile && recent.isNotEmpty)) ...[
@@ -243,7 +253,7 @@ class _QueueList extends StatelessWidget {
           if (recent.isEmpty)
             const fw.SliverToBoxAdapter(child: Center(child: Text('No listening history'))),
           fw.SliverList.builder(itemCount: recent.length, itemBuilder: (context, i) =>
-            _TrackTile(track: recent[i], subtitle: '', onTap: () => _play(context, recent[i]))),
+            _TrackTile(downloads: player.addonService.downloads, track: recent[i], subtitle: '', onTap: () => _play(context, recent[i]))),
         ],
       ],
     );
@@ -281,12 +291,14 @@ class _ClearUpcomingState extends State<_ClearUpcoming> {
 }
 
 class _TrackTile extends StatelessWidget {
+  final Downloads downloads;
   final TrackResult track;
   final String subtitle;
   final bool highlighted;
   final VoidCallback onTap;
 
   const _TrackTile({
+    required this.downloads,
     required this.track,
     required this.subtitle,
     required this.onTap,
@@ -297,7 +309,6 @@ class _TrackTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final side = highlighted ? 54.0 : 44.0;
-    final url = track.artworkUrl;
     return GestureDetector(
       onTap: onTap,
       behavior: HitTestBehavior.opaque,
@@ -307,12 +318,7 @@ class _TrackTile extends StatelessWidget {
           children: [
             ClipRRect(
               borderRadius: BorderRadius.circular(highlighted ? 9 : 6),
-              child: SizedBox.square(dimension: side, child: url == null || url.isEmpty
-                ? PlayerArtworkFallback(track)
-                : CachedNetworkImage(
-                    imageUrl: url, fit: BoxFit.cover,
-                    errorWidget: (_, __, ___) => PlayerArtworkFallback(track),
-                  )),
+              child: SizedBox.square(dimension: side, child: PlayerArtwork(downloads, track)),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -338,7 +344,8 @@ class _TrackTile extends StatelessWidget {
                 ],
               ),
             ),
-            if(trackDurationLabel(track.duration)!=null) ...[
+            DownloadStatus.track(downloads, track),
+            if(trackDurationLabel(track.duration)!=null && MediaQuery.sizeOf(context).width >= 370) ...[
               const SizedBox(width: 6),
               Text(trackDurationLabel(track.duration)!, style: TextStyle(
                 fontSize: 12, color: scheme.mutedForeground)),

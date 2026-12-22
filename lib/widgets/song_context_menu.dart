@@ -1,3 +1,4 @@
+import 'download_status.dart';
 import '../services/playback_failure.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 import 'content_drawer.dart';
@@ -491,14 +492,15 @@ class _SongActionPanelState extends State<_SongActionPanel> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            AppleCover(
+            DownloadCover.track(widget.player.addonService.downloads,widget.track,
+              size:68,radius:11,fallback:AppleCover(
               artist: widget.track.artist,
               name: widget.track.title,
               album: widget.track.album,
               fallbackUrl: widget.track.artworkUrl,
               size: 68,
               radius: 11,
-            ),
+            )),
             const SizedBox(width: 15),
             Expanded(child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

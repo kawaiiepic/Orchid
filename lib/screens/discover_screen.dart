@@ -1,3 +1,5 @@
+import '../widgets/browse_refresh_list.dart';
+import '../widgets/download_status.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 import '../models/addon.dart';
@@ -110,8 +112,9 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                     (Object e) => debugPrint('[Orchid Discover] Playback failed: $e'));
                 },
                 child: Row(children: [
-                  AppleCover(artist: song.artist, name: song.title,
-                    fallbackUrl: song.artworkUrl, size: 52, radius: 7, zoomOnHover: true),
+                  DownloadCover.track(widget.addonService.downloads, song, size: 52,
+                    fallback: AppleCover(artist: song.artist, name: song.title,
+                      fallbackUrl: song.artworkUrl, size: 52, radius: 7, zoomOnHover: true)),
                   SizedBox(width: 40, child: Text('${index + 1}',
                     textAlign: TextAlign.center, style: const TextStyle(
                       fontSize: 15, fontWeight: FontWeight.w700))),
@@ -122,8 +125,11 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                     padding: const EdgeInsets.only(right: 40),
                     child: Column(mainAxisAlignment: MainAxisAlignment.center,
                       crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(song.title, maxLines: 1, overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                        Row(children: [
+                          Expanded(child: Text(song.title, maxLines: 1, overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
+                          DownloadStatus.track(widget.addonService.downloads, song),
+                        ]),
                         const SizedBox(height: 2),
                         Text(song.artist, maxLines: 1, overflow: TextOverflow.ellipsis,
                           style: TextStyle(fontSize: 14, color: scheme.mutedForeground)),
@@ -240,7 +246,8 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
             );
 
   @override
-  Widget build(BuildContext context) => ListView(
+  Widget build(BuildContext context) => BrowseRefreshList(
+    onRefresh: _refresh,
     padding: EdgeInsets.fromLTRB(
       MediaQuery.sizeOf(context).width >= 850 ? 28 : 0,
       22 + MediaQuery.paddingOf(context).top,
@@ -253,9 +260,9 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         Expanded(child: Text(MediaQuery.sizeOf(context).width < 850 ? 'New' : 'Discover',
           style: OrchidStyle.heading.copyWith(
             fontSize: MediaQuery.sizeOf(context).width < 850 ? 37 : 32))),
-        if (loading && home != null)
+        if (!OrchidStyle.isIOS && loading && home != null)
           const OrchidLoadingIndicator()
-        else if (!loading)
+        else if (!OrchidStyle.isIOS && !loading)
           IconButton.ghost(onPressed: _refresh,
             icon: const Icon(LucideIcons.refreshCw, size: 19,
               semanticLabel: 'Refresh Discover')),

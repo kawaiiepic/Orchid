@@ -1,3 +1,4 @@
+import '../widgets/download_status.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 import '../models/addon.dart';
 import '../services/downloads.dart';
@@ -143,11 +144,11 @@ class _MixBuilderScreenState extends State<MixBuilderScreen> {
                   'Blend up to three artists or genres. Separate them with commas.')
               .muted(),
           const SizedBox(height: 22),
-          TextField(
+          OrchidAdaptiveControls.input(context,
               controller: _input,
               enabled: !_busy,
               onSubmitted: (_) => _buildMix(),
-              placeholder: const Text('Jazz, soul, bossa nova')),
+              placeholder: 'Jazz, soul, bossa nova'),
           const SizedBox(height: 16),
           Wrap(spacing: 8, runSpacing: 10, children: [
             for (final label in [
@@ -209,17 +210,20 @@ class _MixBuilderScreenState extends State<MixBuilderScreen> {
                       child: Padding(
                           padding: const EdgeInsets.symmetric(vertical: 9),
                           child: Row(children: [
-                            ClipRRect(
-                                borderRadius: BorderRadius.circular(7),
-                                child: SizedBox.square(
-                                    dimension: 48,
-                                    child: t.artworkUrl == null
-                                        ? const Icon(LucideIcons.music2)
-                                        : Image.network(t.artworkUrl!,
-                                            fit: BoxFit.cover,
-                                            errorBuilder: (_, __, ___) =>
-                                                const Icon(
-                                                    LucideIcons.music2)))),
+                            DownloadCover.track(
+                                widget.player.addonService.downloads, t,
+                                size: 48,
+                                fallback: ClipRRect(
+                                    borderRadius: BorderRadius.circular(7),
+                                    child: SizedBox.square(
+                                        dimension: 48,
+                                        child: t.artworkUrl == null
+                                            ? const Icon(LucideIcons.music2)
+                                            : Image.network(t.artworkUrl!,
+                                                fit: BoxFit.cover,
+                                                errorBuilder: (_, __, ___) =>
+                                                    const Icon(
+                                                        LucideIcons.music2))))),
                             const SizedBox(width: 12),
                             Expanded(
                                 child: Column(
@@ -235,6 +239,8 @@ class _MixBuilderScreenState extends State<MixBuilderScreen> {
                                           overflow: TextOverflow.ellipsis)
                                       .muted()
                                 ])),
+                            DownloadStatus.track(
+                                widget.player.addonService.downloads, t),
                             const SizedBox(width: 42),
                           ])))),
           ],

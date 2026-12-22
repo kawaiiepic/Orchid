@@ -1,3 +1,4 @@
+import '../widgets/download_status.dart';
 import '../widgets/player_artwork_fallback.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 import '../widgets/orchid_adaptive_controls.dart';
@@ -116,21 +117,25 @@ class _AllTimeTopSongsScreenState extends State<AllTimeTopSongsScreen> {
                       padding: const EdgeInsets.symmetric(vertical: 6),
                       child: Row(children: [
                         SizedBox(width: 28, child: Text('${i + 1}').semiBold()),
-                        ClipRRect(
-                            borderRadius: BorderRadius.circular(7),
-                            child: SizedBox.square(
-                                dimension: 46,
-                                child: songs[i]['image']
-                                            ?.toString()
-                                            .startsWith('https://') ==
-                                        true
-                                    ? Image.network(
-                                        songs[i]['image'].toString(),
-                                        fit: BoxFit.cover,
-                                        errorBuilder: (_, __, ___) =>
-                                            PlayerArtworkFallback(
-                                                _track(songs[i])))
-                                    : PlayerArtworkFallback(_track(songs[i])))),
+                        DownloadCover.track(
+                            widget.player.addonService.downloads, _track(songs[i]),
+                            size: 46,
+                            fallback: ClipRRect(
+                                borderRadius: BorderRadius.circular(7),
+                                child: SizedBox.square(
+                                    dimension: 46,
+                                    child: songs[i]['image']
+                                                ?.toString()
+                                                .startsWith('https://') ==
+                                            true
+                                        ? Image.network(
+                                            songs[i]['image'].toString(),
+                                            fit: BoxFit.cover,
+                                            errorBuilder: (_, __, ___) =>
+                                                PlayerArtworkFallback(
+                                                    _track(songs[i])))
+                                        : PlayerArtworkFallback(
+                                            _track(songs[i]))))),
                         const SizedBox(width: 12),
                         Expanded(
                             child: Column(
@@ -147,6 +152,9 @@ class _AllTimeTopSongsScreenState extends State<AllTimeTopSongsScreen> {
                                   .muted(),
                             ])),
                         const SizedBox(width: 6),
+                        DownloadStatus.track(
+                            widget.player.addonService.downloads,
+                            _track(songs[i])),
                         Text('${songs[i]['plays']} ${songs[i]['plays'].toString() == '1' ? 'play' : 'plays'}')
                             .small()
                             .muted(),

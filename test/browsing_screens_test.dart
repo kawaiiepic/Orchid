@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'package:flutter/cupertino.dart'
+    show CupertinoSearchTextField, CupertinoSliverRefreshControl;
 import 'package:flutter/foundation.dart'
     show debugDefaultTargetPlatformOverride, TargetPlatform;
 import 'dart:io';
@@ -13,10 +15,22 @@ import 'package:orchid/screens/discover_screen.dart';
 import 'package:orchid/screens/search_screen.dart';
 import 'package:orchid/services/addon_service.dart';
 import 'package:orchid/services/music_library.dart';
+import 'package:orchid/services/downloads.dart';
 import 'package:orchid/services/orchid_account.dart';
 import 'package:orchid/services/player_service.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+class _Downloads extends Downloads {
+  bool availableOffline = true;
+  @override
+  bool contains(SavedSong song) =>
+      availableOffline && song.title == 'Slow Down';
+  void removeTestSong() {
+    availableOffline = false;
+    notifyListeners();
+  }
+}
 
 class _Player extends PlayerService {
   _Player({required super.addonService});
@@ -98,23 +112,37 @@ void main() {
         jsonDecode(await rootBundle.loadString('FontManifest.json')) as List;
     for (final entry in manifest.where((e) =>
         e['family'].contains('GeistSans') ||
-        e['family'].contains('LucideIcons'))) {
+        e['family'].contains('LucideIcons') ||
+        e['family'].contains('CupertinoIcons'))) {
       final loader = FontLoader(entry['family']);
       for (final font in entry['fonts']) {
         loader.addFont(rootBundle.load(font['asset']));
       }
       await loader.load();
+      // Linux widget tests lack the iOS system font. Reuse a bundled face
+      // for Cupertino text so screenshots remain readable in CI.
+      if (entry['family'].contains('GeistSans')) {
+        final fallback = FontLoader('CupertinoSystemText');
+        for (final font in entry['fonts']) {
+          fallback.addFont(rootBundle.load(font['asset']));
+        }
+        await fallback.load();
+      }
     }
   });
 
-  for (final width in [390.0, 1120.0]) {
+  for (final width in [390.0, 393.0, 1120.0]) {
+    final ios = width == 393;
     testWidgets('music shelves and search fit a $width viewport',
         (tester) async {
       SharedPreferences.setMockInitialValues({
         'orchid_recent_searches_v1': ['Moonbeam', 'Slow Down']
       });
-      debugDefaultTargetPlatformOverride =
-          width > 850 ? TargetPlatform.linux : TargetPlatform.android;
+      debugDefaultTargetPlatformOverride = width > 850
+          ? TargetPlatform.linux
+          : ios
+              ? TargetPlatform.iOS
+              : TargetPlatform.android;
       addTearDown(() => debugDefaultTargetPlatformOverride = null);
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = Size(width, 844);
@@ -129,7 +157,8 @@ void main() {
           const SavedSong('Late Night', 'Bella',
               artwork: 'https://example.org/0.jpg')
         ]));
-      final addons = AddonService();
+      final downloads = _Downloads();
+      final addons = AddonService(downloads: downloads);
       final player = _Player(addonService: addons);
       final scroll = ScrollController();
       addTearDown(scroll.dispose);
@@ -178,6 +207,15 @@ void main() {
       expect(find.text('Made For You'), findsOneWidget);
       expect(find.text('Favorites Mix'), findsOneWidget);
       expect(find.text('Something different'), findsNothing);
+      expect(find.byIcon(LucideIcons.circleArrowDown), findsOneWidget);
+      if (ios) {
+        expect(find.byType(CupertinoSliverRefreshControl, skipOffstage: false),
+            findsOneWidget);
+        final homeCalls = account.homeCalls;
+        await tester.dragFrom(const Offset(180, 90), const Offset(0, 340));
+        await tester.pumpAndSettle();
+        expect(account.homeCalls, homeCalls + 1);
+      }
       await show(
           'discover',
           DiscoverScreen(
@@ -189,7 +227,12 @@ void main() {
               library: library));
       expect(find.text('Featured Albums'), findsOneWidget);
       final calls = account.homeCalls;
-      await tester.tap(find.byIcon(LucideIcons.refreshCw));
+      expect(find.byIcon(LucideIcons.circleArrowDown), findsOneWidget);
+      if (ios) {
+        await tester.dragFrom(const Offset(180, 90), const Offset(0, 340));
+      } else {
+        await tester.tap(find.byIcon(LucideIcons.refreshCw));
+      }
       await tester.pumpAndSettle();
       expect(account.homeCalls, calls + 1);
       await tester.tap(find.text('Slow Down').last);
@@ -206,6 +249,15 @@ void main() {
               library: library));
       expect(find.text('Moonbeam'), findsOneWidget);
       expect(find.text('Browse Categories'), findsOneWidget);
+      if (ios) {
+        expect(find.byType(CupertinoSearchTextField), findsOneWidget);
+        await tester.enterText(find.byType(EditableText), 'cancel me');
+        await tester.pump();
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+        expect(find.text('cancel me'), findsNothing);
+        expect(find.text('Browse Categories'), findsOneWidget);
+      }
       await tester.enterText(find.byType(EditableText), 'night');
       await tester.pump();
       await tester.ensureVisible(find.text('Playlists'));
@@ -214,6 +266,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Night songs'));
       await tester.pumpAndSettle();
+      expect(find.byIcon(LucideIcons.circleArrowDown), findsOneWidget);
+      downloads.removeTestSong();
+      await tester.pump();
+      expect(find.byIcon(LucideIcons.circleArrowDown), findsNothing);
       await tester.ensureVisible(find.text('Paper Wings'));
       await tester.pump();
       await tester.tap(find.text('Paper Wings'));

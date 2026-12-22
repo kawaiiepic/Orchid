@@ -1,6 +1,33 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 import '../models/addon.dart';
+import '../services/downloads.dart';
+import 'download_status.dart';
+
+/// Every player surface checks local artwork before starting a network load.
+/// The parent sets the dimensions so this can also fill the blurred backdrop.
+class PlayerArtwork extends StatelessWidget {
+  const PlayerArtwork(this.store, this.track, {super.key});
+
+  final Downloads store;
+  final TrackResult track;
+
+  @override
+  Widget build(BuildContext context) {
+    final url = track.artworkUrl;
+    return DownloadCover.track(store, track,
+        size: double.infinity,
+        radius: 0,
+        fallback: url != null &&
+                (url.startsWith('https://') || url.startsWith('http://'))
+            ? CachedNetworkImage(
+                imageUrl: url,
+                fit: BoxFit.cover,
+                errorWidget: (_, __, ___) => PlayerArtworkFallback(track))
+            : PlayerArtworkFallback(track));
+  }
+}
 
 /// A stable record sleeve for tracks with absent or unavailable artwork.
 class PlayerArtworkFallback extends StatelessWidget {

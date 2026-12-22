@@ -1,51 +1,58 @@
-import 'package:flutter/widgets.dart';
+import 'package:flutter/cupertino.dart' show CupertinoPageRoute;
+import 'package:shadcn_flutter/shadcn_flutter.dart';
+import 'orchid_style.dart';
 
-/// Sections live inside an IndexedStack, not on separate Navigator routes.
-/// Only the visible section should handle a system back or edge swipe.
-class MobileSectionNavigation extends StatefulWidget {
-  const MobileSectionNavigation(
-      {super.key,
-      required this.active,
-      required this.onBack,
-      required this.child});
-  final bool active;
-  final VoidCallback onBack;
-  final Widget child;
-
-  @override
-  State<MobileSectionNavigation> createState() =>
-      _MobileSectionNavigationState();
+/// Keep each level alive under the next one. Cupertino's own pop recognizer
+/// drives both the incoming page and the previous page during an edge drag.
+Future<void> pushMobileSection(BuildContext context, WidgetBuilder builder,
+    {String? name}) async {
+  await Navigator.of(context).push(CupertinoPageRoute<void>(
+    settings: RouteSettings(name: name),
+    builder: (context) => OrchidMusicSurface(child: Builder(builder: builder)),
+  ));
 }
 
-class _MobileSectionNavigationState extends State<MobileSectionNavigation> {
-  double? _start;
-  double _distance = 0;
+/// Only pushed pages have a back button. The tab roots remain uncluttered.
+class MobileSectionNavigation extends StatelessWidget {
+  const MobileSectionNavigation({
+    super.key,
+    required this.child,
+    this.title,
+    this.trailing,
+    this.accessory,
+  });
+
+  final Widget child;
+  final String? title;
+  final Widget? trailing;
+  final Widget? accessory;
 
   @override
-  Widget build(BuildContext context) => PopScope<Object?>(
-        canPop: !widget.active,
-        onPopInvokedWithResult: (popped, _) {
-          if (!popped && widget.active) widget.onBack();
-        },
-        child: GestureDetector(
-          behavior: HitTestBehavior.translucent,
-          onHorizontalDragDown: (event) {
-            _start =
-                event.localPosition.dx <= 32 ? event.localPosition.dx : null;
-            _distance = 0;
-          },
-          onHorizontalDragUpdate: (event) {
-            if (_start != null) _distance = event.localPosition.dx - _start!;
-          },
-          onHorizontalDragEnd: (event) {
-            if (widget.active &&
-                _start != null &&
-                (_distance > 64 ||
-                    (_distance > 20 && (event.primaryVelocity ?? 0) > 400))) {
-              widget.onBack();
-            }
-          },
-          child: widget.child,
-        ),
+  Widget build(BuildContext context) => SafeArea(
+        bottom: false,
+        child: Column(children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
+            child: Row(children: [
+              Semantics(
+                  label: 'Back',
+                  button: true,
+                  child: OrchidBackButton(
+                      onPressed: () => Navigator.of(context).maybePop())),
+              const SizedBox(width: 12),
+              Expanded(
+                  child: Text(title ?? '',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          fontSize: 24,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -.7))),
+              if (trailing != null) ...[const SizedBox(width: 8), trailing!],
+            ]),
+          ),
+          if (accessory != null) accessory!,
+          Expanded(child: child),
+        ]),
       );
 }

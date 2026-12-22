@@ -5,9 +5,12 @@ import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 import '../services/collaborative_playlists.dart';
 import '../services/music_library.dart';
+import '../services/downloads.dart';
+import '../widgets/download_status.dart';
 import '../services/orchid_account.dart';
 import '../widgets/orchid_adaptive_controls.dart';
 import '../widgets/orchid_style.dart';
+import '../widgets/mobile_section_navigation.dart';
 import '../widgets/playlist_editor.dart';
 import '../widgets/playlist_artwork.dart';
 
@@ -15,6 +18,8 @@ class CollaborativePlaylists extends StatefulWidget {
   final OrchidAccount account;
   final MusicLibrary library;
   final MusicPlaylist? source;
+  final SharedPlaylist? detail;
+  final Downloads? downloads;
   final void Function(List<SavedSong>, int) play;
 
   const CollaborativePlaylists({
@@ -23,6 +28,8 @@ class CollaborativePlaylists extends StatefulWidget {
     required this.library,
     required this.play,
     this.source,
+    this.detail,
+    this.downloads,
   });
 
   @override
@@ -50,7 +57,14 @@ class _CollaborativePlaylistsState extends State<CollaborativePlaylists> {
   void initState() {
     super.initState();
     widget.account.addListener(_accountChanged);
-    _refresh();
+    final detail = widget.detail;
+    if (detail == null) {
+      _refresh();
+    } else {
+      _items = [detail];
+      _loaded = true;
+      _selected = detail.id;
+    }
     _timer = Timer.periodic(const Duration(seconds: 15), (_) {
       if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
           ModalRoute.of(context)?.isCurrent == true &&
@@ -136,10 +150,27 @@ class _CollaborativePlaylistsState extends State<CollaborativePlaylists> {
     }
   }
 
+  Future<void> _showDetail(SharedPlaylist item) async {
+    await pushMobileSection(
+        context,
+        (_) => MobileSectionNavigation(
+            child: CollaborativePlaylists(
+                account: widget.account,
+                library: widget.library,
+                downloads: widget.downloads,
+                play: widget.play,
+                detail: item)));
+    if (_active) await _refresh();
+  }
+
   void _open(SharedPlaylist item) {
     if (!_active) return;
     _items = [item, ..._items.where((other) => other.id != item.id)];
-    _selected = item.id;
+    if (widget.detail == null && OrchidStyle.iosDockClearance(context) > 0) {
+      unawaited(_showDetail(item));
+    } else {
+      _selected = item.id;
+    }
   }
 
   Future<void> _edit({SharedPlaylist? existing, MusicPlaylist? source}) async {
@@ -148,7 +179,8 @@ class _CollaborativePlaylistsState extends State<CollaborativePlaylists> {
         existing?.playlist ??
             source ??
             MusicPlaylist(id: '', name: 'New shared playlist'),
-        widget.library.librarySongs);
+        widget.library.librarySongs,
+        downloads: widget.downloads);
     if (!_active || draft == null) return;
     await _write(() async {
       _open(await _service.save(draft.name, draft.songs, existing: existing));
@@ -230,8 +262,11 @@ class _CollaborativePlaylistsState extends State<CollaborativePlaylists> {
     }
     await _write(() async {
       await _service.leave(item);
-      if (!_active) return;
+      if (!mounted || !_active) return;
       _items.removeWhere((other) => other.id == item.id);
+      if (widget.detail != null && ModalRoute.of(context)?.isCurrent == true) {
+        Navigator.of(context).pop();
+      }
       _selected = null;
     });
   }
@@ -242,7 +277,15 @@ class _CollaborativePlaylistsState extends State<CollaborativePlaylists> {
 
   Widget _entry(SharedPlaylist item) => GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: _saving ? null : () => setState(() => _selected = item.id),
+        onTap: _saving
+            ? null
+            : () {
+                if (OrchidStyle.iosDockClearance(context) > 0) {
+                  _showDetail(item);
+                } else {
+                  setState(() => _selected = item.id);
+                }
+              },
         child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 14),
             child: Row(children: [
@@ -250,8 +293,8 @@ class _CollaborativePlaylistsState extends State<CollaborativePlaylists> {
                   dimension: 60,
                   child: ClipRRect(
                       borderRadius: BorderRadius.circular(9),
-                      child:
-                          PlaylistArtwork(item.playlist.songs, shared: true))),
+                      child: PlaylistArtwork(item.playlist.songs,
+                          shared: true, downloads: widget.downloads))),
               const SizedBox(width: 14),
               Expanded(
                   child: Column(
@@ -279,7 +322,7 @@ class _CollaborativePlaylistsState extends State<CollaborativePlaylists> {
   Widget _header(SharedPlaylist? current) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (current != null)
+          if (current != null && widget.detail == null)
             GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: _saving ? null : () => setState(() => _selected = null),
@@ -299,8 +342,8 @@ class _CollaborativePlaylistsState extends State<CollaborativePlaylists> {
                 dimension: MediaQuery.sizeOf(context).width < 600 ? 132 : 170,
                 child: ClipRRect(
                     borderRadius: BorderRadius.circular(13),
-                    child:
-                        PlaylistArtwork(current.playlist.songs, shared: true))),
+                    child: PlaylistArtwork(current.playlist.songs,
+                        shared: true, downloads: widget.downloads))),
           ],
           const SizedBox(height: 12),
           Row(children: [
@@ -363,11 +406,22 @@ class _CollaborativePlaylistsState extends State<CollaborativePlaylists> {
       return const Center(child: Text('Sign in to use shared playlists.'));
     }
     final current = _items.where((item) => item.id == _selected).firstOrNull;
+    if (widget.detail != null && current == null) {
+      return const Center(
+          child: Text('This shared playlist is no longer available.'));
+    }
     final songs = current?.playlist.songs;
     return OrchidMusicSurface(
         child: ListView.builder(
       key: ValueKey(_selected),
-      padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
+      padding: EdgeInsets.fromLTRB(
+          20,
+          4,
+          20,
+          28 +
+              (widget.detail == null
+                  ? 0
+                  : OrchidStyle.iosDockClearance(context))),
       itemCount: 1 + (songs?.length ?? _items.length),
       itemBuilder: (context, index) {
         if (index == 0) return _header(current);
@@ -380,7 +434,7 @@ class _CollaborativePlaylistsState extends State<CollaborativePlaylists> {
               padding: const EdgeInsets.symmetric(vertical: 12),
               child: Row(children: [
                 SizedBox(width: 34, child: Text('$index').small().muted()),
-                PlaylistThumbnail(song, size: 44),
+                PlaylistThumbnail(song, size: 44, downloads: widget.downloads),
                 const SizedBox(width: 12),
                 Expanded(
                     child: Column(
@@ -399,6 +453,8 @@ class _CollaborativePlaylistsState extends State<CollaborativePlaylists> {
                                   .colorScheme
                                   .mutedForeground)),
                     ])),
+                if (widget.downloads != null)
+                  DownloadStatus(widget.downloads!, song),
                 const Icon(LucideIcons.play, size: 16),
               ])),
         );

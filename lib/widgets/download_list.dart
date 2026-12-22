@@ -1,15 +1,33 @@
+import 'dart:async';
+
 import 'package:shadcn_flutter/shadcn_flutter.dart';
+import 'download_status.dart';
+import 'player_artwork_fallback.dart';
 import '../models/addon.dart';
 import '../services/downloads.dart';
 import '../services/player_service.dart';
 
-class DownloadList extends StatelessWidget {
+class DownloadList extends StatefulWidget {
   final PlayerService player;
   final String query;
   const DownloadList({super.key, required this.player, this.query = ''});
 
   @override
+  State<DownloadList> createState() => _DownloadListState();
+}
+
+class _DownloadListState extends State<DownloadList> {
+  @override
+  void initState() {
+    super.initState();
+    final service = widget.player.addonService;
+    if (service.online) unawaited(service.downloads.restoreArtwork());
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final player = widget.player;
+    final query = widget.query;
     final store = player.addonService.downloads;
     return ListenableBuilder(
         listenable: store,
@@ -78,7 +96,12 @@ class _DownloadRowState extends State<_DownloadRow> {
                 child: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 12),
                     child: Row(children: [
-                      const Icon(LucideIcons.play, size: 18),
+                      DownloadCover.track(widget.store, widget.track,
+                          fallback: ClipRRect(
+                              borderRadius: BorderRadius.circular(7),
+                              child: SizedBox.square(
+                                  dimension: 44,
+                                  child: PlayerArtworkFallback(widget.track)))),
                       const SizedBox(width: 12),
                       Expanded(
                           child: Column(
@@ -98,6 +121,7 @@ class _DownloadRowState extends State<_DownloadRow> {
                                 .muted(),
                           ])),
                     ])))),
+        if (!confirm) DownloadStatus.track(widget.store, widget.track),
         if (confirm)
           Button.ghost(
               onPressed: () async {

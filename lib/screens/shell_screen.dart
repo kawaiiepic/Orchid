@@ -18,6 +18,8 @@ import 'mix_builder_screen.dart';
 import 'all_time_top_songs_screen.dart';
 import '../widgets/mini_player_bar.dart';
 import '../widgets/mobile_music_dock.dart';
+import '../widgets/mobile_section_navigation.dart';
+import 'package:flutter/cupertino.dart' show CupertinoPageRoute;
 import '../widgets/desktop_sidebar.dart';
 import '../widgets/orchid_style.dart';
 import '../widgets/content_drawer.dart';
@@ -42,7 +44,6 @@ class _MusicDetailObserver extends NavigatorObserver {
 
 class _ShellScreenState extends State<ShellScreen> with WidgetsBindingObserver{
  final _detailObserver = _MusicDetailObserver();
- bool _libraryDetail = false;
  int _libraryRootRevision = 0;
  final _addonService=AddonService();
  final _account=OrchidAccount();
@@ -86,6 +87,14 @@ class _ShellScreenState extends State<ShellScreen> with WidgetsBindingObserver{
  }
  String? _selectedPlaylistId;
  void _selectPlaylist(String? id) {
+  if (!_isDesktopLayout(context) && id != null) {
+   _pushMobile((_)=>LibraryScreen(
+     location:(section:'Playlists',playlist:id,folder:null,artist:null,album:null),
+     header:const SizedBox.shrink(),library:_library,account:_account,player:_player,
+     addonService:_addonService,addons:_addons,openExplore:()=>_selectTab(3),
+   ),name:orchidAlbumRoute);
+   return;
+  }
   orchidContentNavigatorKey.currentState?.popUntil((route) => route.isFirst);
   setState(() {
    _selectedPlaylistId = id;
@@ -108,7 +117,6 @@ class _ShellScreenState extends State<ShellScreen> with WidgetsBindingObserver{
   setState(() {
    if (index == 2 && selected == const ValueKey(2) && !_isDesktopLayout(context)) {
     _libraryRootRevision++;
-    _libraryDetail = false;
    }
    selected=ValueKey(index);
    if (index == 4) _selectedPlaylistId = null;
@@ -263,7 +271,36 @@ class _ShellScreenState extends State<ShellScreen> with WidgetsBindingObserver{
  }
  void _openProfile()=>_openSettings();
 
- void _openSettings()=>_selectTab(9);
+ void _pushMobile(WidgetBuilder builder,{String? name}) {
+  final overlay=orchidContentNavigatorKey.currentState?.overlay;
+  if(overlay==null)return;
+  pushMobileSection(overlay.context,(_)=>ValueListenableBuilder<int>(
+   valueListenable:_contentRevision,builder:(context,_,child)=>builder(context)),name:name);
+ }
+ void _openSettings(){
+  if(_isDesktopLayout(context)){_selectTab(9);return;}
+  _pushMobile((context)=>_settings(true,()=>Navigator.of(context).maybePop()));
+ }
+ SettingsScreen _settings(bool active,VoidCallback back)=>SettingsScreen(
+   account:_account,addonService:_addonService,addons:_addons,
+   active:active,discord:_discord,onBack:back,
+   onAddonsChanged:(list) {
+    if(!mounted)return;
+    setState(()=>_addons=list);
+    _contentRevision.value++;
+    _player.setAddons(list);
+   },
+ );
+ void _openFeature(int index){
+  if(_isDesktopLayout(context)){_selectTab(index);return;}
+  _pushMobile((_)=>MobileSectionNavigation(child:_feature(index)));
+ }
+ Widget _feature(int index)=>switch(index){
+   5=>ReplayScreen(account:_account,downloads:_addonService.downloads),
+   7=>MixBuilderScreen(player:_player,library:_library,addons:_addons),
+   8=>AllTimeTopSongsScreen(account:_account,player:_player,addons:_addons),
+   _=>throw ArgumentError.value(index),
+ };
 
  Widget _iosFloatingDock(int page) => Positioned(
   left: 0, right: 0, bottom: 0,
@@ -274,7 +311,7 @@ class _ShellScreenState extends State<ShellScreen> with WidgetsBindingObserver{
     final route = _detailObserver.top.value;
     final detail = route == orchidMusicDetailRoute || route == orchidAlbumRoute;
     final compact = hasTrack && (detail || _iosDockCollapsed ||
-      (page == 2 && _libraryDetail) || (page == 4 && _selectedPlaylistId != null));
+      (page == 4 && _selectedPlaylistId != null));
     final light = OrchidStyle.isPaper(context) && route != orchidMusicDetailRoute;
     final tint = light ? OrchidStyle.libraryPaper : OrchidStyle.ink;
     return Stack(children: [
@@ -310,7 +347,6 @@ class _ShellScreenState extends State<ShellScreen> with WidgetsBindingObserver{
         }
         if (detail) orchidContentNavigatorKey.currentState?.popUntil((r) => r.isFirst);
         setState(() {
-         if (page == 2) _libraryDetail = false;
          _iosDockCollapsed = false;
          _verticalScrollAccum = 0;
         });
@@ -383,17 +419,6 @@ class _ShellScreenState extends State<ShellScreen> with WidgetsBindingObserver{
   ],
  );
 
- Widget _featurePage(Widget page, bool desktop) {
-  if (desktop) return page;
-  return SafeArea(bottom:false, child:Column(children:[
-   Align(alignment:Alignment.centerLeft,child:Padding(
-    padding:const EdgeInsets.fromLTRB(16,6,16,0),
-    child:Semantics(label:'Back',child:OrchidBackButton(onPressed:()=>_selectTab(0))),
-   )),
-   Expanded(child:page),
-  ]));
- }
-
   bool _isDesktopLayout(BuildContext context) =>
     (kIsWeb || (defaultTargetPlatform != TargetPlatform.iOS &&
       defaultTargetPlatform != TargetPlatform.android)) &&
@@ -413,10 +438,10 @@ class _ShellScreenState extends State<ShellScreen> with WidgetsBindingObserver{
       openProfile:_openProfile,
       openPlaylist:_selectPlaylist,
       scrollController:_homeScroll,
-      openMixBuilder:()=>_selectTab(7),
+      openMixBuilder:()=>_openFeature(7),
       openRadio:()=>_selectTab(6),
-      openTopSongs:()=>_selectTab(8),
-      openReplay:()=>_selectTab(5),
+      openTopSongs:()=>_openFeature(8),
+      openReplay:()=>_openFeature(5),
       // Mix cards remain playable, but their old detail page is gone.
       library:_library,
      ),
@@ -433,7 +458,6 @@ class _ShellScreenState extends State<ShellScreen> with WidgetsBindingObserver{
       addons:_addons,
       openExplore:()=>_selectTab(1),
       openProfile:_openProfile,
-      onDetailChanged:(value) => setState(() => _libraryDetail = value),
      ) else const SizedBox.shrink(),
      if(_initializedTabs.contains(3)) DiscoverScreen(
        header:const SizedBox.shrink(),
@@ -457,28 +481,19 @@ class _ShellScreenState extends State<ShellScreen> with WidgetsBindingObserver{
        },
      ) else const SizedBox.shrink(),
      if(_initializedTabs.contains(5))
-      _featurePage(ReplayScreen(account:_account),desktop)
+      _feature(5)
      else const SizedBox.shrink(),
      if(_initializedTabs.contains(6))
       RadioScreen(account:_account,player:_player,addons:_addons)
      else const SizedBox.shrink(),
      if(_initializedTabs.contains(7))
-      _featurePage(MixBuilderScreen(player:_player,library:_library,addons:_addons),desktop)
+      _feature(7)
      else const SizedBox.shrink(),
      if(_initializedTabs.contains(8))
-      _featurePage(AllTimeTopSongsScreen(account:_account,player:_player,addons:_addons),desktop)
+      _feature(8)
      else const SizedBox.shrink(),
      if(_initializedTabs.contains(9))
-      SettingsScreen(
-       account:_account,addonService:_addonService,addons:_addons,
-       active:page==9,discord:_discord,onBack:()=>_selectTab(0),
-       onAddonsChanged:(list) {
-        if(!mounted)return;
-        setState(()=>_addons=list);
-        _contentRevision.value++;
-        _player.setAddons(list);
-       },
-      )
+      _settings(page==9,()=>_selectTab(0))
      else const SizedBox.shrink(),
 
       ],
@@ -548,7 +563,7 @@ class _ShellScreenState extends State<ShellScreen> with WidgetsBindingObserver{
   final browsing = Navigator(
     key: orchidContentNavigatorKey,
     observers: [_detailObserver],
-    onGenerateRoute: (_) => ShadcnPageRoute<void>(
+    onGenerateRoute: (_) => CupertinoPageRoute<void>(
       builder: (_) => ListenableBuilder(
         listenable: _contentRevision,
         builder: (routeContext, __) =>
@@ -585,7 +600,7 @@ class _ShellScreenState extends State<ShellScreen> with WidgetsBindingObserver{
             selectedPlaylistId:_selectedPlaylistId,
             onPlaylistSelected:_selectPlaylist,
             onLibrary:()=>_selectTab(2),
-            onReplay:()=>_selectTab(5),
+            onReplay:()=>_openFeature(5),
             onRadio:()=>_selectTab(6),
             onSettings:_openSettings,
             onProfile:_openProfile,

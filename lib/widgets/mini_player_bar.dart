@@ -1,4 +1,4 @@
-import 'package:cached_network_image/cached_network_image.dart';
+import 'download_status.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 import 'package:cupertino_ui/cupertino_ui.dart' as ios;
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
@@ -93,23 +93,11 @@ class MiniPlayerBar extends StatelessWidget {
                   onTap: () => _openFull(context),
                   child: Row(
                     children: [
-                      if (track.artworkUrl != null)
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(11),
-                          child: CachedNetworkImage(
-                            imageUrl: track.artworkUrl!,
-                            width: OrchidStyle.compact(context,44),
-                            height: OrchidStyle.compact(context,44),
-                            fit: BoxFit.cover,
-                            errorWidget: (_, __, ___) => PlayerArtworkFallback(track),
-                          ),
-                        )
-                      else
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(8),
-                          child: SizedBox.square(dimension: OrchidStyle.compact(context,44),
-                            child: PlayerArtworkFallback(track)),
-                        ),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: SizedBox.square(dimension: OrchidStyle.compact(context,44),
+                          child: PlayerArtwork(player.addonService.downloads, track)),
+                      ),
                       SizedBox(width: OrchidStyle.compact(context,12)),
                       Expanded(
                         child: Column(
@@ -223,7 +211,6 @@ class IOSMiniPlayer extends StatelessWidget {
       builder: (context, _) {
         final track = player.current;
         if (track == null) return const SizedBox.shrink();
-        final artwork = track.artworkUrl;
         final label = light ? OrchidStyle.libraryLabel : OrchidStyle.musicText;
         final secondary = light ? OrchidStyle.librarySecondary : OrchidStyle.musicSecondary;
         return glass.GlassContainer(
@@ -249,11 +236,7 @@ class IOSMiniPlayer extends StatelessWidget {
                           borderRadius: BorderRadius.circular(6),
                           child: SizedBox.square(
                             dimension: 38,
-                            child: artwork != null && artwork.isNotEmpty
-                                ? CachedNetworkImage(
-                                    imageUrl: artwork, fit: BoxFit.cover,
-                                    errorWidget: (_, __, ___) => PlayerArtworkFallback(track))
-                                : PlayerArtworkFallback(track),
+                            child: PlayerArtwork(player.addonService.downloads, track),
                           ),
                         ),
                         const SizedBox(width: 9),
@@ -288,6 +271,7 @@ class IOSMiniPlayer extends StatelessWidget {
                     ),
                     ),
                   ),
+                  DownloadStatus.track(player.addonService.downloads,track),
                   if (player.playbackLoading)
                     SizedBox(width: 44, child: Center(child: OrchidLoadingIndicator(color: label)))
                   else Semantics(
@@ -484,11 +468,7 @@ class DesktopPlayerBar extends StatelessWidget {
                               ClipRRect(
                                 borderRadius: BorderRadius.circular(8),
                                 child: SizedBox.square(dimension: 52,
-                                  child: track.artworkUrl == null
-                                    ? PlayerArtworkFallback(track)
-                                    : CachedNetworkImage(
-                                        imageUrl: track.artworkUrl!, fit: BoxFit.cover,
-                                        errorWidget: (_, __, ___) => PlayerArtworkFallback(track))),
+                                  child: PlayerArtwork(player.addonService.downloads, track)),
                               ),
                               const SizedBox(width: 10),
                               Flexible(
@@ -543,6 +523,7 @@ class DesktopPlayerBar extends StatelessWidget {
                                   ],
                                 ),
                               ),
+                              DownloadStatus.track(player.addonService.downloads,track),
                               const SizedBox(width: 2),
                               ListenableBuilder(
                                 listenable: library,

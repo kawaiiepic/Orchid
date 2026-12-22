@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoTextField;
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 import 'orchid_style.dart';
@@ -5,6 +6,36 @@ import 'orchid_style.dart';
 /// Shared Orchid actions. Desktop uses clean, borderless translucent
 /// controls, while mobile uses shader-backed liquid_glass_widgets.
 abstract final class OrchidAdaptiveControls {
+  static Widget input(
+    BuildContext context, {
+    required TextEditingController controller,
+    required String placeholder,
+    required ValueChanged<String> onSubmitted,
+    bool enabled = true,
+  }) {
+    if (!OrchidStyle.isIOS) {
+      return TextField(
+          controller: controller,
+          enabled: enabled,
+          placeholder: Text(placeholder),
+          onSubmitted: onSubmitted);
+    }
+    final colors = Theme.of(context).colorScheme;
+    final text = DefaultTextStyle.of(context).style.copyWith(fontSize: 16);
+    return OrchidGlassPanel(
+        radius: 22,
+        child: CupertinoTextField(
+          controller: controller,
+          enabled: enabled,
+          placeholder: placeholder,
+          onSubmitted: onSubmitted,
+          decoration: null,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+          style: text.copyWith(color: colors.foreground),
+          placeholderStyle: text.copyWith(color: colors.mutedForeground),
+        ));
+  }
+
   static Widget button({
     required VoidCallback? onPressed,
     required Widget child,

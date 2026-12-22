@@ -2,6 +2,8 @@ import 'package:flutter/widgets.dart' as fw;
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 import '../services/music_library.dart';
+import '../services/downloads.dart';
+import 'download_status.dart';
 import 'orchid_adaptive_controls.dart';
 import 'orchid_style.dart';
 import 'playlist_artwork.dart';
@@ -58,15 +60,17 @@ Future<bool?> confirmPlaylistDeletion(BuildContext context, String name) =>
                       ]),
                 )));
 
-Future<PlaylistDraft?> showPlaylistEditor(BuildContext context,
-        MusicPlaylist playlist, List<SavedSong> library) =>
+Future<PlaylistDraft?> showPlaylistEditor(
+        BuildContext context, MusicPlaylist playlist, List<SavedSong> library,
+        {Downloads? downloads}) =>
     showPlaylistDialog<PlaylistDraft>(
-        context, _PlaylistEditor(playlist, library));
+        context, _PlaylistEditor(playlist, library, downloads));
 
 class _PlaylistEditor extends StatefulWidget {
   final MusicPlaylist playlist;
   final List<SavedSong> library;
-  const _PlaylistEditor(this.playlist, this.library);
+  final Downloads? downloads;
+  const _PlaylistEditor(this.playlist, this.library, this.downloads);
 
   @override
   State<_PlaylistEditor> createState() => _PlaylistEditorState();
@@ -87,7 +91,7 @@ class _PlaylistEditorState extends State<_PlaylistEditor> {
 
   Widget _row(SavedSong song) => Expanded(
           child: Row(children: [
-        PlaylistThumbnail(song, size: 36),
+        PlaylistThumbnail(song, size: 36, downloads: widget.downloads),
         const SizedBox(width: 10),
         Expanded(
             child: Column(
@@ -106,6 +110,7 @@ class _PlaylistEditorState extends State<_PlaylistEditor> {
                       fontSize: 13,
                       color: Theme.of(context).colorScheme.mutedForeground)),
             ])),
+        if (widget.downloads != null) DownloadStatus(widget.downloads!, song),
       ]));
 
   Widget _libraryList() {

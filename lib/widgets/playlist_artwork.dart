@@ -1,6 +1,7 @@
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 import '../services/music_library.dart';
+import '../services/downloads.dart';
 import 'orchid_style.dart';
 
 /// A shared visual identity for empty playlists and missing artwork.
@@ -9,27 +10,38 @@ class PlaylistArtwork extends StatelessWidget {
   final bool favorite;
   final bool shared;
   final bool track;
+  final Downloads? downloads;
   const PlaylistArtwork(this.songs,
       {super.key,
+      this.downloads,
       this.favorite = false,
       this.shared = false,
       this.track = false});
 
   @override
   Widget build(BuildContext context) {
-    final unique = <String>{};
+    final store = downloads;
+    return store == null
+        ? _art(context)
+        : ListenableBuilder(
+            listenable: store, builder: (context, _) => _art(context));
+  }
+
+  Widget _art(BuildContext context) {
+    final unique = <String, SavedSong>{};
     if (!favorite) {
       for (final song in songs) {
         final url = song.artwork;
-        if (url == null ||
-            !(url.startsWith('https://') || url.startsWith('http://'))) {
-          continue;
+        if (url != null &&
+            (url.startsWith('https://') || url.startsWith('http://'))) {
+          unique.putIfAbsent(url, () => song);
+        } else if (downloads?.artworkFor(song) != null) {
+          unique[song.key] = song;
         }
-        unique.add(url);
         if (unique.length == 4) break;
       }
     }
-    final covers = unique.toList();
+    final covers = unique.values.toList();
     final accent = OrchidStyle.isPaper(context)
         ? OrchidStyle.libraryAccent
         : OrchidStyle.violet;
@@ -62,8 +74,16 @@ class PlaylistArtwork extends StatelessWidget {
                     color: const Color(0xFFFFFFFF),
                   ))),
         );
-    Widget cover(String url) => Image.network(url,
-        fit: BoxFit.cover, errorBuilder: (_, __, ___) => fallback());
+    Widget cover(SavedSong song) {
+      final file = downloads?.artworkFor(song);
+      if (file != null) {
+        return Image.file(file,
+            fit: BoxFit.cover, errorBuilder: (_, __, ___) => fallback());
+      }
+      return Image.network(song.artwork!,
+          fit: BoxFit.cover, errorBuilder: (_, __, ___) => fallback());
+    }
+
     if (favorite || covers.isEmpty) return fallback();
     if (covers.length == 1) return cover(covers.first);
     // With three covers the first spans the whole left half, avoiding an
@@ -79,7 +99,7 @@ class PlaylistArtwork extends StatelessWidget {
             child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-              for (final url in column) Expanded(child: cover(url)),
+              for (final song in column) Expanded(child: cover(song)),
             ])),
     ]);
   }
@@ -88,11 +108,13 @@ class PlaylistArtwork extends StatelessWidget {
 class PlaylistThumbnail extends StatelessWidget {
   final SavedSong song;
   final double size;
-  const PlaylistThumbnail(this.song, {super.key, this.size = 40});
+  final Downloads? downloads;
+  const PlaylistThumbnail(this.song,
+      {super.key, this.size = 40, this.downloads});
   @override
   Widget build(BuildContext context) => SizedBox.square(
       dimension: size,
       child: ClipRRect(
           borderRadius: BorderRadius.circular(6),
-          child: PlaylistArtwork([song], track: true)));
+          child: PlaylistArtwork([song], track: true, downloads: downloads)));
 }

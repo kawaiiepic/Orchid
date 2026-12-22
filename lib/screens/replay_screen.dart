@@ -1,3 +1,6 @@
+import '../services/downloads.dart';
+import '../services/music_library.dart';
+import '../widgets/download_status.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 import '../widgets/orchid_adaptive_controls.dart';
 
@@ -9,7 +12,8 @@ import '../widgets/artist_artwork.dart';
 /// Replay is based on Orchid's own recorded listens, not Last.fm totals.
 class ReplayScreen extends StatefulWidget {
   final OrchidAccount account;
-  const ReplayScreen({super.key, required this.account});
+  final Downloads? downloads;
+  const ReplayScreen({super.key, required this.account, this.downloads});
 
   @override
   State<ReplayScreen> createState() => _ReplayScreenState();
@@ -71,8 +75,7 @@ class _ReplayScreenState extends State<ReplayScreen> {
       final periods = raw is List
           ? raw.map((item) => item.toString()).toList()
           : <String>[];
-      final selectedPeriod =
-          '$year-${month.toString().padLeft(2, '0')}';
+      final selectedPeriod = '$year-${month.toString().padLeft(2, '0')}';
       if (month != 0 &&
           periods.isNotEmpty &&
           !periods.contains(selectedPeriod)) {
@@ -81,8 +84,7 @@ class _ReplayScreenState extends State<ReplayScreen> {
             .toList()
           ..sort();
         if (sorted.isNotEmpty) {
-          final sameYear =
-              sorted.where((p) => p.startsWith('$year-')).toList();
+          final sameYear = sorted.where((p) => p.startsWith('$year-')).toList();
           final latest =
               (sameYear.isNotEmpty ? sameYear.last : sorted.last).split('-');
           year = int.parse(latest[0]);
@@ -134,10 +136,12 @@ class _ReplayScreenState extends State<ReplayScreen> {
     final colors = Theme.of(context).colorScheme;
     final card = Container(
       width: width,
-      decoration: OrchidStyle.isIOS ? null : BoxDecoration(
-          color: colors.card,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: colors.border)),
+      decoration: OrchidStyle.isIOS
+          ? null
+          : BoxDecoration(
+              color: colors.card,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: colors.border)),
       padding: const EdgeInsets.all(14),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Icon(icon, size: 20, color: colors.primary),
@@ -150,7 +154,7 @@ class _ReplayScreenState extends State<ReplayScreen> {
         Text(title).small().muted(),
       ]),
     );
-    return OrchidStyle.isIOS ? OrchidGlassPanel(radius:20,child:card) : card;
+    return OrchidStyle.isIOS ? OrchidGlassPanel(radius: 20, child: card) : card;
   }
 
   Widget _ranking(String title, List<Map<String, dynamic>> items,
@@ -192,6 +196,10 @@ class _ReplayScreenState extends State<ReplayScreen> {
       );
     }
 
+    SavedSong song(Map<String, dynamic> item) => SavedSong(
+        item['name']?.toString() ?? '', item['artist']?.toString() ?? '',
+        album: item['album']?.toString());
+    final store = widget.downloads;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(title).large().semiBold(),
       const SizedBox(height: 12),
@@ -246,7 +254,11 @@ class _ReplayScreenState extends State<ReplayScreen> {
               padding: const EdgeInsets.symmetric(vertical: 5),
               child: Row(children: [
                 SizedBox(width: 28, child: Text('${i + 1}').small().muted()),
-                artwork(items[i], 42),
+                if (!genres && store != null)
+                  DownloadCover(store, song(items[i]),
+                      size: 42, fallback: artwork(items[i], 42))
+                else
+                  artwork(items[i], 42),
                 const SizedBox(width: 12),
                 Expanded(
                     child: Column(
@@ -263,6 +275,8 @@ class _ReplayScreenState extends State<ReplayScreen> {
                   ],
                 )),
                 const SizedBox(width: 8),
+                if (!genres && store != null)
+                  DownloadStatus(store, song(items[i])),
                 Text('${_format(_number(items[i]['plays']))} plays')
                     .small()
                     .muted(),
@@ -320,8 +334,7 @@ class _ReplayScreenState extends State<ReplayScreen> {
           Wrap(spacing: 7, runSpacing: 8, children: [
             for (var m = 0; m < months.length; m++)
               if (m == 0 ||
-                  periods.contains(
-                      '$year-${m.toString().padLeft(2, '0')}'))
+                  periods.contains('$year-${m.toString().padLeft(2, '0')}'))
                 if (m == month)
                   OrchidAdaptiveControls.button(
                       prominent: true,

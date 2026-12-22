@@ -1,3 +1,5 @@
+import '../widgets/browse_refresh_list.dart';
+import '../widgets/download_status.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb, TargetPlatform;
 
@@ -262,6 +264,7 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
     required String subtitle,
     required VoidCallback onTap,
     Widget? artwork,
+    Widget? status,
     IconData? icon,
     List<Color>? colors,
     IconData? badge,
@@ -444,8 +447,11 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
             ]),
           )),
           const SizedBox(height: 6),
-          Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
+          Row(children: [
+            Expanded(child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15))),
+            if (status != null) status,
+          ]),
           Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis,
             style: TextStyle(color: Theme.of(context).colorScheme.mutedForeground, fontSize: 14)),
         ]),
@@ -596,6 +602,12 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
       defaultTargetPlatform != TargetPlatform.android)) &&
       MediaQuery.sizeOf(context).width >= 850;
 
+  Widget _songCover(SavedSong song, double size) => DownloadCover(
+    widget.addonService.downloads, song, size: size, radius: 0,
+    fallback: AppleCover(artist: song.artist, name: song.title, album: song.album,
+      fallbackUrl: song.artwork, size: size, radius: 0),
+  );
+
   Widget _desktopShortcuts() => ListenableBuilder(
     listenable: widget.library,
     builder: (context, _) {
@@ -604,8 +616,7 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
         final columns = box.maxWidth >= 1020 ? 4 : box.maxWidth >= 660 ? 3 : box.maxWidth >= 300 ? 2 : 1;
         const gap = 10.0;
         final width = (box.maxWidth - gap * (columns - 1)) / columns;
-        Widget shortcut(String id, String label, String subtitle, String? artist,
-            String? song, String? artwork) {
+        Widget shortcut(String id, String label, String subtitle, SavedSong? song) {
           return GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: () => widget.openPlaylist(id),
@@ -618,9 +629,8 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
                   width: width,
                   height: 60,
                   child: Row(children: [
-                if (song != null && artist != null)
-                  AppleCover(artist: artist, name: song,
-                    fallbackUrl: artwork, size: 60, radius: 0)
+                if (song != null)
+                  _songCover(song, 60)
                 else
                   SizedBox(
                     width: 60, height: 60,
@@ -656,17 +666,10 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
         final items = <Widget>[
           shortcut('favorites', 'Favorites',
             '${widget.library.favorites.length} songs',
-            widget.library.favorites.isNotEmpty
-              ? widget.library.favorites.first.artist : null,
-            widget.library.favorites.isNotEmpty
-              ? widget.library.favorites.first.title : null,
-            widget.library.favorites.isNotEmpty
-              ? widget.library.favorites.first.artwork : null),
+            widget.library.favorites.firstOrNull),
           for (final p in playlists.take(8))
             shortcut(p.id, p.name, '${p.songs.length} ${p.songs.length == 1 ? 'song' : 'songs'}',
-              p.songs.isNotEmpty ? p.songs.first.artist : null,
-              p.songs.isNotEmpty ? p.songs.first.title : null,
-              p.songs.isNotEmpty ? p.songs.first.artwork : null),
+              p.songs.firstOrNull),
         ];
         return Wrap(
           spacing: gap,
@@ -700,13 +703,7 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
                     subtitle: '${playlist.songs.length} songs',
                     badge: LucideIcons.pin,
                     artwork: playlist.songs.isNotEmpty
-                        ? AppleCover(
-                            artist: playlist.songs.first.artist,
-                            name: playlist.songs.first.title,
-                            fallbackUrl: playlist.songs.first.artwork,
-                            size: OrchidStyle.compact(context, 186),
-                            radius: 0,
-                          )
+                        ? _songCover(playlist.songs.first, OrchidStyle.compact(context, 186))
                         : null,
                     onTap: () => widget.openPlaylist(playlist.id),
                     ),
@@ -767,13 +764,7 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
                   Color(0xFF33274E),
                   Color(0xFF171526),
                 ],
-                artwork: AppleCover(
-                        artist: source[i].first.artist,
-                        name: source[i].first.title,
-                        fallbackUrl: source[i].first.artwork,
-                        size: OrchidStyle.compact(context, 186),
-                        radius: 0,
-                      ),
+                artwork: _songCover(source[i].first, OrchidStyle.compact(context, 186)),
                 onTap: () => _playHomeMix(source[i]),
               ),
               const SizedBox(width: 10),
@@ -868,13 +859,11 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
         width: size,
         height: size,
         badge: nowPlaying ? LucideIcons.audioLines : null,
-        artwork: AppleCover(
-          artist: artist,
-          name: title,
-          album: album,
-          fallbackUrl: image,
-          size: size,
-          radius: 0,
+        status: DownloadStatus.track(widget.addonService.downloads, result),
+        artwork: DownloadCover.track(widget.addonService.downloads, result,
+          size: size, radius: 0,
+          fallback: AppleCover(artist: artist, name: title, album: album,
+            fallbackUrl: image, size: size, radius: 0),
         ),
         onTap: () {
           widget.player.setAddons(widget.addons);
@@ -977,9 +966,10 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
                   style: TextStyle(color: Theme.of(context).colorScheme.mutedForeground,
                     fontSize: 12)),
               ),
-              AppleCover(
-                artist: artist, name: title, album: album,
-                fallbackUrl: image, size: 44, radius: 6,
+              DownloadCover.track(widget.addonService.downloads, song,
+                size: 44, radius: 6,
+                fallback: AppleCover(artist: artist, name: title, album: album,
+                  fallbackUrl: image, size: 44, radius: 6),
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -998,6 +988,7 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
                   ],
                 ),
               ),
+              DownloadStatus.track(widget.addonService.downloads, song),
               const SizedBox(width: 8),
               SizedBox(
                 width: 40,
@@ -1096,7 +1087,8 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
   Widget _desktopHome() {
     final gap = SizedBox(height: _desktop ? 31 : 24);
     final recent = _uniqueRecent();
-    return ListView(
+    return BrowseRefreshList(
+      onRefresh: _refresh,
       controller: widget.scrollController,
       padding: EdgeInsets.fromLTRB(_desktop ? 28 : 0,
         _desktop ? 28 : 12, _desktop ? 30 : 0,

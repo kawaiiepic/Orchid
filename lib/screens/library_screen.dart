@@ -1,4 +1,5 @@
 import '../widgets/download_list.dart';
+import '../widgets/download_status.dart';
 import 'dart:async';
 import 'package:flutter/widgets.dart' as fw;
 import '../services/spotify_service.dart';
@@ -26,9 +27,13 @@ import '../widgets/track_duration.dart';
 import '../widgets/orchid_hover_menu.dart';
 import '../widgets/mobile_catalog_header.dart';
 import '../widgets/mobile_section_navigation.dart';
-import 'package:flutter/cupertino.dart' show CupertinoIcons;
+import 'package:flutter/cupertino.dart' show CupertinoIcons, CupertinoSearchTextField;
+
+typedef LibraryLocation = ({String section, String? playlist, String? folder,
+    String? artist, String? album});
 
 class LibraryScreen extends StatefulWidget {
+  final LibraryLocation? location;
   final Widget header;
   final MusicLibrary library;
   final OrchidAccount account;
@@ -53,6 +58,7 @@ class LibraryScreen extends StatefulWidget {
     required this.openExplore,
     this.openProfile,
     this.onDetailChanged,
+    this.location,
     this.active = true,
     this.playlistsOnly = false,
     this.selectedPlaylistId,
@@ -83,21 +89,48 @@ class _LibraryScreenState extends State<LibraryScreen> {
     _mobileSelected.clear();
   });
 
-  void _mobileBack() {
-    if (_mobileSelecting) {
-      _leaveMobileSelection();
-    } else if (_selectedAlbumKey != null) {
-      setState(() => _selectedAlbumKey = null);
-      widget.onDetailChanged?.call(_selectedArtist != null);
-    } else if (_selectedArtist != null) {
-      setState(() => _selectedArtist = null);
-      widget.onDetailChanged?.call(false);
-    } else if (_mobilePlaylistId != null) {
-      _selectMobilePlaylist(null);
-    } else if (_playlistFolderId != null) {
-      setState(() => _playlistFolderId = null);
+  @override
+  void initState() {
+    super.initState();
+    final location = widget.location;
+    if (location == null) return;
+    _mobileSection = location.section;
+    _view = location.section == 'Playlists' ? 'Songs' : location.section;
+    _mobilePlaylistId = location.playlist;
+    _playlistFolderId = location.folder;
+    _selectedAlbumKey = location.album;
+    _selectedArtist = location.artist;
+  }
+
+  bool get _compact => widget.location != null || OrchidStyle.iosDockClearance(context)>0;
+
+  Future<void> _openMobileSection(String section, {String? playlist, String? folder,
+      String? artist, String? album}) async {
+    final detail = playlist != null || artist != null || album != null;
+    if (detail) widget.onDetailChanged?.call(true);
+    await pushMobileSection(context, (_) => LibraryScreen(
+      location:(section:section, playlist:playlist, folder:folder, artist:artist, album:album),
+      header:const SizedBox.shrink(), library:widget.library, account:widget.account,
+      player:widget.player, addonService:widget.addonService, addons:widget.addons,
+      openExplore:widget.openExplore, openProfile:widget.openProfile,
+      onDetailChanged:widget.onDetailChanged,
+    ),name:detail ? orchidAlbumRoute : null);
+    if (mounted && detail) widget.onDetailChanged?.call(_selectedArtist != null);
+  }
+
+  void _openFolder(String id) {
+    if (_compact) {
+      _openMobileSection('Playlists',folder:id);
     } else {
-      setState(() => _mobileSection = null);
+      setState(()=>_playlistFolderId=id);
+    }
+  }
+
+  void _selectMobilePlaylist(String? id) {
+    if (id == null) {
+      Navigator.of(context).maybePop();
+    } else {
+      _openMobileSection('Playlists',playlist:id);
     }
   }
 
@@ -125,51 +158,38 @@ class _LibraryScreenState extends State<LibraryScreen> {
     _leaveMobileSelection();
   }
 
-  Widget _mobileTopButton({
-    required Widget child,
-    required VoidCallback onTap,
-  }) => GestureDetector(
-    onTap: onTap,
-    behavior: HitTestBehavior.opaque,
-    child: Container(
-      height: 46,
-      constraints: const BoxConstraints(minWidth: 46),
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.muted,
-        borderRadius: BorderRadius.circular(23),
-      ),
-      child: child,
-    ),
-  );
+  Widget? _selectionAction(bool playlists, Map<String,List<SavedSong>> albums) {
+    if (playlists) {
+      return Semantics(label:'Create playlist or folder',button:true,
+        child:OrchidAdaptiveControls.button(onPressed:_showMobilePlaylistAddMenu,
+          child:const Icon(CupertinoIcons.plus,size:21)));
+    }
+    final hasItems = switch (_view) {
+      'Artists' => widget.library.savedArtists.isNotEmpty || widget.library.librarySongs.isNotEmpty,
+      'Albums' => albums.isNotEmpty,
+      'Songs' => widget.library.librarySongs.isNotEmpty,
+      _ => false,
+    };
+    if (!hasItems && !_mobileSelecting) return null;
+    return OrchidAdaptiveControls.button(
+      onPressed:()=>setState((){
+        _mobileSelecting = !_mobileSelecting;
+        _mobileSelected.clear();
+      }),
+      child:Text(_mobileSelecting ? 'Cancel' : 'Select'),
+    );
+  }
 
-  Widget _mobilePageHeader(String title, {
-    required VoidCallback? action,
-    required Widget? actionChild,
-  }) => SizedBox(
-    height: 62,
-    child: Row(children: [
-      Expanded(child: Text(title,
-        textAlign: TextAlign.start,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(
-          color: Theme.of(context).colorScheme.foreground,
-          fontSize: 30, fontWeight: FontWeight.w700, letterSpacing: -1,
-        ))),
-      if (action != null && actionChild != null) SizedBox(
-        width: 76,
-        child: Align(
-          alignment: Alignment.centerRight,
-          child: _mobileTopButton(
-            onTap: action,
-            child: actionChild,
-          ),
-        ),
-      ),
-    ]),
-  );
+  Widget _selectionMark(String key) {
+    final selected=_mobileSelected.contains(key);
+    return Semantics(checked:selected,child:DecoratedBox(
+      decoration: BoxDecoration(shape:BoxShape.circle,
+        color:selected ? OrchidStyle.libraryAccent : const Color(0x55000000),
+        border:Border.all(color:const Color(0xEFFFFFFF),width:1.5)),
+      child:SizedBox.square(dimension:21,child:selected
+        ? const Icon(CupertinoIcons.check_mark,size:15,color:Color(0xFFFFFFFF)) : null),
+    ));
+  }
 
   Widget _mobileSelectionBar(Map<String, List<SavedSong>> albums) {
     if (!_mobileSelecting) return const SizedBox.shrink();
@@ -190,22 +210,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
     );
   }
 
-
-  void _openMobileSection(String section) => setState(() {
-    _mobileSection = section;
-    _mobilePlaylistId = null;
-    _mobileSelecting = false;
-    _mobileSelected.clear();
-    _selectedAlbumKey = null;
-    _selectedArtist = null;
-    _view = section == 'Playlists' ? 'Songs' : section;
-    _queryController.clear();
-  });
-
-  void _selectMobilePlaylist(String? id) {
-    setState(() => _mobilePlaylistId = id);
-    widget.onDetailChanged?.call(id != null);
-  }
 
   Widget _mobileLibraryLanding(BuildContext context) {
     final songs = widget.library.librarySongs;
@@ -279,12 +283,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
           _landingGrid(3, [
             if (showFavorites)
               _landingTile('Favorites', _playlistArtwork(widget.library.favorites, favorite: true), () {
-                _openMobileSection('Playlists');
                 _selectMobilePlaylist('favorites');
               }, centered: true),
             for (final playlist in [...shortcuts, ...morePlaylists])
               _landingTile(playlist.name, _playlistArtwork(playlist.songs), () {
-                _openMobileSection('Playlists');
                 _selectMobilePlaylist(playlist.id);
               }, centered: true),
             for (final artist in portraits)
@@ -345,7 +347,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
           _landingGrid(2, [
             for (final song in recent)
               _landingTile(song.album?.trim().isNotEmpty == true ? song.album! : song.title,
-                PlaylistArtwork([song], track: true), () {
+                PlaylistArtwork([song], track: true, downloads: widget.addonService.downloads), () {
                   if (song.album?.trim().isNotEmpty == true) {
                     openAlbumPage(context, artist: song.artist, album: song.album!,
                       artwork: song.artwork, player: widget.player,
@@ -419,7 +421,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
   void _showMobilePlaylistAddMenu() {
     _closeMobilePlaylistAddMenu();
     final screen = MediaQuery.sizeOf(context);
-    final top = MediaQuery.paddingOf(context).top + (_mobileSection == null ? 65 : 100);
+    final top = MediaQuery.paddingOf(context).top + (_mobileSection == null ? 65 : 60);
     const menuWidth = 230.0;
     final right = 18.0;
     final actions = <OrchidHoverAction>[
@@ -582,6 +584,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
       account: account,
       library: library,
       source: source,
+      downloads: widget.addonService.downloads,
       play: (songs, index) {
         if (mounted) _playCollection(songs, start: index);
       },
@@ -598,7 +601,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
   );
 
   Future<void> _editPlaylist(MusicPlaylist playlist) async {
-    final draft = await showPlaylistEditor(context, playlist, widget.library.librarySongs);
+    final draft = await showPlaylistEditor(context, playlist, widget.library.librarySongs,
+      downloads: widget.addonService.downloads);
     if (!mounted || draft == null) return;
     try {
       await widget.library.editPlaylist(playlist, draft.name, draft.songs);
@@ -640,7 +644,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
     if (name == null || !mounted) return;
     try {
       await widget.library.createPlaylistFolder(name);
-      if (mounted) setState(() => _playlistFolderId = null);
+      if (mounted && _playlistFolderId != null) {
+        if (_compact) { Navigator.of(context).maybePop(); }
+        else { setState(() => _playlistFolderId = null); }
+      }
     } catch (error) {
       if (mounted) await _showPlaylistError(error, title: 'Could not sync folder');
     }
@@ -735,7 +742,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
   Widget _songRow(SavedSong song, int number, {MusicPlaylist? playlist,
       List<SavedSong>? collection}) {
-    final mobile = MediaQuery.sizeOf(context).width < 850;
+    final mobile = _compact;
     final numbered = mobile && _selectedAlbumKey != null;
     var hovered = false;
     return StatefulBuilder(builder: (context, updateHover) => MouseRegion(
@@ -745,12 +752,13 @@ class _LibraryScreenState extends State<LibraryScreen> {
       padding: const EdgeInsets.symmetric(vertical: 2),
       child: OrchidHoverSurface(
         child: SongContextMenu(
+        showMenuButton: !_mobileSelecting,
         track: _track(song), player: widget.player,
         library: widget.library, addonService: widget.addonService, addons: widget.addons, playlist: playlist,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: () {
-            if (MediaQuery.sizeOf(context).width < 850 &&
+            if (_compact &&
                 _mobileSelecting && _mobileSection == 'Songs') {
               _toggleMobileSelection(_songSelectionKey(song));
               return;
@@ -769,12 +777,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
             child: Row(children: [
               if (!mobile || numbered || _mobileSelecting) ...[
               SizedBox(width: 30, child: Center(
-                child: MediaQuery.sizeOf(context).width < 850 &&
+                child: _compact &&
                     _mobileSelecting && _mobileSection == 'Songs'
-                  ? Icon(_mobileSelected.contains(_songSelectionKey(song))
-                        ? LucideIcons.check
-                        : LucideIcons.circle,
-                      size: 20, color: OrchidStyle.libraryAccent)
+                  ? _selectionMark(_songSelectionKey(song))
                   : hovered
                     ? const Icon(LucideIcons.play, size: 16)
                     : Text('$number').small().muted(),
@@ -782,9 +787,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
               const SizedBox(width: 6),
               ],
               if (!numbered) ...[
-                AppleCover(artist: song.artist, name: song.title,
-                  album: song.album, fallbackUrl: song.artwork,
-                  size: 44, radius: 6),
+                DownloadCover(widget.addonService.downloads, song, radius: 6,
+                  fallback: AppleCover(artist: song.artist, name: song.title,
+                    album: song.album, fallbackUrl: song.artwork,
+                    size: 44, radius: 6)),
                 const SizedBox(width: 12),
               ],
               Expanded(child: Column(
@@ -798,6 +804,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                           color: Theme.of(context).colorScheme.mutedForeground)),
                 ],
               )),
+              DownloadStatus(widget.addonService.downloads, song),
               if (MediaQuery.sizeOf(context).width >= 720) ...[
                 const SizedBox(width: 14),
                 SizedBox(width: 180, child: Text(
@@ -808,7 +815,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
               if (!mobile) SizedBox(width: 64, child: Text(
                 trackDurationLabel(song.duration) ?? '—',
                 textAlign: TextAlign.end, style: TextStyle(fontSize: 14, color: Theme.of(context).colorScheme.mutedForeground))),
-              const SizedBox(width: 38),
+              if (!_mobileSelecting) const SizedBox(width: 38),
             ]),
           ),
         ),
@@ -864,7 +871,17 @@ class _LibraryScreenState extends State<LibraryScreen> {
   Widget _libraryTools() => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      OrchidGlassPanel(
+      if (OrchidStyle.isIOS)
+        CupertinoSearchTextField(
+          controller:_queryController,focusNode:_librarySearchFocus,
+          placeholder:'Search your library',
+          style:DefaultTextStyle.of(context).style.copyWith(fontSize:17,color:Theme.of(context).colorScheme.foreground),
+          placeholderStyle:DefaultTextStyle.of(context).style.copyWith(fontSize:17,color:Theme.of(context).colorScheme.mutedForeground),
+          padding:const EdgeInsets.symmetric(vertical:11,horizontal:6),
+          borderRadius:BorderRadius.circular(22),
+          onChanged:(_)=>setState((){}),
+        )
+      else OrchidGlassPanel(
         radius: 14,
         transparentOnDesktop: false,
         child: SizedBox(
@@ -930,7 +947,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
           ),
         ),
       ),
-      if (MediaQuery.sizeOf(context).width >= 850) ...[
+      if (!_compact) ...[
         const SizedBox(height: 14),
         Wrap(spacing: 8, runSpacing: 8, children: [
           for (final view in const ['Songs', 'Albums', 'Artists', 'Downloaded'])
@@ -945,7 +962,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
   );
 
   Widget _playlistArtwork(List<SavedSong> songs, {bool favorite = false}) =>
-      PlaylistArtwork(songs, favorite: favorite);
+      PlaylistArtwork(songs, favorite: favorite, downloads: widget.addonService.downloads);
 
   Widget _playlistButton(String name, List<SavedSong> songs,
       VoidCallback action, {bool favorite = false, MusicPlaylist? playlist}) =>
@@ -1045,10 +1062,14 @@ class _LibraryScreenState extends State<LibraryScreen> {
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: () {
-                if (MediaQuery.sizeOf(context).width < 850 &&
+                if (_compact &&
                     _mobileSelecting && _mobileSection == 'Albums') {
                   _toggleMobileSelection(entry.key);
                 } else {
+                  if (_compact) {
+                    _openMobileSection(_mobileSection ?? 'Albums',artist:_selectedArtist,album:entry.key);
+                    return;
+                  }
                   setState(() => _selectedAlbumKey = entry.key);
                   widget.onDetailChanged?.call(true);
                 }
@@ -1060,20 +1081,18 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     Positioned.fill(child: LayoutBuilder(builder: (context, size) =>
                       ClipRRect(
                         borderRadius: BorderRadius.circular(12),
-                        child: AppleCover(
+                        child: DownloadCover(widget.addonService.downloads, song, size: size.maxWidth, radius: 0, fallback: AppleCover(
                           artist: song.artist,
                           name: song.album!,
                           isAlbum: true,
                           fallbackUrl: song.artwork,
                           size: size.maxWidth,
-                          radius: 0, zoomOnHover: true),
+                          radius: 0, zoomOnHover: true)),
                       ),
                     )),
                     if (_mobileSelecting && _mobileSection == 'Albums')
                       Positioned(top: 8, right: 8,
-                        child: Icon(_mobileSelected.contains(entry.key)
-                            ? LucideIcons.check : LucideIcons.circle,
-                          color: OrchidStyle.pink, size: 23)),
+                        child: _selectionMark(entry.key)),
                   ])),
                   const SizedBox(height: 8),
                   Text(song.album!, maxLines: 1,
@@ -1114,11 +1133,12 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
   Widget _savedAlbumDetail(List<SavedSong> songs) {
     final album = songs.first;
-    if (MediaQuery.sizeOf(context).width < 850) {
+    if (_compact) {
       return Column(children: [
         _mobileCollection(songs: songs, title: album.album!, artist: album.artist,
-          artwork: AppleCover(artist: album.artist, name: album.album!,
-            isAlbum: true, fallbackUrl: album.artwork, size: 320, radius: 0)),
+          artwork: DownloadCover(widget.addonService.downloads, album, size: 320, radius: 0,
+            fallback: AppleCover(artist: album.artist, name: album.album!,
+              isAlbum: true, fallbackUrl: album.artwork, size: 320, radius: 0))),
         const SizedBox(height: 20),
         for (var i = 0; i < songs.length; i++) _songRow(songs[i], i + 1),
       ]);
@@ -1126,7 +1146,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (MediaQuery.sizeOf(context).width >= 850)
+        if (!_compact)
           Align(alignment: Alignment.centerLeft,
             child: IconButton.ghost(
               onPressed: () => setState(() => _selectedAlbumKey = null),
@@ -1136,10 +1156,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
           final artwork = SizedBox(
             width: 168, height: 168,
             child: ClipRRect(borderRadius: BorderRadius.circular(13),
-              child: AppleCover(
-                artist: album.artist, name: album.album!,
-                isAlbum: true, fallbackUrl: album.artwork,
-                size: 168, radius: 0)),
+              child: DownloadCover(widget.addonService.downloads, album, size: 168, radius: 0,
+                fallback: AppleCover(artist: album.artist, name: album.album!,
+                  isAlbum: true, fallbackUrl: album.artwork, size: 168, radius: 0))),
           );
           final info = Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1191,7 +1210,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (MediaQuery.sizeOf(context).width >= 850)
+        if (!_compact)
           Align(alignment: Alignment.centerLeft,
             child: IconButton.ghost(
               onPressed: () => setState(() {
@@ -1199,7 +1218,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 _selectedAlbumKey = null;
               }),
               icon: const Icon(LucideIcons.arrowLeft))),
-        if (MediaQuery.sizeOf(context).width < 850)
+        if (_compact)
           MobileArtistHeader(artist: artist, artwork: art,
             play: songs.isEmpty ? null : () => _playCollection(songs), radio: null,
             discography: () => openArtistPage(context, artist: artist, artwork: art,
@@ -1303,7 +1322,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
           'No artists in your library yet.').muted()
       else
         LayoutBuilder(builder: (context, bounds) {
-      final compact = MediaQuery.sizeOf(context).width < 850;
+      final compact = _compact;
       final columns = (bounds.maxWidth / (compact ? 150 : 165))
           .floor().clamp(2, 7).toInt();
       return GridView.builder(
@@ -1331,6 +1350,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 if (compact && _mobileSelecting && _mobileSection == 'Artists') {
                   _toggleMobileSelection(artist);
                 } else {
+                  if (_compact) {
+                    _openMobileSection('Artists',artist:artist);
+                    return;
+                  }
                   setState(() {
                     _selectedArtist = artist;
                     _selectedAlbumKey = null;
@@ -1350,9 +1373,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 })),
                 const SizedBox(height: 8),
                 if (compact && _mobileSelecting && _mobileSection == 'Artists')
-                  Icon(_mobileSelected.contains(artist)
-                      ? LucideIcons.check : LucideIcons.circle,
-                    size: 18, color: OrchidStyle.libraryAccent),
+                  _selectionMark(artist),
                 Text(artist, maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
@@ -1398,7 +1419,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
       showHoverButton: false,
       actions: [
         OrchidHoverAction('Open folder', LucideIcons.folderOpen,
-          () => setState(() => _playlistFolderId = folder.id)),
+          () => _openFolder(folder.id)),
         OrchidHoverAction('Rename folder', LucideIcons.pencil, () async {
           final name = await _askName('Rename ${folder.name}');
           if (name != null) await widget.library.renamePlaylistFolder(folder, name);
@@ -1410,7 +1431,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
         cursor: SystemMouseCursors.click,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: () => setState(() => _playlistFolderId = folder.id),
+          onTap: () => _openFolder(folder.id),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1642,7 +1663,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
               behavior: HitTestBehavior.opaque,
               onTap: () {
                 if (entry.folder != null) {
-                  setState(() => _playlistFolderId = entry.folder!.id);
+                  _openFolder(entry.folder!.id);
                 } else if (entry.playlist != null) {
                   _selectMobilePlaylist(entry.playlist!.id);
                 }
@@ -1797,7 +1818,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
           widget.library.librarySongs.where((song) =>
             song.artist.trim().toLowerCase() ==
                 activeArtist.trim().toLowerCase()).toList();
-      final mobile = MediaQuery.sizeOf(context).width < 850;
+      final mobile = _compact;
       if (mobile && !widget.playlistsOnly && _mobileSection == null) {
         return _mobileLibraryLanding(context);
       }
@@ -1827,39 +1848,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
           collection ? (activeArtist != null && activeAlbumSongs == null ? 0 : 16 + MediaQuery.paddingOf(context).top)
             : (mobile ? 8 : 24) + MediaQuery.paddingOf(context).top, mobile ? 18 : 30,
           28 + OrchidStyle.iosDockClearance(context) +
-          (MediaQuery.sizeOf(context).width >= 850 ? 104 : 0)),
+          (!_compact ? 104 : 0)),
         children: [
           widget.header,
-          if (mobile && !widget.playlistsOnly && !collection) ...[
-            _mobilePageHeader(
-              _playlistFolderId != null
-                ? widget.library.playlistFolders
-                    .where((folder) => folder.id == _playlistFolderId)
-                    .map((folder) => folder.name)
-                    .firstOrNull ?? 'Folder'
-                : _mobileSection ?? 'Library',
-              action: _view == 'Downloaded' ? null : () {
-                if (showingPlaylists) {
-                  _showMobilePlaylistAddMenu();
-                } else {
-                  setState(() {
-                    _mobileSelecting = !_mobileSelecting;
-                    _mobileSelected.clear();
-                  });
-                }
-              },
-              actionChild: _view == 'Downloaded' ? null : showingPlaylists
-                          ? const Icon(LucideIcons.plus, size: 24,
-                              color: OrchidStyle.libraryAccent)
-                          : Text(_mobileSelecting ? 'Done' : 'Select',
-                              style: const TextStyle(
-                                fontSize: 14,
-                                color: OrchidStyle.libraryAccent,
-                                fontWeight: FontWeight.w600)),
-            ),
-            const SizedBox(height: 8),
-            _mobileSelectionBar(albums),
-          ],
           if (!showingPlaylists) ...[
             if (activeAlbumSongs != null &&
                 (_view == 'Albums' || _view == 'Artists' &&
@@ -1974,10 +1965,15 @@ class _LibraryScreenState extends State<LibraryScreen> {
         ],
       );
       if (!mobile) return page;
+      final sectionTitle = _playlistFolderId == null ? _mobileSection :
+          widget.library.playlistFolders.where((folder)=>folder.id==_playlistFolderId)
+            .map((folder)=>folder.name).firstOrNull ?? 'Folder';
       return MobileSectionNavigation(
-        active: widget.active,
-        onBack: widget.playlistsOnly
-            ? () => widget.onPlaylistSelected?.call(null) : _mobileBack,
+        title:collection ? null : sectionTitle,
+        trailing:collection ? null : _selectionAction(showingPlaylists,albums),
+        accessory:!_mobileSelecting ? null : Padding(
+          padding:const EdgeInsets.symmetric(horizontal:18),
+          child:_mobileSelectionBar(albums)),
         child: collection ? AlbumPaper(
           artwork: activeAlbumSongs?.first.artwork ?? selectedSongs.firstOrNull?.artwork,
           child: page,

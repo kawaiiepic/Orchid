@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:orchid/widgets/mobile_section_navigation.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 import 'package:orchid/screens/library_screen.dart';
 import 'package:orchid/screens/settings_screen.dart';
@@ -93,8 +94,12 @@ void main() {
   });
 
   testWidgets(
-      'mobile settings supports edge and system navigation without arrows',
+      'settings follows the edge drag, cancels, and returns one level at a time',
       (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     final account = OrchidAccount();
     final addons = AddonService();
     final player = PlayerService(addonService: addons);
@@ -102,31 +107,47 @@ void main() {
     addTearDown(account.dispose);
     addTearDown(player.dispose);
     addTearDown(discord.dispose);
-    var exited = false;
     await tester.pumpWidget(ShadcnApp(
-        home: OrchidMusicSurface(
-      child: SettingsScreen(
-          account: account,
-          addonService: addons,
-          discord: discord,
-          addons: const [],
-          onAddonsChanged: (_) {},
-          onBack: () => exited = true),
-    )));
-    await tester.pump();
-    expect(find.byType(OrchidBackButton), findsNothing);
+        home: Builder(
+            builder: (context) => Center(
+                child: Button.ghost(
+                    onPressed: () => pushMobileSection(
+                        context,
+                        (context) => SettingsScreen(
+                            account: account,
+                            addonService: addons,
+                            discord: discord,
+                            addons: const [],
+                            onAddonsChanged: (_) {},
+                            onBack: () => Navigator.of(context).maybePop())),
+                    child: const Text('Open settings'))))));
+    await tester.tap(find.text('Open settings'));
+    await tester.pumpAndSettle();
+    expect(find.byType(OrchidBackButton), findsOneWidget);
     await tester.tap(find.text('Sources'));
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(find.text('Settings'), findsNothing);
-    expect(find.byType(OrchidBackButton), findsNothing);
-    await tester.dragFrom(const Offset(8, 180), const Offset(170, 0));
+    expect(find.byType(OrchidBackButton), findsOneWidget);
+    final back = find.byType(OrchidBackButton);
+    final before = tester.getTopLeft(back).dx;
+    final drag = await tester.startGesture(const Offset(5, 180));
+    await drag.moveBy(const Offset(30, 0));
     await tester.pump();
+    await drag.moveBy(const Offset(92, 0));
+    await tester.pump();
+    expect(tester.getTopLeft(back.last).dx, greaterThan(before + 60));
+    await tester.pump(const Duration(milliseconds: 250));
+    await drag.up();
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(back).dx, closeTo(before, 1));
+    expect(find.text('Settings'), findsNothing);
+    await tester.tap(back);
+    await tester.pumpAndSettle();
     expect(find.text('Settings'), findsOneWidget);
-    expect(exited, isFalse);
     await tester.binding.handlePopRoute();
-    await tester.pump();
-    expect(exited, isTrue);
-  });
+    await tester.pumpAndSettle();
+    expect(find.text('Open settings'), findsOneWidget);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
   testWidgets('library shows pinned playlists and distinct recent albums',
       (tester) async {
@@ -173,17 +194,29 @@ void main() {
     expect(tester.getTopLeft(find.text('Playlists')).dy,
         lessThan(tester.getTopLeft(find.text('Artists')).dy));
     await tester.tap(find.text('My mix'));
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(find.byType(MobileAlbumHeader), findsOneWidget);
     expect(details, [true]);
-    expect(find.byType(OrchidBackButton), findsNothing);
-    await tester.dragFrom(const Offset(8, 340), const Offset(170, 0));
-    await tester.pump();
+    expect(find.byType(OrchidBackButton), findsOneWidget);
+    await tester.dragFrom(const Offset(8, 340), const Offset(310, 0));
+    await tester.pumpAndSettle();
     expect(details, [true, false]);
-    expect(find.text('Favorites'), findsOneWidget);
+    expect(find.text('My mix'), findsOneWidget);
     expect(find.byType(OrchidBackButton), findsNothing);
+    await tester.tap(find.text('Songs'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Select'));
+    await tester.pumpAndSettle();
+    expect(find.text('Cancel'), findsOneWidget);
+    await tester.tap(find.text('Song 1'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 selected'), findsOneWidget);
+    await tester.tap(find.text('Add to queue'));
+    await tester.pumpAndSettle();
+    expect(player.queue.single.title, 'Song 1');
+    expect(find.text('Select'), findsOneWidget);
     await tester.binding.handlePopRoute();
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(find.text('My mix'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

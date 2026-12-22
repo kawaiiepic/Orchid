@@ -8,13 +8,15 @@ import 'package:shadcn_flutter/shadcn_flutter.dart';
 /// bounded on desktop as well as mobile.
 class LiquidArtworkBackground extends StatelessWidget {
   final String? imageUrl;
+  final Widget? artwork;
   final Widget child;
   final double intensity;
   final bool immersive;
 
   const LiquidArtworkBackground({
     super.key,
-    required this.imageUrl,
+    this.imageUrl,
+    this.artwork,
     required this.child,
     this.intensity = 0.8,
     this.immersive = false,
@@ -29,7 +31,7 @@ class LiquidArtworkBackground extends StatelessWidget {
         fit: StackFit.expand,
         children: [
           ColoredBox(color: scheme.background),
-          if (url != null && url.startsWith('https://'))
+          if (artwork != null || (url != null && url.startsWith('https://')))
             Positioned.fill(
               child: RepaintBoundary(
                 child: ImageFiltered(
@@ -42,8 +44,8 @@ class LiquidArtworkBackground extends StatelessWidget {
                     scale: 1.35,
                     child: Opacity(
                       opacity: intensity.clamp(0.0, 1.0),
-                      child: CachedNetworkImage(
-                        imageUrl: url,
+                      child: artwork ?? CachedNetworkImage(
+                        imageUrl: url!,
                         fit: BoxFit.cover,
                         fadeInDuration: const Duration(milliseconds: 350),
                         errorWidget: (_, __, ___) =>

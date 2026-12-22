@@ -1,4 +1,4 @@
-import 'package:cached_network_image/cached_network_image.dart';
+import '../widgets/download_status.dart';
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 import 'package:flutter/material.dart' as material show showDialog;
@@ -62,7 +62,7 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
     if (key == _artworkTrackKey) return;
     _artworkTrackKey = key;
     final request = ++_artworkRequest;
-    final canSearch = track != null &&
+    final canSearch = track != null && widget.player.addonService.online &&
         track.artist.trim().isNotEmpty &&
         track.title.trim().isNotEmpty;
     setState(() {
@@ -263,7 +263,7 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
           // a frame, loops, or is temporarily recreated.
           RepaintBoundary(
             child: LiquidArtworkBackground(
-              imageUrl: track?.artworkUrl,
+              artwork: track == null ? null : _stillArtwork(track),
               intensity: 0.95,
               child: const SizedBox.expand(),
             ),
@@ -457,6 +457,7 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
                                         if (!_showingPanel) _streamQuality(),
                                       ],
                                     )),
+                                    if(track!=null) DownloadStatus.track(widget.player.addonService.downloads,track),
                                     if (track != null &&
                                         widget.library != null) ...[
                                       ListenableBuilder(
@@ -603,13 +604,7 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
         borderRadius: BorderRadius.circular(10),
         child: SizedBox.square(
           dimension: 58,
-          child: track?.artworkUrl?.startsWith('https://') == true
-              ? CachedNetworkImage(
-                  imageUrl: track!.artworkUrl!,
-                  fit: BoxFit.cover,
-                  errorWidget: (_, __, ___) => _mobileEmptyArtwork(),
-                )
-              : _mobileEmptyArtwork(),
+          child: _stillArtwork(track),
         ),
       ),
       const SizedBox(width: 12),
@@ -642,7 +637,8 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
           ),
         ),
       ),
-      if (track != null && track.artist.trim().isNotEmpty) ...[
+      if(track!=null) DownloadStatus.track(widget.player.addonService.downloads,track),
+      if (track != null && widget.player.addonService.online && track.artist.trim().isNotEmpty) ...[
         const SizedBox(width: 14),
         SizedBox.square(
           dimension: 58,
@@ -841,15 +837,9 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
         ),
       );
 
-  Widget _stillArtwork(TrackResult? track) {
-    final url = track?.artworkUrl;
-    return url != null && url.startsWith('https://')
-        ? CachedNetworkImage(
-            imageUrl: url,
-            fit: BoxFit.cover,
-            errorWidget: (_, __, ___) => _mobileEmptyArtwork())
-        : _mobileEmptyArtwork();
-  }
+  Widget _stillArtwork(TrackResult? track) => track == null
+      ? _mobileEmptyArtwork()
+      : PlayerArtwork(widget.player.addonService.downloads, track);
 
   Widget _desktopCover(TrackResult? track, double side) {
     final art = _appleArtwork;
@@ -926,6 +916,7 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
                         style: const TextStyle(color: Color(0xCCFFFFFF), fontSize: 16)),
                   _streamQuality(),
                 ])),
+            if(track!=null) DownloadStatus.track(widget.player.addonService.downloads,track),
             if (track != null && widget.library != null)
               ListenableBuilder(
                   listenable: widget.library!,
@@ -994,7 +985,7 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
     final track = widget.player.current;
     return Scaffold(
         child: LiquidArtworkBackground(
-      imageUrl: track?.artworkUrl,
+      artwork: track == null ? null : _stillArtwork(track),
       intensity: 1,
       immersive: true,
       child: SafeArea(

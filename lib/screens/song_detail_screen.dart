@@ -1,3 +1,4 @@
+import '../widgets/download_status.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 import '../widgets/orchid_adaptive_controls.dart';
 import '../models/addon.dart';
@@ -117,7 +118,7 @@ class _SongDetailScreenState extends State<SongDetailScreen>{
                child: Padding(
                  padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 8),
                  child: Row(children: [
-                   AppleCover(
+                   DownloadCover.track(widget.addonService.downloads, track, fallback: AppleCover(
                      artist: track.artist,
                      name: track.title,
                      album: track.album,
@@ -125,7 +126,7 @@ class _SongDetailScreenState extends State<SongDetailScreen>{
                      size: 44,
                      radius: 7,
                      zoomOnHover: false,
-                   ),
+                   )),
                    const SizedBox(width: 12),
                    Expanded(child: Column(
                      crossAxisAlignment: CrossAxisAlignment.start,
@@ -137,6 +138,7 @@ class _SongDetailScreenState extends State<SongDetailScreen>{
                          overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, color: Theme.of(context).colorScheme.mutedForeground)),
                      ],
                    )),
+                   DownloadStatus.track(widget.addonService.downloads, track),
                    if (trackDurationLabel(track.duration) != null)
                      Text(trackDurationLabel(track.duration)!).small().muted(),
                    const SizedBox(width: 10),
@@ -372,14 +374,15 @@ class _SongDetailScreenState extends State<SongDetailScreen>{
    return '${months[date.month - 1]} ${date.day}, ${date.year} · ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
  }
 
- Widget artwork() => AppleCover(
+ Widget artwork() => DownloadCover(widget.addonService.downloads, savedSong,
+   size: 340, radius: 12, fallback: AppleCover(
    artist: widget.artist,
    name: widget.title,
    fallbackUrl: widget.artworkUrl ?? widget.track?.artworkUrl,
    size: 148,
    radius: 12,
    zoomOnHover: false,
- );
+ ));
 
  @override
  Widget build(BuildContext context) => ListView(
@@ -398,7 +401,10 @@ class _SongDetailScreenState extends State<SongDetailScreen>{
            if (widget.nowPlaying) 'Now playing',
          ].join(' · '),
          artwork: artwork(),
-         trailing: widget.library != null ? _libraryActions() : null,
+         trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+           DownloadStatus(widget.addonService.downloads, savedSong),
+           if (widget.library != null) _libraryActions(),
+         ]),
          actions: Wrap(alignment: WrapAlignment.center, spacing: 10, runSpacing: 10, children: [
            OrchidAdaptiveControls.button(
              prominent: true,

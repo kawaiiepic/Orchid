@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:miniaudio_player/miniaudio_player.dart' show VisualizerData;
@@ -52,6 +53,52 @@ void main() {
     settings.timingLeadMs = -250;
     expect(settings.lyricTime(const Duration(seconds: 1)), 0.75);
   });
+
+  for (final simple in [true, false]) {
+    testWidgets('half-sung syllables are half lit in ${simple ? 'simple' : 'karaoke'} mode',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final settings = LyricsAppearance.instance;
+      await settings.load();
+      final oldSimple = settings.simpleMode;
+      final oldLead = settings.timingLeadMs;
+      addTearDown(() {
+        settings.simpleMode = oldSimple;
+        settings.timingLeadMs = oldLead;
+      });
+      settings.simpleMode = simple;
+      settings.timingLeadMs = 0;
+      final player = _ClockPlayer()..time = const Duration(milliseconds: 200);
+      addTearDown(player.dispose);
+      const result = LyricsResult(hasSync: true, lines: [
+        LyricLine(start: 0, end: .4, lead: [
+          LyricSyllable(text: 'Beat', start: 0, end: .4),
+        ]),
+      ]);
+      await tester.pumpWidget(ShadcnApp(home: Scaffold(
+        child: KaraokeLyrics(player: player, lyrics: result),
+      )));
+      final mask = tester.widget<ShaderMask>(find.ancestor(
+          of: find.text('Beat '), matching: find.byType(ShaderMask)).first);
+      // Sample the actual mask without depending on the platform font.
+      await tester.runAsync(() async {
+        const bounds = ui.Rect.fromLTWH(0, 0, 101, 1);
+        final recorder = ui.PictureRecorder();
+        final shader = mask.shaderCallback(bounds);
+        ui.Canvas(recorder).drawRect(bounds, ui.Paint()..shader = shader);
+        final picture = recorder.endRecording();
+        final image = await picture.toImage(101, 1);
+        final pixels = (await image.toByteData())!;
+        final center = pixels.getUint8(50 * 4 + 3);
+        final average = (pixels.getUint8(3) + pixels.getUint8(100 * 4 + 3)) / 2;
+        expect(center, closeTo(average, 2));
+        expect(pixels.getUint8(3), greaterThan(pixels.getUint8(100 * 4 + 3)));
+        image.dispose();
+        picture.dispose();
+        shader.dispose();
+      });
+    });
+  }
 
   testWidgets('interlude dots react to local audio and stop pulsing on pause',
       (tester) async {

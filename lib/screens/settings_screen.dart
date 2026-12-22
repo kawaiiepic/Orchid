@@ -20,6 +20,7 @@ class SettingsScreen extends StatefulWidget {
   final ValueChanged<List<InstalledAddon>> onAddonsChanged;
   final VoidCallback onBack;
   final bool active;
+  final int? initialSection;
 
   const SettingsScreen({
     super.key,
@@ -30,6 +31,7 @@ class SettingsScreen extends StatefulWidget {
     required this.onAddonsChanged,
     required this.onBack,
     this.active = true,
+    this.initialSection,
   });
 
   @override
@@ -48,11 +50,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   void initState() {
     super.initState();
+    _section = widget.initialSection ?? -1;
     _appearance.load().then((_) {
       if (mounted) setState(() {});
     });
     _appearance.addListener(_onAppearance);
     widget.discord.addListener(_onDiscordChanged);
+  }
+
+  void _openSection(int index) {
+    if (OrchidStyle.iosDockClearance(context) == 0) {
+      setState(() => _section = index);
+      return;
+    }
+    var addons = widget.addons;
+    pushMobileSection(context, (_) => StatefulBuilder(builder:(context, refresh) =>
+      SettingsScreen(
+        account:widget.account, addonService:widget.addonService,
+        discord:widget.discord, addons:addons, initialSection:index,
+        onBack:()=>Navigator.of(context).maybePop(),
+        onAddonsChanged:(next) {
+          refresh(()=>addons=next);
+          widget.onAddonsChanged(next);
+        },
+      )));
   }
 
   void _onDiscordChanged() {
@@ -218,7 +239,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget build(BuildContext context) {
     final a = _appearance;
     return LayoutBuilder(builder: (context, bounds) {
-      final desktop = bounds.maxWidth >= 650 && MediaQuery.sizeOf(context).width >= 850;
+      final desktop = bounds.maxWidth >= 650 && OrchidStyle.iosDockClearance(context) == 0 && widget.initialSection == null;
       final desktopPlayer = OrchidStyle.iosDockClearance(context) == 0;
       final currentSection = desktop && _section == -1 ? 0 : _section;
       final content = ListView(
@@ -228,7 +249,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         desktop && !desktopPlayer ? 100 : 20 + OrchidStyle.playerClearance(context)),
       children: [
         if (!desktop && _section == -1) ...[
-          const Text('Settings', style: OrchidStyle.heading),
+          if (desktopPlayer) const Text('Settings', style: OrchidStyle.heading),
           const SizedBox(height: 18),
           for (var i = 0; i < _categories.length; i++)
             Padding(
@@ -237,7 +258,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 cursor: SystemMouseCursors.click,
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
-                  onTap: () => setState(() => _section = i),
+                  onTap: () => _openSection(i),
                   child: OrchidGlassPanel(
                     radius: 15,
                     child: Padding(
@@ -271,7 +292,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ),
         ] else ...[
-          if (!desktop) ...[
+          if (!desktop && desktopPlayer) ...[
             Row(children:[
               Expanded(child:Text(_categories[currentSection], style: OrchidStyle.heading)),
               Button.ghost(onPressed:()=>setState(()=>_section=-1),child:const Text('Done')),
@@ -486,9 +507,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
         Row(
           children: [
             Expanded(
-              child: TextField(
-                controller: _urlController,
-                placeholder: const Text('https://addon…/ or …/manifest.json'),
+              child: OrchidAdaptiveControls.input(context,
+                controller: _urlController,enabled:!_adding,
+                placeholder: 'Add-on URL',
                 onSubmitted: (_) => _addAddon(),
               ),
             ),
@@ -545,11 +566,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ],
       );
       if (!desktop) {
-        return MobileSectionNavigation(
-          active: widget.active,
-          onBack: _section == -1 ? widget.onBack : () => setState(() => _section = -1),
-          child: content,
-        );
+        if (desktopPlayer && widget.initialSection == null) return content;
+        final title = _section < 0 ? 'Settings' : _categories[_section];
+        return MobileSectionNavigation(title:title,child:content);
       }
       return Padding(
         padding: const EdgeInsets.fromLTRB(28, 28, 30, 0),

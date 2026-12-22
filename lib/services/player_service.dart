@@ -757,12 +757,9 @@ class PlayerService extends ChangeNotifier {
           .timeout(const Duration(seconds: 50));
       if (_disposed || generation != lyricsGeneration) return;
       playingVia = _sourceName(stream.via ?? stream.quality, stream, track);
-      // Overlap lyrics with the audio open, but only publish them (or trigger
-      // skip-unsynced) after this exact track has successfully started.
-      final lyricsRequest = track.sourceId == 'orchid-download' && !addonService.online
-          ? Future<LyricsResult?>.value()
-          : lyricsService.fetchFor(track)
-          .timeout(const Duration(seconds: 12));
+      // Start both providers while opening audio. Auto-skip still waits for
+      // successful playback and the final provider decision.
+      final lyricsRequest = _requestLyrics(track, generation);
       lyricsRequest.ignore(); // The open may fail or be superseded.
       final source = pending = await FlacPlaybackSource.prepare(stream,
           cancelled: () => _disposed || generation != lyricsGeneration);
@@ -920,12 +917,25 @@ class PlayerService extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<LyricsResult?> _requestLyrics(TrackResult track, int generation) {
+    if (track.sourceId == 'orchid-download' && !addonService.online) {
+      return Future.value();
+    }
+    return lyricsService.fetchFor(track, onSynced: (result) {
+      if (_disposed || generation != lyricsGeneration ||
+          generation == _manualLyricsGeneration || error != null) {
+        return;
+      }
+      lyrics = result;
+      lyricsLoading = false;
+      notifyListeners();
+    }).timeout(const Duration(seconds: 12));
+  }
+
   Future<void> _loadLyricsFor(TrackResult track, int generation,
       {Future<LyricsResult?>? request}) async {
     try {
-      final result = track.sourceId == 'orchid-download' && !addonService.online
-          ? null : await (request ?? lyricsService.fetchFor(track)
-          .timeout(const Duration(seconds: 12)));
+      final result = await (request ?? _requestLyrics(track, generation));
       if (_disposed || generation != lyricsGeneration || generation == _manualLyricsGeneration) return;
       lyrics = result;
       lyricsLoading = false;

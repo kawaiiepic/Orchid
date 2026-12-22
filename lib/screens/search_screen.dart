@@ -1,6 +1,6 @@
 import 'dart:async';
+import 'package:flutter/cupertino.dart' as ios;
 import 'package:flutter/services.dart' show TextInputAction;
-import 'package:flutter/cupertino.dart' show CupertinoSlidingSegmentedControl;
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
@@ -11,6 +11,7 @@ import '../services/addon_service.dart';
 import '../services/music_catalog_service.dart';
 import '../services/orchid_account.dart';
 import '../widgets/apple_cover.dart';
+import '../widgets/download_status.dart';
 import '../widgets/content_drawer.dart';
 import '../services/library_search.dart';
 import '../services/music_library.dart';
@@ -359,9 +360,11 @@ class _SearchScreenState extends State<SearchScreen> {
           BorderSide(width: .5, color: Theme.of(context).colorScheme.border))) : null,
         padding: EdgeInsets.symmetric(horizontal: 5, vertical: _mobileSearch ? 7 : 13),
         child: Row(children: [
-          if (t.sourceId == 'orchid-library')
-            _savedCover(t.artworkUrl, _mobileSearch ? 48 : 58)
-          else AppleCover(
+          DownloadCover.track(widget.addonService.downloads, t,
+            size: _mobileSearch ? 48 : 58, radius: 6,
+            fallback: t.sourceId == 'orchid-library'
+                ? _savedCover(t.artworkUrl, _mobileSearch ? 48 : 58)
+                : AppleCover(
             artist: t.artist,
             name: t.title,
             album: t.album,
@@ -369,7 +372,7 @@ class _SearchScreenState extends State<SearchScreen> {
             preferredUrl: t.sourceId == 'apple-music' ? t.artworkUrl : null,
             size: _mobileSearch ? 48 : 58,
             radius: 6,
-          ),
+          )),
           const SizedBox(width: 14),
           Expanded(child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -388,6 +391,7 @@ class _SearchScreenState extends State<SearchScreen> {
               ],
             ],
           )),
+          DownloadStatus.track(widget.addonService.downloads, t),
           // SongContextMenu supplies the visible ellipsis on mobile.
           if (MediaQuery.sizeOf(context).width >= 850 &&
               trackDurationLabel(t.duration) != null)
@@ -545,6 +549,7 @@ class _SearchScreenState extends State<SearchScreen> {
     required String title,
     required String subtitle,
     required String? image,
+    SavedSong? coverSong,
     required VoidCallback onTap,
   }) => GestureDetector(
     behavior:HitTestBehavior.opaque,
@@ -554,7 +559,11 @@ class _SearchScreenState extends State<SearchScreen> {
       children:[
         AspectRatio(
           aspectRatio:1,
-          child:_playlistCover(image),
+          child: coverSong == null ? _playlistCover(image)
+            : LayoutBuilder(builder: (context, box) => DownloadCover(
+                widget.addonService.downloads, coverSong,
+                fallback: _playlistCover(image), size: box.maxWidth, radius: 10)),
+
         ),
         const SizedBox(height:6),
         Text(title,maxLines:1,overflow:TextOverflow.ellipsis).semiBold(),
@@ -566,7 +575,8 @@ class _SearchScreenState extends State<SearchScreen> {
   Widget _playlistTile(MusicPlaylist p) => _playlistCard(
     title:p.name,
     subtitle:'Your playlist · ${p.songs.length} songs',
-    image:p.songs.isNotEmpty ? p.songs.first.artwork : null,
+    image: p.songs.firstOrNull?.artwork,
+    coverSong: p.songs.firstOrNull,
     onTap:()=>_playPlaylist(p),
   );
 
@@ -712,7 +722,7 @@ class _SearchScreenState extends State<SearchScreen> {
       alignment: Alignment.centerLeft,
       child: SizedBox(
         width: _mobileSearch ? double.infinity : 320,
-        child: CupertinoSlidingSegmentedControl<bool>(
+        child: ios.CupertinoSlidingSegmentedControl<bool>(
           groupValue: _inLibrary,
           backgroundColor: Theme.of(context).colorScheme.muted,
           thumbColor: Theme.of(context).colorScheme.background,
@@ -738,9 +748,42 @@ class _SearchScreenState extends State<SearchScreen> {
     ),
   );
 
+  Widget _iosSearchBar() {
+    final scheme = Theme.of(context).colorScheme;
+    return Row(children: [
+      Expanded(child: ios.CupertinoSearchTextField(
+        controller: _controller,
+        focusNode: _searchFocus,
+        autocorrect: false,
+        cursorColor: scheme.primary,
+        itemColor: scheme.mutedForeground,
+        backgroundColor: scheme.muted,
+        borderRadius: BorderRadius.circular(15),
+        prefixInsets: const EdgeInsetsDirectional.only(start: 12),
+        suffixInsets: const EdgeInsetsDirectional.only(end: 10),
+        padding: const EdgeInsetsDirectional.fromSTEB(8, 12, 6, 12),
+        placeholder: _inLibrary ? 'Search your library' : 'Songs, artists, albums, and more',
+        placeholderStyle: TextStyle(fontSize: 17, color: scheme.mutedForeground),
+        style: TextStyle(fontSize: 17, color: scheme.foreground),
+        onChanged: _onQueryChanged,
+        onSubmitted: (_) => _submitSearch(),
+      )),
+      if (_searchFocus.hasFocus)
+        ios.CupertinoButton(
+          padding: const EdgeInsetsDirectional.only(start: 12),
+          onPressed: () {
+            _controller.clear();
+            _onQueryChanged('');
+            _searchFocus.unfocus();
+          },
+          child: Text('Cancel', style: TextStyle(color: scheme.primary)),
+        ),
+    ]);
+  }
+
   Widget _searchBar() => Padding(
     padding: const EdgeInsets.fromLTRB(18, 12, 18, 10),
-    child: Row(children: [
+    child: OrchidStyle.isIOS ? _iosSearchBar() : Row(children: [
       Expanded(child: Container(
         height: 46,
         decoration: BoxDecoration(
@@ -894,17 +937,15 @@ class _SearchScreenState extends State<SearchScreen> {
       Row(children: [
         const Expanded(child: Text('Recent Searches',
           style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700))),
-        GestureDetector(
-          onTap: _clearSearches,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Text('Clear', style: TextStyle(
-              fontSize: 15, color: Theme.of(context).colorScheme.primary,
-            )),
-          ),
+        ios.CupertinoButton(
+          onPressed: _clearSearches,
+          padding: EdgeInsets.zero,
+          child: Text('Clear', style: TextStyle(
+            fontSize: 16, color: Theme.of(context).colorScheme.primary,
+          )),
         ),
       ]),
-      const SizedBox(height: 12),
+      const SizedBox(height: 4),
       Container(
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
@@ -937,19 +978,18 @@ class _SearchScreenState extends State<SearchScreen> {
                   ]),
                 ),
               )),
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => _removeRecentSearch(_recentSearches[i]),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 18, 18, 18),
-                  child: Icon(LucideIcons.x, size: 17,
-                    color: Theme.of(context).colorScheme.mutedForeground),
-                ),
+              ios.CupertinoButton(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                onPressed: () => _removeRecentSearch(_recentSearches[i]),
+                child: Icon(OrchidStyle.isIOS ? ios.CupertinoIcons.xmark_circle_fill : LucideIcons.x,
+                  size: 18, color: Theme.of(context).colorScheme.mutedForeground,
+                  semanticLabel: 'Remove ${_recentSearches[i]} from recent searches'),
               ),
             ]),
             if (i < count - 1)
-              SizedBox(height: .5,
-                child: ColoredBox(color: Theme.of(context).colorScheme.border)),
+              Padding(padding: const EdgeInsets.only(left: 65),
+                child: SizedBox(height: .5,
+                  child: ColoredBox(color: Theme.of(context).colorScheme.border))),
           ],
         ]),
       ),
@@ -962,6 +1002,7 @@ class _SearchScreenState extends State<SearchScreen> {
     return ListenableBuilder(
       listenable: Listenable.merge([widget.library, widget.addonService.downloads]),
       builder:(context,_) => ListView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         padding:EdgeInsets.only(top:MediaQuery.paddingOf(context).top,
           bottom:OrchidStyle.iosDockClearance(context) + (MediaQuery.sizeOf(context).width >= 850 ? 110 : 0)),
         children:[
