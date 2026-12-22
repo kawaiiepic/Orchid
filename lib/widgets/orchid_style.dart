@@ -61,20 +61,28 @@ abstract final class OrchidStyle {
   static double iosDockClearance(BuildContext context) {
     if (MediaQuery.sizeOf(context).width >= 850 &&
         (kIsWeb || (defaultTargetPlatform != TargetPlatform.iOS &&
-          defaultTargetPlatform != TargetPlatform.android))) return 0;
+          defaultTargetPlatform != TargetPlatform.android))) {
+      return 0;
+    }
     return 124 + MediaQuery.viewPaddingOf(context).bottom;
   }
 
-  // Match Petal's dark gray, blue-accented browsing theme.
-  static const violet = Color(0xFF60A5FA);
-  static const lilac = Color(0xFFBFDBFE);
-  static const pink = Color(0xFF93C5FD);
-  static const ink = Color(0xFF101113);
-  static const panel = Color(0xFF1B1D20);
-  static const panelLight = Color(0xFF25272B);
+  // A single orchid accent across account, navigation and playback.
+  static const violet = Color(0xFFB598FF);
+  static const lilac = Color(0xFFDAC9FF);
+  static const pink = Color(0xFFF1A5DF);
+  static const ink = Color(0xFF101013);
+  static const panel = Color(0xFF1D1C21);
+  static const panelLight = Color(0xFF29282F);
 
   static final colorScheme = ColorSchemes.darkGray.blue.copyWith(
     background: () => ink,
+    foreground: () => musicText,
+    primary: () => violet,
+    primaryForeground: () => const Color(0xFF211337),
+    mutedForeground: () => musicSecondary,
+    muted: () => panelLight,
+    ring: () => violet,
     card: () => panel,
     popover: () => panelLight,
   );
@@ -102,7 +110,7 @@ abstract final class OrchidStyle {
   );
   static const libraryLabel = Color(0xFF111114);
   static const librarySecondary = Color(0xFF64646C);
-  static const libraryAccent = Color(0xFFE51943);
+  static const libraryAccent = Color(0xFF7734CC);
   static const libraryGlassSettings = glass.LiquidGlassSettings(
     glassColor: Color(0xA8F7F7F9),
     blur: 14,
@@ -113,7 +121,7 @@ abstract final class OrchidStyle {
 
   static const musicText = Color(0xFFFAFAFC);
   static const musicSecondary = Color(0xFFB4B4BD);
-  static const musicAccent = Color(0xFFFF506D);
+  static const musicAccent = Color(0xFFC4A5FF);
   static const musicDivider = Color(0x24FFFFFF);
 
   static const musicGlassSettings = glass.LiquidGlassSettings(
@@ -126,7 +134,7 @@ abstract final class OrchidStyle {
 
   /// Shared neutral glass material for Orchid's floating chrome.
   static const glassSettings = glass.LiquidGlassSettings(
-    glassColor: Color(0x5525272B),
+    glassColor: Color(0x5529282F),
     blur: 12,
     thickness: 24,
     chromaticAberration: 0.012,
@@ -144,7 +152,7 @@ abstract final class OrchidStyle {
   /// Reduced-distortion material for Linux/Windows glass chrome.
   /// Keep the background frosted while minimizing pixelated refraction.
   static const desktopGlassSettings = glass.LiquidGlassSettings(
-    glassColor: Color(0x8425272B),
+    glassColor: Color(0x8429282F),
     blur: 7,
     thickness: 9,
     refractiveIndex: 1.015,
@@ -172,7 +180,7 @@ abstract final class OrchidStyle {
         gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xFF223655), panelLight, panel],
+          colors: [Color(0xFF432965), panelLight, panel],
         ),
         border: Border.all(color: violet.withValues(alpha: 0.26)),
       );
@@ -238,21 +246,13 @@ class OrchidSectionHeader extends StatelessWidget {
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        if (!compact) Container(
-          width: 4, height: OrchidStyle.compact(context, 24),
-          decoration: BoxDecoration(
-            color: OrchidStyle.violet,
-            borderRadius: BorderRadius.circular(4),
-          ),
-        ),
-        if (!compact) SizedBox(width: OrchidStyle.compact(context, 12)),
         Expanded(child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(title, style: TextStyle(
-              fontSize: compact ? 24 : titleSize ?? 18,
-              letterSpacing: compact ? -.55 : null,
-              fontWeight: compact ? FontWeight.w700 : FontWeight.w600,
+              fontSize: titleSize ?? (compact ? 24 : 25),
+              letterSpacing: -.55,
+              fontWeight: FontWeight.w700,
               color: Theme.of(context).colorScheme.foreground,
             )),
             if (subtitle != null) ...[
@@ -296,14 +296,14 @@ class OrchidHero extends StatelessWidget {
       children: [
         Text(title, style: TextStyle(
           color: Theme.of(context).colorScheme.foreground,
-          letterSpacing: compact ? -1 : null,
-          fontSize: compact ? 36 : 26,
+          letterSpacing: -1.1,
+          fontSize: compact ? 36 : 38,
           fontWeight: FontWeight.w700,
         )),
         const SizedBox(height: 7),
         Text(description, style: TextStyle(
           color: Theme.of(context).colorScheme.mutedForeground,
-          fontSize: compact ? 15 : 12,
+          fontSize: 16,
         )),
         if (action != null) ...[
           const SizedBox(height: 12),
@@ -379,7 +379,7 @@ class OrchidGlassPanel extends StatelessWidget {
         child: BackdropFilter(
           filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
           child: ColoredBox(
-            color: const Color(0xA044345A),
+            color: const Color(0xED242329),
             child: child,
           ),
         ),

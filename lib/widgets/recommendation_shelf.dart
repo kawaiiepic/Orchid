@@ -190,7 +190,8 @@ class _RecommendationShelfState extends State<RecommendationShelf>
                     name: song.title,
                     album: song.album,
                     fallbackUrl: song.artwork,
-                    size: 48),
+                    size: 54,
+                    radius: 8),
                 const SizedBox(width: 12),
                 Expanded(
                     child: Column(
@@ -199,15 +200,18 @@ class _RecommendationShelfState extends State<RecommendationShelf>
                     Text(song.title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontWeight: FontWeight.w600)),
+                        style: const TextStyle(
+                            fontSize: 16, fontWeight: FontWeight.w600)),
                     Text(song.artist,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 13, color: muted)),
+                        style: TextStyle(fontSize: 14, color: muted)),
                     Text(pick.reason,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 11, color: muted)),
+                        style: TextStyle(
+                            fontSize: 12,
+                            color: Theme.of(context).colorScheme.primary)),
                   ],
                 )),
               ]),
@@ -240,7 +244,11 @@ class _RecommendationShelfState extends State<RecommendationShelf>
               ? null
               : GhostButton(
                   onPressed: () => _play(0),
-                  child: const Text('Play all'),
+                  child: const Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(LucideIcons.play, size: 14),
+                    SizedBox(width: 6),
+                    Text('Play all'),
+                  ]),
                 ),
         ),
         if (_picks.isEmpty)

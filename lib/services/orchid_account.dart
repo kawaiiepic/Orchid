@@ -1,9 +1,12 @@
 import 'package:crypto/crypto.dart';
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
+
+import 'pending_listens.dart';
 
 class OrchidAuthException implements Exception {
  final int status;
@@ -22,10 +25,14 @@ class OrchidAccount extends ChangeNotifier {
  Future<void> _rememberDownloadAccount() async {
   final user=email ?? username;
   final token=_token;
-  if(user==null || token==null)return;
+  if(user==null || user.trim().isEmpty || token==null){
+   downloadAccount=null;
+   return;
+  }
   downloadAccount=_digest(user.trim().toLowerCase());
   try {
    final prefs=await SharedPreferences.getInstance();
+   if(token!=_token)return;
    await prefs.setString('orchid_download_account','${_digest(token)}:$downloadAccount');
   } catch (_) { debugPrint('Could not remember offline account'); }
  }
@@ -86,6 +93,7 @@ class OrchidAccount extends ChangeNotifier {
   }catch(e){
    restoreError='Could not restore your saved session: $e';
    debugPrint('[Orchid] Session restore failed: $e');
+   unawaited(flushPendingListens());
   }finally{
    loading=false;
    notifyListeners();
@@ -123,13 +131,17 @@ class OrchidAccount extends ChangeNotifier {
  }
 
  Future<void> refresh() async {
+  final token=_token;
   final response=await _request('GET','/users/verify');
+  if(_disposed || token!=_token)return;
   final user=Map<String,dynamic>.from(response['user'] as Map);
   _verified=true;
   restoreError=null;
   username=user['username'] as String?;
   email=user['email'] as String?;
   await _rememberDownloadAccount();
+  if(_disposed || token!=_token)return;
+  unawaited(flushPendingListens());
   final avatar = user['avatar'] as String?;
   avatarUrl = avatar == null || avatar.isEmpty
       ? null : Uri.parse(baseUrl).resolve(avatar).toString();
@@ -162,6 +174,7 @@ class OrchidAccount extends ChangeNotifier {
   }
  }
  Future<void> _clear() async {
+  _listenRetry?.cancel();
   downloadAccount=null;
   _token=null;_verified=false;username=null;email=null;avatarUrl=null;lastfmUsername=null;connecting=false;restoreError=null;
   final prefs=await SharedPreferences.getInstance();
@@ -260,13 +273,6 @@ class OrchidAccount extends ChangeNotifier {
   if(!signedIn)throw StateError('Sign in first');
   return _request('GET','/home');
  }
- Future<String> sendAiDjMessage(String message) async {
-  if(!signedIn)throw StateError('Sign in to talk to AI DJ');
-  final response=await _request('POST','/ai-dj/chat',{'message':message});
-  final text=response['message'];
-  if(text is! String)throw StateError('Unexpected AI DJ response');
-  return text;
- }
  Future<Map<String,dynamic>> allTimeTopSongs() =>
     _request('GET','/top-songs');
  Future<Map<String,dynamic>> radioSongs({
@@ -297,8 +303,10 @@ class OrchidAccount extends ChangeNotifier {
   int? duration,
   List<String>? genres,
  }) async {
-  if(!signedIn)return;
-  await _request('POST','/history',{
+  final owner=downloadAccount;
+  if(owner==null || !hasStoredSession || _disposed)return;
+  final queue=PendingListens(await SharedPreferences.getInstance(),owner);
+  await queue.add({
     'eventId':eventId,'title':title,'artist':artist,'startedAt':startedAt,
     if(album!=null)'album':album,
     if(artwork!=null)'artwork':artwork,
@@ -306,7 +314,60 @@ class OrchidAccount extends ChangeNotifier {
     if(duration!=null)'duration':duration,
     if(genres!=null && genres.isNotEmpty)'genres':genres,
   });
-  listeningRevision.value++;
+  if(owner==downloadAccount)await flushPendingListens();
+ }
+
+ bool _disposed=false;
+ Timer? _listenRetry;
+ final _flushing=<String,Future<void>>{};
+
+ Future<void> flushPendingListens() {
+  final owner=downloadAccount;
+  if(owner==null || !hasStoredSession || _disposed)return Future.value();
+  return _flushing.putIfAbsent(owner,()=>_flushListens(owner)
+    .whenComplete((){_flushing.remove(owner);}));
+ }
+
+ Future<void> _flushListens(String owner) async {
+  bool current()=>!_disposed && owner==downloadAccount && hasStoredSession;
+  _listenRetry?.cancel();
+  var saved=false;
+  try {
+   final queue=PendingListens(await SharedPreferences.getInstance(),owner);
+   if(queue.isEmpty || !current())return;
+   await queue.drain(
+    canSend:()=>current() && signedIn,
+    send:(event) async {
+     try {
+      final response=await _request('POST','/history',event);
+      if(response['success']!=true)throw Exception('Unconfirmed listen');
+      saved=true;
+     } on OrchidAuthException catch(e) {
+      // Invalid event data cannot be repaired by retrying.
+      if(e.status!=400 && e.status!=413 && e.status!=422)rethrow;
+     }
+    },
+   );
+   if(queue.isEmpty)return;
+  } catch(e) {
+   debugPrint('[Orchid History] Will retry pending listens: $e');
+  } finally {
+   // Home reloads several endpoints per revision. Notify once per batch.
+   if(saved && current() && signedIn)listeningRevision.value++;
+  }
+  if(!current())return;
+  _listenRetry=Timer(const Duration(minutes:1),() async {
+   if(!current())return;
+   if(!signedIn && !loading){
+    try {
+     await refresh(); // Successful verification starts its own flush.
+     return;
+    } on OrchidAuthException catch(e) {
+     if(e.status==401 || e.status==403)return;
+    } catch(_) { /* Still offline. */ }
+   }
+   if(current())await flushPendingListens();
+  });
  }
  Future<Map<String,dynamic>> lastfmHome() async {
   if(!signedIn||!lastfmConnected)throw StateError('Connect Last.fm first');
@@ -377,6 +438,8 @@ class OrchidAccount extends ChangeNotifier {
  }
  @override
  void dispose() {
+  _disposed=true;
+  _listenRetry?.cancel();
   listeningRevision.dispose();
   super.dispose();
  }

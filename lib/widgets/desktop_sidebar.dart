@@ -40,7 +40,8 @@ class DesktopSidebar extends StatelessWidget {
     required this.onProfile,
   });
 
-  Widget _nav(BuildContext context, String label, IconData icon, VoidCallback action,
+  Widget _nav(
+      BuildContext context, String label, IconData icon, VoidCallback action,
       {bool selected = false}) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
@@ -48,23 +49,30 @@ class DesktopSidebar extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: action,
         child: Container(
-          height: 38,
+          height: 42,
           decoration: BoxDecoration(
             color: selected ? OrchidStyle.violet.withValues(alpha: 0.17) : null,
             borderRadius: BorderRadius.circular(9),
           ),
           padding: const EdgeInsets.symmetric(horizontal: 12),
           child: Row(children: [
-            Icon(icon, size: 17,
-              color: selected ? Theme.of(context).colorScheme.primary : Theme.of(context).colorScheme.mutedForeground),
+            Icon(icon,
+                size: 19,
+                color: selected
+                    ? Theme.of(context).colorScheme.primary
+                    : Theme.of(context).colorScheme.mutedForeground),
             const SizedBox(width: 12),
-            Expanded(child: Text(label,
+            Expanded(
+                child: Text(
+              label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 13,
+                fontSize: 15,
                 fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-                color: selected ? Theme.of(context).colorScheme.primary : Theme.of(context).colorScheme.foreground,
+                color: selected
+                    ? Theme.of(context).colorScheme.primary
+                    : Theme.of(context).colorScheme.foreground,
               ),
             )),
           ]),
@@ -82,89 +90,127 @@ class DesktopSidebar extends StatelessWidget {
       child: SizedBox(
         width: 236,
         child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const SizedBox(height: 20),
-          _nav(context, 'Home', LucideIcons.house, onHome, selected: selectedTab == 0),
-          _nav(context, 'Search', LucideIcons.search, onSearch, selected: selectedTab == 1),
-          _nav(context, 'Discover', LucideIcons.compass, onDiscover, selected: selectedTab == 3),
-          _nav(context, 'Library', LucideIcons.library, onLibrary, selected: selectedTab == 2),
-          _nav(context, 'Playlists', LucideIcons.listMusic, onPlaylists, selected: selectedTab == 4),
-          _nav(context, 'Replay', LucideIcons.audioLines, onReplay, selected: selectedTab == 5),
-          _nav(context, 'Radio', LucideIcons.radio, onRadio, selected: selectedTab == 6),
-          const SizedBox(height: 17),
-          const Padding(
-            padding: EdgeInsets.fromLTRB(21, 0, 12, 9),
-            child: Text('YOUR COLLECTION', style: TextStyle(
-              fontSize: 10, fontWeight: FontWeight.w700,
-              letterSpacing: 1.3, color: Color(0xFF88819D))),
-          ),
-          _nav(context, 'Favorites', LucideIcons.heart,
-            () => onPlaylistSelected('favorites'),
-            selected: selectedTab == 4 && selectedPlaylistId == 'favorites'),
-          Expanded(
-            child: ListenableBuilder(
-              listenable: library,
-              builder: (context, _) => ListView(
-                padding: EdgeInsets.zero,
-                children: [
-                  for (final playlist in library.visiblePlaylists)
-                    _nav(context, playlist.name, LucideIcons.listMusic,
-                      () => onPlaylistSelected(playlist.id),
-                      selected: selectedTab == 4 && selectedPlaylistId == playlist.id),
-                  if (library.visiblePlaylists.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-                      child: Text('Your playlists will appear here',
-                        style: TextStyle(fontSize: 11, color: Color(0xFF89819B))),
-                    ),
-                ],
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+                child: ListView(padding: EdgeInsets.zero, children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 20, 14, 18),
+                child: Row(children: [
+                  Image.asset('assets/branding/orchid_icon.png',
+                      width: 34, height: 34),
+                  const SizedBox(width: 10),
+                  const Text('Orchid',
+                      style: TextStyle(
+                          fontSize: 23,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -.8)),
+                ]),
               ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(18, 12, 12, 14),
-            child: Row(children: [
-              Container(
-                width: 38, height: 38,
-                alignment: Alignment.center,
-                decoration: const BoxDecoration(
-                  color: OrchidStyle.panelLight,
-                  shape: BoxShape.circle,
+              _nav(context, 'Home', LucideIcons.house, onHome,
+                  selected: selectedTab == 0),
+              _nav(context, 'Search', LucideIcons.search, onSearch,
+                  selected: selectedTab == 1),
+              _nav(context, 'Discover', LucideIcons.compass, onDiscover,
+                  selected: selectedTab == 3),
+              _nav(context, 'Library', LucideIcons.library, onLibrary,
+                  selected: selectedTab == 2),
+              _nav(context, 'Playlists', LucideIcons.listMusic, onPlaylists,
+                  selected: selectedTab == 4 && selectedPlaylistId == null),
+              _nav(context, 'Replay', LucideIcons.audioLines, onReplay,
+                  selected: selectedTab == 5),
+              _nav(context, 'Radio', LucideIcons.radio, onRadio,
+                  selected: selectedTab == 6),
+              const SizedBox(height: 17),
+              const Padding(
+                padding: EdgeInsets.fromLTRB(21, 0, 12, 9),
+                child: Text('YOUR COLLECTION',
+                    style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1.3,
+                        color: Color(0xFF88819D))),
+              ),
+              _nav(context, 'Favorites', LucideIcons.heart,
+                  () => onPlaylistSelected('favorites'),
+                  selected:
+                      selectedTab == 4 && selectedPlaylistId == 'favorites'),
+              ListenableBuilder(
+                listenable: library,
+                builder: (context, _) => Column(
+                  children: [
+                    for (final playlist in library.visiblePlaylists)
+                      _nav(context, playlist.name, LucideIcons.listMusic,
+                          () => onPlaylistSelected(playlist.id),
+                          selected: selectedTab == 4 &&
+                              selectedPlaylistId == playlist.id),
+                    if (library.visiblePlaylists.isEmpty)
+                      const Padding(
+                        padding:
+                            EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                        child: Text('Your playlists will appear here',
+                            style: TextStyle(
+                                fontSize: 11, color: Color(0xFF89819B))),
+                      ),
+                  ],
                 ),
-                child: avatarUrl == null
-                  ? Text(
-                      accountName.isNotEmpty ? accountName[0].toUpperCase() : '?',
-                      style: const TextStyle(color: OrchidStyle.lilac,
-                        fontSize: 15, fontWeight: FontWeight.w700))
-                  : ClipOval(child: Image.network(avatarUrl!,
-                      fit: BoxFit.cover, width: 38, height: 38,
-                      errorBuilder: (_, __, ___) =>
-                        const Icon(LucideIcons.user,
-                          color: OrchidStyle.lilac))),
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  accountName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: Theme.of(context).colorScheme.foreground,
+            ])),
+            const Divider(),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 12, 12, 14),
+              child: Row(children: [
+                GestureDetector(
+                    onTap: onProfile,
+                    child: Container(
+                      width: 38,
+                      height: 42,
+                      alignment: Alignment.center,
+                      decoration: const BoxDecoration(
+                        color: OrchidStyle.panelLight,
+                        shape: BoxShape.circle,
+                      ),
+                      child: avatarUrl == null
+                          ? Text(
+                              accountName.isNotEmpty
+                                  ? accountName[0].toUpperCase()
+                                  : '?',
+                              style: const TextStyle(
+                                  color: OrchidStyle.lilac,
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700))
+                          : ClipOval(
+                              child: Image.network(avatarUrl!,
+                                  fit: BoxFit.cover,
+                                  width: 38,
+                                  height: 42,
+                                  errorBuilder: (_, __, ___) => const Icon(
+                                      LucideIcons.user,
+                                      color: OrchidStyle.lilac))),
+                    )),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    accountName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: Theme.of(context).colorScheme.foreground,
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 6),
-              IconButton.ghost(
-                onPressed: onSettings,
-                icon: Icon(LucideIcons.settings, size: 19,
-                  color: Theme.of(context).colorScheme.mutedForeground),
-              ),
-            ]),
-          ),
-        ],
+                const SizedBox(width: 6),
+                IconButton.ghost(
+                  onPressed: onSettings,
+                  icon: Icon(LucideIcons.settings,
+                      size: 19,
+                      color: Theme.of(context).colorScheme.mutedForeground),
+                ),
+              ]),
+            ),
+          ],
         ),
       ),
     );

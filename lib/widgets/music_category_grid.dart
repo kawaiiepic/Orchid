@@ -1,6 +1,7 @@
+import 'dart:math' as math;
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
-/// A two-column shelf shared by the radio picker and the empty search view.
+/// A responsive shelf shared by the radio picker and the empty search view.
 class MusicCategoryGrid extends StatelessWidget {
   const MusicCategoryGrid(
       {super.key, required this.labels, required this.onSelect, this.busy});
@@ -32,23 +33,10 @@ class MusicCategoryGrid extends StatelessWidget {
     Color(0xFFA15926),
     Color(0xFFCB3065),
   ];
-  static const _icons = [
-    LucideIcons.micVocal,
-    LucideIcons.guitar,
-    LucideIcons.disc3,
-    LucideIcons.headphones,
-    LucideIcons.audioLines,
-    LucideIcons.piano,
-    LucideIcons.music4,
-    LucideIcons.drum,
-    LucideIcons.radio,
-    LucideIcons.music2
-  ];
-
   @override
   Widget build(BuildContext context) =>
       LayoutBuilder(builder: (context, bounds) {
-        final columns = bounds.maxWidth >= 520 ? 3 : 2;
+        final columns = ((bounds.maxWidth + 12) / 180).floor().clamp(2, 5);
         final width = (bounds.maxWidth - (columns - 1) * 12) / columns;
         return Wrap(spacing: 12, runSpacing: 12, children: [
           for (var i = 0; i < labels.length; i++)
@@ -58,7 +46,7 @@ class MusicCategoryGrid extends StatelessWidget {
                   onTap: onSelect == null ? null : () => onSelect!(labels[i]),
                   child: Container(
                     width: width,
-                    height: width * .68,
+                    height: (width * .62).clamp(98.0, 158.0),
                     clipBehavior: Clip.antiAlias,
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(11),
@@ -73,23 +61,35 @@ class MusicCategoryGrid extends StatelessWidget {
                     ),
                     child: Stack(children: [
                       Positioned(
-                          right: -10,
-                          top: -8,
+                          right: -width * .08,
+                          bottom: -width * .06,
                           child: Transform.rotate(
-                              angle: -.22,
-                              child: Icon(_icons[i % _icons.length],
-                                  size: width * .54,
-                                  color: const Color(0x44FFFFFF)))),
+                              angle: .28,
+                              child: Container(
+                                width: width * .52,
+                                height: width * .52,
+                                decoration: BoxDecoration(boxShadow: const [
+                                  BoxShadow(
+                                      color: Color(0x55000000),
+                                      blurRadius: 12,
+                                      offset: Offset(-3, 5))
+                                ], borderRadius: BorderRadius.circular(5)),
+                                child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(5),
+                                    child: CustomPaint(
+                                        painter: _Sleeve(
+                                            i, _colors[i % _colors.length]))),
+                              ))),
                       if (busy == labels[i])
                         const Positioned(
-                            top: 12,
+                            bottom: 12,
                             left: 12,
                             child: Icon(LucideIcons.loader,
                                 color: Color(0xFFFFFFFF))),
                       Positioned(
-                          left: 12,
+                          left: 13,
                           right: 8,
-                          bottom: 11,
+                          top: 13,
                           child: Text(labels[i],
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
@@ -103,4 +103,80 @@ class MusicCategoryGrid extends StatelessWidget {
                 )),
         ]);
       });
+}
+
+/// Original geometric record sleeves. No network needed to browse stations.
+class _Sleeve extends CustomPainter {
+  const _Sleeve(this.index, this.tint);
+  final int index;
+  final Color tint;
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.scale(size.width / 100);
+    const bounds = Rect.fromLTWH(0, 0, 100, 100);
+    const center = Offset(50, 50);
+    const dark = Color(0xFF18122B);
+    const light = Color(0xFFFFEDC6);
+    final paint = Paint();
+    canvas.drawRect(bounds, paint..color = index.isEven ? dark : light);
+    switch (index % 5) {
+      case 0:
+        canvas.translate(50, 50);
+        for (int i = 0; i < 14; i++) {
+          canvas.rotate(math.pi / 7);
+          canvas.drawOval(const Rect.fromLTWH(-10, -47, 20, 48),
+              paint..color = i.isEven ? tint : light);
+        }
+        canvas.drawCircle(Offset.zero, 12, paint..color = dark);
+      case 1:
+        for (int i = 0; i < 13; i++) {
+          canvas.drawCircle(Offset(25 + i * 3, 52 - i * 2), 51 - i * 3,
+              paint..color = i % 2 == 0 ? tint : dark);
+        }
+        canvas.drawCircle(const Offset(61, 28), 6, paint..color = light);
+      case 2:
+        for (int i = 0; i < 17; i++) {
+          final path = Path()
+            ..moveTo(-4, 10 + i * 6)
+            ..cubicTo(32, 56 + i * 4, 65, -40 + i * 6, 105, 8 + i * 6);
+          canvas.drawPath(
+              path,
+              paint
+                ..color = i.isEven ? light : tint
+                ..style = PaintingStyle.stroke
+                ..strokeWidth = 3);
+        }
+      case 3:
+        canvas.drawCircle(center, 45, paint..color = dark);
+        for (int i = 0; i < 10; i++) {
+          canvas.drawCircle(
+              center,
+              42 - i * 2.7,
+              paint
+                ..color = tint
+                ..style = PaintingStyle.stroke
+                ..strokeWidth = 1.1);
+        }
+        canvas.drawCircle(
+            center,
+            13,
+            paint
+              ..color = light
+              ..style = PaintingStyle.fill);
+        canvas.drawCircle(center, 3, paint..color = dark);
+      default:
+        for (int i = 0; i < 16; i++) {
+          final x = (i % 4) * 25.0, y = (i ~/ 4) * 25.0;
+          canvas.drawArc(
+              Rect.fromLTWH(x - 12.5, y - 12.5, 50, 50),
+              (i % 3) * math.pi / 2,
+              math.pi / 2,
+              true,
+              paint..color = i.isEven ? tint : light);
+        }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Sleeve old) => old.index != index || old.tint != tint;
 }

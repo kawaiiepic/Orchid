@@ -153,8 +153,9 @@ Widget _musicHeader(BuildContext context, {
 Widget _trackTile(BuildContext context, TrackResult song, {
   required PlayerService player, required AddonService addonService,
   required List<InstalledAddon> addons, required MusicLibrary library,
-  int? number,
+  int? number, List<TrackResult>? albumTracks,
 }) => _CatalogTrackTile(
+  albumTracks: albumTracks,
   song: song,
   player: player,
   addonService: addonService,
@@ -173,6 +174,7 @@ class _CatalogTrackTile extends StatefulWidget {
   final List<InstalledAddon> addons;
   final MusicLibrary library;
   final int? number;
+  final List<TrackResult>? albumTracks;
 
   const _CatalogTrackTile({
     required this.song,
@@ -181,6 +183,7 @@ class _CatalogTrackTile extends StatefulWidget {
     required this.addons,
     required this.library,
     this.number,
+    this.albumTracks,
   });
 
   @override
@@ -192,7 +195,7 @@ class _CatalogTrackTileState extends State<_CatalogTrackTile> {
 
   void _play() {
     widget.player.setAddons(widget.addons);
-    widget.player.playTrack(widget.song).catchError((Object error) {
+    widget.player.playTrack(widget.song, fromQueue: widget.albumTracks).catchError((Object error) {
       debugPrint('[Orchid Catalog] Playback failed: $error');
     });
   }
@@ -200,7 +203,7 @@ class _CatalogTrackTileState extends State<_CatalogTrackTile> {
   @override
   Widget build(BuildContext context) {
     final mobile = MediaQuery.sizeOf(context).width < 600;
-    final albumRow = mobile && widget.number != null;
+    final albumRow = widget.albumTracks != null;
     return MouseRegion(
     onEnter: (_) => setState(() => _hovered = true),
     onExit: (_) => setState(() => _hovered = false),
@@ -209,11 +212,11 @@ class _CatalogTrackTileState extends State<_CatalogTrackTile> {
       curve: Curves.easeOutCubic,
       decoration: BoxDecoration(
         color: _hovered
-            ? (albumRow ? const Color(0x0D000000) : const Color(0x22FFFFFF))
+            ? Theme.of(context).colorScheme.foreground.withValues(alpha: .07)
             : const Color(0x00000000),
         borderRadius: mobile ? null : BorderRadius.circular(9),
-        border: mobile ? Border(bottom: BorderSide(
-          width: .5, color: albumRow ? Theme.of(context).colorScheme.border : OrchidStyle.musicDivider)) : null,
+        border: mobile || albumRow ? Border(bottom: BorderSide(
+          width: .5, color: Theme.of(context).colorScheme.border)) : null,
       ),
       child: SongContextMenu(
         track: widget.song,
@@ -253,15 +256,15 @@ class _CatalogTrackTileState extends State<_CatalogTrackTile> {
                   children: [
                     Text(widget.song.title, maxLines: 1,
                       overflow: TextOverflow.ellipsis, style: TextStyle(
-                        fontSize: mobile ? 16 : null,
-                        fontWeight: albumRow ? FontWeight.w400 : FontWeight.w600)),
+                        fontSize: 16,
+                        fontWeight: albumRow ? FontWeight.w500 : FontWeight.w600)),
                     if (!albumRow)
                       Text(widget.song.artist, maxLines: 1,
-                        overflow: TextOverflow.ellipsis).small().muted(),
+                        overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, color: Theme.of(context).colorScheme.mutedForeground)),
                   ],
                 )),
                 const SizedBox(width: 8),
-                if (!mobile) SizedBox(
+                if (!mobile || albumRow) SizedBox(
                   width: 49,
                   child: Text(
                     trackDurationLabel(widget.song.duration) ?? '',
@@ -554,15 +557,12 @@ class _ArtistDetailPageState extends State<ArtistDetailPage> {
             eyebrow: 'Artist',
             title: widget.artist,
             subtitle: [
-              if (genres.isNotEmpty) genres.join(' · ')
-              else 'Genres unavailable',
-              catalog?.monthlyListeners == null
-                ? 'Monthly listeners unavailable'
-                : '${catalog!.monthlyListeners} monthly listeners',
+              if (genres.isNotEmpty) genres.take(3).join(' · '),
+              if (catalog?.monthlyListeners != null) '${catalog!.monthlyListeners} monthly listeners',
             ].join('  •  '),
             artwork: Center(child: ArtistArtwork(
               artist: widget.artist, fallbackUrl: widget.artwork,
-              size: 148, radius: 74, zoomOnHover: false)),
+              size: 232, radius: 116, zoomOnHover: false)),
             actions: Wrap(spacing: 9, runSpacing: 9, children: [
               OrchidAdaptiveControls.button(
                 prominent: true,
@@ -595,7 +595,7 @@ class _ArtistDetailPageState extends State<ArtistDetailPage> {
           ),
           const SizedBox(height: 28),
           if (snapshot.connectionState != ConnectionState.done)
-            const Center(child: Text('Loading artist discography…'))
+            const Center(child: OrchidLoadingIndicator())
           else if (snapshot.hasError) ...[
             Text('Could not load artist: ${snapshot.error}').muted(),
             const SizedBox(height: 12),
@@ -629,9 +629,9 @@ class _ArtistDetailPageState extends State<ArtistDetailPage> {
               const OrchidSectionHeader(title: 'About'),
               const SizedBox(height: 12),
               if (catalog.biography?.trim().isNotEmpty == true) ...[
-                Text(catalog.biography!, style: const TextStyle(
-                  fontSize: 14, height: 1.5,
-                  color: Color(0xFFD6CEE0))),
+                Text(catalog.biography!, style: TextStyle(
+                  fontSize: 16, height: 1.55,
+                  color: Theme.of(context).colorScheme.foreground)),
                 if (catalog.genres.isNotEmpty)
                   const SizedBox(height: 16),
               ],
@@ -657,14 +657,14 @@ class _ArtistDetailPageState extends State<ArtistDetailPage> {
             ],
             if (albums.isNotEmpty) ...[
               OrchidSectionHeader(title: 'Albums',
-                subtitle: '${albums.length} releases'),
+                subtitle: '${albums.length} ${albums.length == 1 ? 'release' : 'releases'}'),
               const SizedBox(height: 12),
               _releaseCards(albums),
               if (singlesAndEps.isNotEmpty) const SizedBox(height: 28),
             ],
             if (singlesAndEps.isNotEmpty) ...[
               OrchidSectionHeader(title: 'Singles & EPs',
-                subtitle: '${singlesAndEps.length} releases'),
+                subtitle: '${singlesAndEps.length} ${singlesAndEps.length == 1 ? 'release' : 'releases'}'),
               const SizedBox(height: 12),
               _releaseCards(singlesAndEps),
             ],
@@ -726,8 +726,9 @@ class _AlbumDetailPageState extends State<AlbumDetailPage> {
     future: _otherReleases,
     builder: (context, snapshot) {
       final releases = snapshot.data?.albums.where((release) {
-        if (widget.collectionId != null &&
-            release.id == widget.collectionId) return false;
+        if (widget.collectionId != null && release.id == widget.collectionId) {
+          return false;
+        }
         return _normalized(release.title) != _normalized(widget.album) &&
             _normalized(release.artist) == _normalized(widget.artist);
       }).toList() ?? <MusicAlbum>[];
@@ -856,15 +857,15 @@ class _AlbumDetailPageState extends State<AlbumDetailPage> {
                         library: widget.library),
                       child: Text(widget.artist, style: TextStyle(
                         color: Theme.of(context).colorScheme.foreground,
-                        fontSize: 13,
+                        fontSize: 16,
                         fontWeight: FontWeight.w600,
                       )),
                     ),
                   ),
-                  Text('· ${tracks.length} tracks'
+                  if (tracks.isNotEmpty) Text('· ${tracks.length} ${tracks.length == 1 ? 'track' : 'tracks'}'
                     '${_catalogDuration(tracks).isNotEmpty ? ' · ${_catalogDuration(tracks)}' : ''}',
                     style: TextStyle(
-                      color: Theme.of(context).colorScheme.mutedForeground, fontSize: 13)),
+                      color: Theme.of(context).colorScheme.mutedForeground, fontSize: 15)),
                 ],
               ),
               artwork:_cover(context,
@@ -883,16 +884,16 @@ class _AlbumDetailPageState extends State<AlbumDetailPage> {
                 OrchidAdaptiveControls.button(
                   onPressed: tracks.isEmpty ? null : () => playAlbum(shuffle: true),
                   child: const Row(mainAxisSize: MainAxisSize.min, children: [
-                    Icon(LucideIcons.radio, size: 17),
+                    Icon(LucideIcons.shuffle, size: 17),
                     SizedBox(width: 8),
-                    Text('Play Radio'),
+                    Text('Shuffle'),
                   ]),
                 ),
               ]),
             ),
             const SizedBox(height:28),
             if (snapshot.connectionState != ConnectionState.done)
-              const Center(child: Text('Loading album tracks…'))
+              const Center(child: OrchidLoadingIndicator())
             else if (snapshot.hasError || tracks.isEmpty) ...[
               Text(snapshot.hasError
                   ? 'Could not load album: ${snapshot.error}'
@@ -908,7 +909,7 @@ class _AlbumDetailPageState extends State<AlbumDetailPage> {
               ),
             ] else ...[
               ...tracks.asMap().entries.map((entry) => _trackTile(
-                  context, entry.value, number: entry.key + 1,
+                  context, entry.value, number: entry.key + 1, albumTracks: tracks,
                   player: widget.player, addonService: widget.addonService,
                   addons: widget.addons, library: widget.library)),
             ],

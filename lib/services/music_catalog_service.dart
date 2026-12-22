@@ -107,7 +107,9 @@ class MusicCatalogService {
   String _releaseType(String title, int? trackCount, {bool single = false}) {
     final lower = title.toLowerCase();
     if (single || lower.endsWith(' - single') ||
-        (trackCount != null && trackCount <= 3)) return 'single';
+        (trackCount != null && trackCount <= 3)) {
+      return 'single';
+    }
     if (lower.endsWith(' - ep') ||
         (trackCount != null && trackCount >= 4 && trackCount <= 6)) {
       return 'ep';

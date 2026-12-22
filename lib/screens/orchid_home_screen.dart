@@ -28,7 +28,7 @@ class OrchidHomeScreen extends StatefulWidget {
   final VoidCallback openReplay;
   final VoidCallback openRadio;
   final VoidCallback openTopSongs;
-  final VoidCallback openAiDj;
+  final VoidCallback openMixBuilder;
   final VoidCallback openProfile;
 
   const OrchidHomeScreen({
@@ -45,7 +45,7 @@ class OrchidHomeScreen extends StatefulWidget {
     required this.openReplay,
     required this.openRadio,
     required this.openTopSongs,
-    required this.openAiDj,
+    required this.openMixBuilder,
     required this.openProfile,
   });
 
@@ -246,6 +246,15 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
 
 
 
+  Widget _featureArt(IconData icon) => CustomPaint(
+    painter: const _GroovePainter(),
+    child: Align(
+      alignment: const Alignment(.44, -.48),
+      child: Icon(icon, size: _desktop ? 58 : 48,
+        color: const Color(0xFFF9F6FF)),
+    ),
+  );
+
   /// Artwork-first home tile shared by mixes, playlists, and features.
   /// Text is part of the image rather than a separate bordered panel.
   Widget _coverTile({
@@ -264,7 +273,7 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
   }) {
     final desktop = _desktop;
     if (desktop && desktopLandscape) {
-      final wideWidth = width ?? 294.0;
+      final wideWidth = width ?? 260.0;
       final wideHeight = height ?? 174.0;
       return _clickable(
         onTap: onTap,
@@ -293,11 +302,7 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
                       ],
                     ),
                   ),
-                  child: Center(child: Icon(
-                    icon ?? LucideIcons.music2,
-                    size: 70,
-                    color: const Color(0x88F6E5FF),
-                  )),
+                  child: _featureArt(icon ?? LucideIcons.music2),
                 ),
               const DecoratedBox(
                 decoration: BoxDecoration(
@@ -335,7 +340,7 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
           )),
           const SizedBox(height: 5),
           Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: Color(0xFFE6DEED), fontSize: 12)),
+            style: TextStyle(color: Theme.of(context).colorScheme.mutedForeground, fontSize: 14)),
           ]),
         ),
       );
@@ -412,15 +417,15 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
               Text(title, maxLines: 1,
                 textAlign: desktopCircle ? TextAlign.center : TextAlign.start,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 13, fontWeight: FontWeight.w600,
-                  color: Color(0xFFF5EDFF))),
+                style: TextStyle(
+                  fontSize: 15, fontWeight: FontWeight.w600,
+                  color: Theme.of(context).colorScheme.foreground)),
               const SizedBox(height: 2),
               Text(subtitle, maxLines: 1,
                 textAlign: desktopCircle ? TextAlign.center : TextAlign.start,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 11, color: Color(0xFFA99BB7))),
+                style: TextStyle(
+                  fontSize: 14, color: Theme.of(context).colorScheme.mutedForeground)),
             ],
           ),
         ),
@@ -524,13 +529,7 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
                       ],
                     ),
                   ),
-                  child: Center(
-                    child: Icon(
-                      icon ?? LucideIcons.music2,
-                      size: OrchidStyle.compact(context, 62),
-                      color: const Color(0xFFF6E5FF),
-                    ),
-                  ),
+                  child: _featureArt(icon ?? LucideIcons.music2),
                 ),
               const DecoratedBox(
                 decoration: BoxDecoration(
@@ -571,7 +570,7 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         color: Color(0xFFFFFFFF),
-                        fontSize: 14,
+                        fontSize: 17,
                         fontWeight: FontWeight.w700,
                         height: 1.14,
                         shadows: [Shadow(blurRadius: 8, color: Color(0xAA000000))],
@@ -600,9 +599,9 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
   Widget _desktopShortcuts() => ListenableBuilder(
     listenable: widget.library,
     builder: (context, _) {
-      final playlists = widget.library.visiblePlaylists;
+      final playlists = widget.library.visiblePlaylists.where((p) => !p.pinned);
       return LayoutBuilder(builder: (context, box) {
-        final columns = box.maxWidth >= 940 ? 3 : 2;
+        final columns = box.maxWidth >= 1020 ? 4 : box.maxWidth >= 660 ? 3 : box.maxWidth >= 300 ? 2 : 1;
         const gap = 10.0;
         final width = (box.maxWidth - gap * (columns - 1)) / columns;
         Widget shortcut(String id, String label, String subtitle, String? artist,
@@ -614,7 +613,7 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(9),
                 child: ColoredBox(
-                color: _desktop ? const Color(0xFF30263C) : Theme.of(context).colorScheme.muted,
+                color: Theme.of(context).colorScheme.muted,
                 child: SizedBox(
                   width: width,
                   height: 60,
@@ -623,12 +622,12 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
                   AppleCover(artist: artist, name: song,
                     fallbackUrl: artwork, size: 60, radius: 0)
                 else
-                  const SizedBox(
+                  SizedBox(
                     width: 60, height: 60,
                     child: ColoredBox(
-                      color: Color(0xFF6B4284),
-                      child: Icon(LucideIcons.heart, size: 24,
-                        color: Color(0xFFECD5FF)),
+                      color: const Color(0xFF6B4284),
+                      child: Icon(id == 'favorites' ? LucideIcons.heart : LucideIcons.listMusic, size: 24,
+                        color: const Color(0xFFECD5FF)),
                     ),
                   ),
                 const SizedBox(width: 11),
@@ -638,11 +637,11 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
                   children: [
                     Text(label, maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: _desktop ? 12 : 15, fontWeight: FontWeight.w600)),
+                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
                     if (subtitle.isNotEmpty)
                       Text(subtitle, maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: _desktop ? 10 : 13,
+                        style: TextStyle(fontSize: 13,
                           color: Theme.of(context).colorScheme.mutedForeground)),
                   ],
                 )),
@@ -686,11 +685,8 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const OrchidSectionHeader(
-            title: 'Pinned playlists',
-            subtitle: 'Your favorites, right where you left them',
-          ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 24),
+          _homeInset(const OrchidSectionHeader(title: 'Pinned Playlists')),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
           padding: EdgeInsets.symmetric(horizontal: _desktop ? 0 : 16),
@@ -720,19 +716,15 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
               ],
             ),
           ),
-          SizedBox(height: OrchidStyle.compact(context, 28)),
+
         ],
       );
     },
   );
 
-  void _playHomeMix(int index) {
-    if (index < 0 || index >= _homeMixes.length ||
-        _homeMixes[index].isEmpty) {
-      widget.openExplore();
-      return;
-    }
-    final tracks = _homeMixes[index].map((song) => TrackResult(
+  void _playHomeMix(List<SavedSong> songs) {
+    final tracks = songs.map((song) => TrackResult(
+      duration: song.duration,
       id: song.key,
       title: song.title,
       artist: song.artist,
@@ -763,7 +755,8 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
           padding: EdgeInsets.symmetric(horizontal: _desktop ? 0 : 16),
         child: Row(
           children: [
-            for (var i = 0; i < titles.length; i++) ...[
+            for (var i = 0; i < titles.length && i < source.length; i++)
+              if (source[i].isNotEmpty) ...[
               _coverTile(
                 title: titles[i],
                 subtitle: subtitles[i],
@@ -774,16 +767,14 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
                   Color(0xFF33274E),
                   Color(0xFF171526),
                 ],
-                artwork: i < source.length && source[i].isNotEmpty
-                    ? AppleCover(
+                artwork: AppleCover(
                         artist: source[i].first.artist,
                         name: source[i].first.title,
                         fallbackUrl: source[i].first.artwork,
                         size: OrchidStyle.compact(context, 186),
                         radius: 0,
-                      )
-                    : null,
-                onTap: () => _playHomeMix(i),
+                      ),
+                onTap: () => _playHomeMix(source[i]),
               ),
               const SizedBox(width: 10),
             ],
@@ -796,7 +787,7 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
   Widget _madeForYouCard() => _coverTile(
     title: 'Replay',
     subtitle: 'Your listening story',
-    icon: LucideIcons.audioLines,
+    icon: LucideIcons.history,
     badge: LucideIcons.sparkles,
     colors: const [
       Color(0xFFA348A2),
@@ -805,8 +796,8 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
     ],
     onTap: widget.openReplay,
     desktopLandscape: true,
-    width: _desktop ? 274 : null,
-    height: _desktop ? 158 : null,
+    width: _desktop ? 240 : null,
+    height: _desktop ? 140 : 134,
   );
 
   Widget _personalCard(
@@ -822,8 +813,8 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
     colors: colors,
     onTap: onTap,
     desktopLandscape: true,
-    width: _desktop ? 274 : null,
-    height: _desktop ? 158 : null,
+    width: _desktop ? 240 : null,
+    height: _desktop ? 140 : 134,
   );
 
   String _count(dynamic value) {
@@ -974,7 +965,7 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
           },
           child: OrchidHoverSurface(
             child: Container(
-              height: 54,
+              height: 60,
             padding: const EdgeInsets.fromLTRB(5, 0, 45, 0),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(8),
@@ -988,7 +979,7 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
               ),
               AppleCover(
                 artist: artist, name: title, album: album,
-                fallbackUrl: image, size: 34, radius: 6,
+                fallbackUrl: image, size: 44, radius: 6,
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -999,11 +990,11 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
                   children: [
                     Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
                       style: TextStyle(color: Theme.of(context).colorScheme.foreground,
-                        fontWeight: FontWeight.w600, fontSize: 12)),
+                        fontWeight: FontWeight.w600, fontSize: 15)),
                     const SizedBox(height: 3),
                     Text(artist, maxLines: 1, overflow: TextOverflow.ellipsis,
                       style: TextStyle(color: Theme.of(context).colorScheme.mutedForeground,
-                        fontSize: 11)),
+                        fontSize: 13)),
                   ],
                 ),
               ),
@@ -1102,14 +1093,14 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
   Widget _desktopSection(String title, {String? subtitle}) =>
       OrchidSectionHeader(title: title, subtitle: subtitle);
 
-  Widget _desktopHome(Map<String, dynamic> stats) {
+  Widget _desktopHome() {
     final gap = SizedBox(height: _desktop ? 31 : 24);
     final recent = _uniqueRecent();
     return ListView(
       controller: widget.scrollController,
       padding: EdgeInsets.fromLTRB(_desktop ? 28 : 0,
         _desktop ? 28 : 12, _desktop ? 30 : 0,
-        _desktop ? 0 : OrchidStyle.iosDockClearance(context)),
+        _desktop ? 120 : OrchidStyle.iosDockClearance(context)),
       children: [
         _homeInset(widget.header),
         _homeInset(_desktopShortcuts()),
@@ -1137,17 +1128,19 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
             ),
             const SizedBox(width: 13),
             _personalCard(
-              'AI DJ', 'Your personal music companion',
-              LucideIcons.bot,
+              'Mix Builder', 'Blend artists and genres',
+              LucideIcons.shuffle,
               const [Color(0xFF4F2C59), Color(0xFF282036), Color(0xFF131625)],
-              widget.openAiDj,
+              widget.openMixBuilder,
             ),
           ]),
         ),
         gap,
-        _homeInset(_desktopSection('Daily Mixes')),
-        _dailyMixCards(),
-        gap,
+        if (_homeMixes.take(3).any((mix) => mix.isNotEmpty)) ...[
+          _homeInset(_desktopSection('Daily Mixes')),
+          _dailyMixCards(),
+          gap,
+        ],
         if (_homeAccount != null) ...[
           _homeInset(RecommendationShelf(
             listener: _homeAccount!,
@@ -1188,8 +1181,8 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
           gap,
         ],
         if (_error != null) ...[
-          _homeInset(Text(_error!, style: const TextStyle(
-            color: Color(0xFFD7A7BA), fontSize: 12))),
+          _homeInset(Text(_error!, style: TextStyle(
+            color: Theme.of(context).colorScheme.mutedForeground, fontSize: 14))),
           const SizedBox(height: 12),
           _homeInset(Align(alignment: Alignment.centerLeft,
             child: OutlineButton(
@@ -1200,15 +1193,24 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: widget.player,
-      builder: (context, _) {
-        final stats = _history?['stats'] is Map
-          ? Map<String, dynamic>.from(_history!['stats'] as Map)
-          : <String, dynamic>{};
-        return _desktopHome(stats);
-      },
-    );
+  Widget build(BuildContext context) => _desktopHome();
+}
+
+class _GroovePainter extends CustomPainter {
+  const _GroovePainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width * .72, size.height * .28);
+    final groove = Paint()
+      ..style = PaintingStyle.stroke
+      ..color = const Color(0x24FFFFFF);
+    for (var i = 0; i < 12; i++) {
+      groove.strokeWidth = i % 4 == 0 ? 2.5 : 1;
+      canvas.drawCircle(center, size.height * (.31 + .044 * i), groove);
+    }
   }
+
+  @override
+  bool shouldRepaint(_GroovePainter oldDelegate) => false;
 }

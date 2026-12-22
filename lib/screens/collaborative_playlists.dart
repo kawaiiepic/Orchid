@@ -9,6 +9,7 @@ import '../services/orchid_account.dart';
 import '../widgets/orchid_adaptive_controls.dart';
 import '../widgets/orchid_style.dart';
 import '../widgets/playlist_editor.dart';
+import '../widgets/playlist_artwork.dart';
 
 class CollaborativePlaylists extends StatefulWidget {
   final OrchidAccount account;
@@ -245,7 +246,12 @@ class _CollaborativePlaylistsState extends State<CollaborativePlaylists> {
         child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 14),
             child: Row(children: [
-              const Icon(LucideIcons.users),
+              SizedBox.square(
+                  dimension: 60,
+                  child: ClipRRect(
+                      borderRadius: BorderRadius.circular(9),
+                      child:
+                          PlaylistArtwork(item.playlist.songs, shared: true))),
               const SizedBox(width: 14),
               Expanded(
                   child: Column(
@@ -254,7 +260,12 @@ class _CollaborativePlaylistsState extends State<CollaborativePlaylists> {
                     Text(item.playlist.name,
                             maxLines: 1, overflow: TextOverflow.ellipsis)
                         .semiBold(),
-                    Text(_details(item)).small().muted(),
+                    const SizedBox(height: 3),
+                    Text(_details(item),
+                        style: TextStyle(
+                            fontSize: 14,
+                            color:
+                                Theme.of(context).colorScheme.mutedForeground)),
                   ])),
               const Icon(LucideIcons.chevronRight),
             ])),
@@ -269,14 +280,33 @@ class _CollaborativePlaylistsState extends State<CollaborativePlaylists> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (current != null)
-            _button('All shared playlists',
-                _saving ? null : () => setState(() => _selected = null)),
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: _saving ? null : () => setState(() => _selected = null),
+              child: const SizedBox(
+                  height: 44,
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(LucideIcons.chevronLeft, size: 17),
+                    SizedBox(width: 6),
+                    Text('All shared playlists',
+                        style: TextStyle(
+                            fontSize: 15, fontWeight: FontWeight.w500)),
+                  ])),
+            ),
+          if (current != null) ...[
+            const SizedBox(height: 12),
+            SizedBox.square(
+                dimension: MediaQuery.sizeOf(context).width < 600 ? 132 : 170,
+                child: ClipRRect(
+                    borderRadius: BorderRadius.circular(13),
+                    child:
+                        PlaylistArtwork(current.playlist.songs, shared: true))),
+          ],
           const SizedBox(height: 12),
           Row(children: [
             Expanded(
-                child: Text(current?.playlist.name ?? 'Shared playlists')
-                    .x2Large()
-                    .semiBold()),
+                child: Text(current?.playlist.name ?? 'Shared playlists',
+                    style: OrchidStyle.heading.copyWith(fontSize: 32))),
             Semantics(
                 label: 'Refresh playlists',
                 child: IconButton.ghost(
@@ -350,6 +380,8 @@ class _CollaborativePlaylistsState extends State<CollaborativePlaylists> {
               padding: const EdgeInsets.symmetric(vertical: 12),
               child: Row(children: [
                 SizedBox(width: 34, child: Text('$index').small().muted()),
+                PlaylistThumbnail(song, size: 44),
+                const SizedBox(width: 12),
                 Expanded(
                     child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -357,10 +389,15 @@ class _CollaborativePlaylistsState extends State<CollaborativePlaylists> {
                       Text(song.title,
                               maxLines: 1, overflow: TextOverflow.ellipsis)
                           .semiBold(),
+                      const SizedBox(height: 2),
                       Text(song.artist,
-                              maxLines: 1, overflow: TextOverflow.ellipsis)
-                          .small()
-                          .muted(),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                              fontSize: 14,
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .mutedForeground)),
                     ])),
                 const Icon(LucideIcons.play, size: 16),
               ])),

@@ -231,6 +231,7 @@ class OrchidAudioPlayer {
   bool _disposed = false;
   String? _preloadedKey;
   int _queueRevision = 0;
+  bool _hasSource = false;
   mini.AudioDevice? _device;
   Duration _position = Duration.zero, _bufferedPosition = Duration.zero;
   Duration? _duration;
@@ -249,8 +250,9 @@ class OrchidAudioPlayer {
   // lyric animation only; never run ahead indefinitely during a stall.
   final _sincePosition = Stopwatch();
   Duration get lyricPosition {
-    if (!playing || processingState != OrchidProcessingState.ready)
+    if (!playing || processingState != OrchidProcessingState.ready) {
       return position;
+    }
     return position +
         Duration(
             microseconds: _sincePosition.elapsedMicroseconds.clamp(0, 80000));
@@ -300,6 +302,7 @@ class OrchidAudioPlayer {
     if (_disposed) return;
     _worker?.close();
     _worker = null;
+    _hasSource = false;
     ++_queueRevision;
     _preloadedKey = null;
     _receive((position: Duration.zero));
@@ -310,7 +313,28 @@ class OrchidAudioPlayer {
     if (device != null) await setAudioDevice(device);
   }
 
+  /// Stop the outgoing item and its queued crossfade before resolving a new
+  /// selection. An idle player must not initialize native audio for this.
+  Future<void> stopForReplacement() async {
+    if (!_hasSource || _worker == null || _disposed) return;
+    final revision = ++_queueRevision;
+    _preloadedKey = null;
+    await _send((deck) async {
+      await deck.engine.action.stop();
+      await deck.clearPrepared();
+      deck.active = null;
+      deck.publish();
+    });
+    if (_disposed || revision != _queueRevision) return;
+    _hasSource = false;
+    _receive((position: Duration.zero));
+    _receive((duration: Duration.zero));
+    _receive((buffered: Duration.zero));
+    _receive(const OrchidPlayerState(OrchidProcessingState.idle, false));
+  }
+
   Future<void> openTrack(String url, String key) {
+    _hasSource = true;
     ++_queueRevision;
     _preloadedKey = null;
     return _send((deck) => deck.open(url, key));

@@ -98,16 +98,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
  @override Widget build(BuildContext context){
   final a=widget.account;
   final children=<Widget>[
-   if(widget.section!='connections') ...[
-    const Text('Your account').x2Large().semiBold(),
+   if(widget.section!='connections' && a.signedIn) ...[
+    if(!widget.embedded || MediaQuery.sizeOf(context).width>=850) const Text('Your account').x2Large().semiBold(),
     const SizedBox(height:8),
-    const Text('One Petal account for Petal and Orchid.').muted(),
+    const Text('Manage your Petal profile and sign-in.').muted(),
     const SizedBox(height:24),
    ],
    if(widget.section=='connections' && !a.signedIn)
     const Text('Sign in to connect services.').muted()
    else if(a.loading)const Text('Loading account…')
    else if(!a.signedIn)...[
+    Center(child:Image.asset('assets/branding/orchid_icon.png', width:88,height:88,filterQuality:FilterQuality.high)),
+    const SizedBox(height:18),
+    const Text('Orchid', textAlign:TextAlign.center,style:TextStyle(fontSize:42,fontWeight:FontWeight.w800,letterSpacing:-1.8)),
+    const SizedBox(height:6),
+    Text(registering?'Create a Petal account to start listening.':'Sign in with your Petal account.',textAlign:TextAlign.center).muted(),
+    const SizedBox(height:32),
     if(registering)...[
      const Text('Username'),const SizedBox(height:6),
      _accountInput(username, 'Username'),
@@ -119,12 +125,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
     const Text('Password'),const SizedBox(height:6),
     _accountInput(password, 'Password', password:true),
     const SizedBox(height:14),
-    PrimaryButton(onPressed:busy?null:()=>_run(()=>registering?
+    SizedBox(height:48,child:PrimaryButton(onPressed:busy?null:()=>_run(()=>registering?
       a.register(username.text,email.text,password.text):a.login(email.text,password.text)),
-      child:Text(busy?'Working…':registering?'Create account':'Sign in')),
+      child:Center(child:Text(busy?'Working…':registering?'Create account':'Sign in')))),
     const SizedBox(height:8),
     GhostButton(onPressed:busy?null:()=>setState(()=>registering=!registering),
-      child:Text(registering?'Already have a Petal account? Sign in':'Create a Petal account')),
+      child:Center(child:Text(registering?'Already have a Petal account? Sign in':'Create a Petal account',textAlign:TextAlign.center))),
    ]else...[
     if(widget.section!='connections') ...[
     OrchidGlassPanel(child:Padding(padding:const EdgeInsets.all(16),child:Column(
@@ -133,7 +139,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
        ClipOval(child:SizedBox(width:64,height:64,child:
         a.avatarUrl==null
           ? Container(color:const Color(0xFF69468F),
-              child:const Icon(LucideIcons.user,size:30))
+              child:const Icon(LucideIcons.user,size:30,color:OrchidStyle.musicText))
           : Image.network(a.avatarUrl!,fit:BoxFit.cover,
               errorBuilder:(_,__,___)=>const Icon(LucideIcons.user,size:30)),
        )),
@@ -179,8 +185,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
     ],
    ],
    if(avatarStatus!=null)...[const SizedBox(height:14),Text(avatarStatus!).small()],
-   if(error!=null)...[const SizedBox(height:14),Text(error!).small()],
+   if(error!=null)...[const SizedBox(height:14),Text(error!,style:TextStyle(color:Theme.of(context).colorScheme.destructive)).small()],
   ];
+  if (!widget.embedded && !a.signedIn) {
+   final scheme=Theme.of(context).colorScheme;
+   return DecoratedBox(
+    decoration: BoxDecoration(gradient:RadialGradient(
+     center:const Alignment(0,-.65),radius:.86,
+     colors:[Color.alphaBlend(scheme.primary.withValues(alpha:.13),scheme.background),scheme.background])),
+    child:LayoutBuilder(builder:(context,bounds)=>SingleChildScrollView(
+     padding:const EdgeInsets.symmetric(horizontal:24),
+     child:ConstrainedBox(constraints:BoxConstraints(minHeight:bounds.maxHeight),
+      child:Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:380),
+       child:Padding(padding:const EdgeInsets.symmetric(vertical:32),
+        child:Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:children))))))));
+  }
   return widget.embedded
     ? Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:children)
     : ListView(padding:const EdgeInsets.all(20),children:children);

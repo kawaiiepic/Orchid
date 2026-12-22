@@ -17,7 +17,7 @@ abstract final class OrchidAdaptiveControls {
           : OutlineButton(onPressed: onPressed, child: child);
     }
     return Builder(builder: (context) {
-      if (MediaQuery.sizeOf(context).width < 850) {
+      if (!prominent && MediaQuery.sizeOf(context).width < 850) {
         final light = OrchidStyle.isPaper(context);
         return glass.GlassButton.custom(
           onTap: onPressed ?? () {},
@@ -48,6 +48,7 @@ abstract final class OrchidAdaptiveControls {
         );
       }
       final enabled = onPressed != null;
+      final scheme = Theme.of(context).colorScheme;
       return MouseRegion(
         cursor: enabled
             ? SystemMouseCursors.click
@@ -58,32 +59,32 @@ abstract final class OrchidAdaptiveControls {
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 170),
             curve: Curves.easeOutCubic,
-            constraints: const BoxConstraints(minHeight: 34),
+            constraints: const BoxConstraints(minHeight: 38),
             padding: const EdgeInsets.symmetric(
               horizontal: 14, vertical: 7),
             decoration: BoxDecoration(
               color: prominent
-                  ? const Color(0xE06D4C9F)
-                  : const Color(0xB04A385F),
-              borderRadius: BorderRadius.circular(10),
+                  ? scheme.primary
+                  : scheme.muted,
+              borderRadius: BorderRadius.circular(22),
             ),
             child: DefaultTextStyle.merge(
               style: TextStyle(
-                fontSize: 12,
+                fontSize: 14,
                 height: 1.2,
                 fontWeight: prominent
                     ? FontWeight.w600
                     : FontWeight.w500,
                 color: enabled
                     ? (prominent
-                        ? const Color(0xFFFFFFFF)
-                        : const Color(0xFFE8DCF3))
+                        ? scheme.primaryForeground
+                        : scheme.foreground)
                     : const Color(0xFF9B8CAC),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 mainAxisAlignment: MainAxisAlignment.center,
-                children: [child],
+                children: [IconTheme.merge(data:IconThemeData(color:prominent ? scheme.primaryForeground : scheme.foreground),child:child)],
               ),
             ),
           ),

@@ -15,7 +15,9 @@ abstract final class OrchidShare {
         host == 'www.youtube.com' ||
         host == 'youtube.com' ||
         host == 'youtu.be' ||
-        host == 'music.youtube.com') return uri;
+        host == 'music.youtube.com') {
+      return uri;
+    }
     return null;
   }
 

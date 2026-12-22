@@ -84,18 +84,17 @@ class _SongDetailScreenState extends State<SongDetailScreen>{
 
  Future<List<TrackResult>> _loadRecommendations() async {
    final catalog = MusicCatalogService.instance;
-   // A genre match offers broader discovery; fall back to other artist songs.
+   // Keep recommendations distinct from the artist and album sections.
    final genre = widget.track?.genres
        .where((value) => value.trim().isNotEmpty)
        .firstOrNull;
    try {
      final results = await catalog.searchTracks(
-       genre == null ? widget.artist : genre,
+       genre ?? widget.artist,
      );
      final distinct = <String>{};
      return results.where((song) {
-       if (norm(song.artist) == norm(widget.artist) &&
-           norm(song.title) == norm(widget.title)) return false;
+       if (norm(song.artist) == norm(widget.artist)) return false;
        return distinct.add('${norm(song.artist)}|${norm(song.title)}');
      }).take(12).toList();
    } catch (error) {
@@ -135,7 +134,7 @@ class _SongDetailScreenState extends State<SongDetailScreen>{
                          overflow: TextOverflow.ellipsis).semiBold(),
                        const SizedBox(height: 3),
                        Text(track.artist, maxLines: 1,
-                         overflow: TextOverflow.ellipsis).small().muted(),
+                         overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, color: Theme.of(context).colorScheme.mutedForeground)),
                      ],
                    )),
                    if (trackDurationLabel(track.duration) != null)
@@ -159,9 +158,11 @@ class _SongDetailScreenState extends State<SongDetailScreen>{
    builder: (context, snapshot) {
      final catalog = snapshot.data;
      if (catalog == null) return const SizedBox.shrink();
+     final album = norm(widget.album ?? '');
      final popular = catalog.songs.where((song) =>
        !(norm(song.artist) == norm(widget.artist) &&
-         norm(song.title) == norm(widget.title))
+         norm(song.title) == norm(widget.title)) &&
+       (album.isEmpty || norm(song.album ?? '') != album)
      ).take(8).toList();
      final related = catalog.similarArtists
          .where((name) => norm(name) != norm(widget.artist))
@@ -173,7 +174,6 @@ class _SongDetailScreenState extends State<SongDetailScreen>{
          if (popular.isNotEmpty) ...[
            const SizedBox(height: 28),
            OrchidSectionHeader(title: 'Popular tracks by ${widget.artist}'),
-           const SizedBox(height: 12),
            _trackRows(popular),
          ],
          if (related.isNotEmpty) ...[
@@ -234,7 +234,6 @@ class _SongDetailScreenState extends State<SongDetailScreen>{
        children: [
          const SizedBox(height: 28),
          OrchidSectionHeader(title: 'Songs from ${widget.album}'),
-         const SizedBox(height: 12),
          _trackRows(songs),
        ],
      );
@@ -251,7 +250,6 @@ class _SongDetailScreenState extends State<SongDetailScreen>{
        children: [
          const SizedBox(height: 28),
          const OrchidSectionHeader(title: 'Recommended'),
-         const SizedBox(height: 12),
          _trackRows(songs),
        ],
      );
@@ -284,7 +282,7 @@ class _SongDetailScreenState extends State<SongDetailScreen>{
      );
    },
  );
- String norm(String s)=>s.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'),' ').trim();
+ String norm(String s) => s.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{M}\p{N}]+', unicode: true), ' ').trim();
  Future<void> find() async{
   if(busy)return;
   setState((){searching=true;error=null;});
@@ -369,6 +367,11 @@ class _SongDetailScreenState extends State<SongDetailScreen>{
   );
  }
 
+ String _listenedLabel(DateTime date) {
+   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+   return '${months[date.month - 1]} ${date.day}, ${date.year} · ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
+ }
+
  Widget artwork() => AppleCover(
    artist: widget.artist,
    name: widget.title,
@@ -422,7 +425,7 @@ class _SongDetailScreenState extends State<SongDetailScreen>{
          const SizedBox(height: 12),
          const Text('Last listened').small().muted(),
          const SizedBox(height: 5),
-         Text(widget.listenedAt!.toLocal().toString()).semiBold(),
+         Text(_listenedLabel(widget.listenedAt!.toLocal())).semiBold(),
        ],
        _lyricsSection(),
        _recommendedSection(),
@@ -433,11 +436,10 @@ class _SongDetailScreenState extends State<SongDetailScreen>{
          title:'Playback sources',
          subtitle:'Find other versions and providers for this song',
        ),
-       const SizedBox(height:12),
-       OrchidAdaptiveControls.button(
+       Align(alignment: Alignment.centerLeft, child: OrchidAdaptiveControls.button(
          onPressed:busy?null:find,
          child:Text(searching?'Finding versions…':'Find available versions'),
-       ),
+       )),
        if(error!=null)...[
          const SizedBox(height:12),
          Text(error!).small().muted(),

@@ -54,6 +54,8 @@ Only install sources you trust. A source handles search and playback requests an
 
 ## TestFlight features
 
+Mix Builder combines up to three artists or genres into a playable queue of up to 25 songs. Preview the list and save it to Playlists. Offline plays are queued separately for each account (up to 500 listens). Replay accepts plays from the past seven days and groups them by sync date in UTC.
+
 - **Playlists → Shared playlists** lets you create a collection or join one with an invitation code. You can also create a shared copy of a personal playlist. Members can rename it and change the track list. The owner can generate a new seven-day code to invalidate the previous code or delete the playlist for everyone. Changes refresh every 15 seconds while the page is visible. If another member saves first, review the latest version before editing again. Only song metadata is shared. Each member needs their own playback sources.
 - **Home → Picked for You** ranks music using recent listens, favorites, followed artists and mixes. Hide a suggestion to tune future picks on the same device, or undo the hide.
 - **Audio Pipeline → Spatial stereo** offers headphone crossfeed and a wider stereo image. Both modes process stereo locally. The default is Off. This does not provide Dolby Atmos decoding or head tracking.

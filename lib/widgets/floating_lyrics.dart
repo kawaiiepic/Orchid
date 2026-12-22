@@ -177,12 +177,16 @@ class _FloatingLyricsBubbleState extends State<_FloatingLyricsBubble>
     final track = player.current;
 
     final size = MediaQuery.sizeOf(context);
-    final maxX = size.width - 280;
-    final maxY = size.height - 120;
+    final safe = MediaQuery.viewPaddingOf(context);
+    final width = (size.width - safe.horizontal - 24).clamp(0.0, 320.0);
+    final minX = safe.left + 12;
+    final minY = safe.top + 12;
+    final maxX = size.width - safe.right - width - 12;
+    final maxY = size.height - safe.bottom - 192;
 
     return Positioned(
-      left: _pos.dx.clamp(8.0, maxX > 8 ? maxX : 8),
-      top: _pos.dy.clamp(8.0, maxY > 8 ? maxY : 8),
+      left: _pos.dx.clamp(minX, maxX > minX ? maxX : minX),
+      top: _pos.dy.clamp(minY, maxY > minY ? maxY : minY),
       child: GestureDetector(
         onPanUpdate: (d) {
           setState(() {
@@ -191,9 +195,10 @@ class _FloatingLyricsBubbleState extends State<_FloatingLyricsBubble>
         },
         onPanEnd: (_) => widget.onOffset(_pos),
         child: OrchidGlassPanel(
-          radius: 14,
+          radius: 18,
+          transparentOnDesktop: false,
           child: SizedBox(
-            width: 268,
+            width: width,
             child: Padding(
               padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
           child: Column(
@@ -204,7 +209,7 @@ class _FloatingLyricsBubbleState extends State<_FloatingLyricsBubble>
                 children: [
                   Expanded(
                     child: Text(
-                      track?.title ?? '',
+                      [track?.title, track?.artist].whereType<String>().join(' · '),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ).xSmall().muted(),
@@ -221,7 +226,8 @@ class _FloatingLyricsBubbleState extends State<_FloatingLyricsBubble>
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 16,
+                  fontSize: 18,
+                  letterSpacing: -.35,
                   fontWeight: FontWeight.w700,
                   color: scheme.foreground,
                   height: 1.25,

@@ -447,28 +447,37 @@ class MusicLibrary extends ChangeNotifier {
       if (_account != account || generation != _loadGeneration) return;
       // Snapshot AFTER waiting: queued writes must include earlier mutations.
       var snapshot = _deepCopy(_snapshot());
-      var mergedRemote = false;
+      var saveRevision = _revision;
+      Map<String, dynamic>? localAtMerge;
       for (var attempt = 0; attempt < 3; attempt++) {
         try {
-          final result = await api.saveLibrary(snapshot, _revision);
+          final result = await api.saveLibrary(snapshot, saveRevision);
           if (_account == account && generation == _loadGeneration) {
-            _revision = (result['revision'] as num?)?.toInt() ?? _revision + 1;
+            _revision = (result['revision'] as num?)?.toInt() ?? saveRevision + 1;
             _syncedSnapshot = _deepCopy(snapshot);
-            if (mergedRemote) _applySynced(snapshot);
+            if (localAtMerge != null) {
+              // A queued save mutates the live library before waiting its turn.
+              // Rebase those edits on the acknowledged retry, but keep the
+              // server baseline free of changes it hasn't received yet.
+              _applySynced(_mergeConflict(localAtMerge, _snapshot(), snapshot));
+            }
           }
           return;
         } on OrchidAuthException catch (error) {
           final conflict = error.status == 409 ||
               error.message.contains('Library changed on another device');
           if (!conflict || attempt == 2) rethrow;
+          if (_account != account || generation != _loadGeneration) return;
           final latest = await api.loadLibrary();
           if (_account != account || generation != _loadGeneration) return;
           final remote = latest['library'] is Map
               ? Map<String, dynamic>.from(latest['library'] as Map)
               : <String, dynamic>{};
-          snapshot = _mergeConflict(_syncedSnapshot, _snapshot(), remote);
-          _revision = (latest['revision'] as num?)?.toInt() ?? _revision;
-          mergedRemote = true;
+          localAtMerge = _snapshot();
+          snapshot = _mergeConflict(_syncedSnapshot, localAtMerge, remote);
+          // A failed retry must not advance the live revision. The next write
+          // still needs to reconcile any unapplied edits from this device.
+          saveRevision = (latest['revision'] as num?)?.toInt() ?? saveRevision;
           debugPrint('[Orchid Library] Merged concurrent library changes; retrying sync');
         }
       }
@@ -525,7 +534,9 @@ class MusicLibrary extends ChangeNotifier {
   Future<void> movePlaylistBefore(
       MusicPlaylist moving, MusicPlaylist target) async {
     if (moving.id == target.id || moving.id == libraryPlaylistId ||
-        target.id == libraryPlaylistId) return;
+        target.id == libraryPlaylistId) {
+      return;
+    }
     if (!playlists.contains(moving) || !playlists.contains(target)) return;
     playlists.remove(moving);
     playlists.insert(playlists.indexOf(target), moving);
@@ -535,7 +546,9 @@ class MusicLibrary extends ChangeNotifier {
   Future<void> reorderPlaylist(int oldIndex, int newIndex) async {
     final visible = visiblePlaylists;
     if (oldIndex < 0 || oldIndex >= visible.length ||
-        newIndex < 0 || newIndex >= visible.length) return;
+        newIndex < 0 || newIndex >= visible.length) {
+      return;
+    }
     final moving = visible[oldIndex];
     final target = visible[newIndex];
     final from = playlists.indexOf(moving);
@@ -596,10 +609,10 @@ class MusicLibrary extends ChangeNotifier {
     return playlist;
   }
 
-  Future<MusicPlaylist> createPlaylist(String name) async {
+  Future<MusicPlaylist> createPlaylist(String name, {String? folderId}) async {
     final playlist = MusicPlaylist(
       id: '${DateTime.now().microsecondsSinceEpoch}_${_counter++}',
-      name: name.trim(),
+      name: name.trim(), folderId: folderId,
     );
     playlists.add(playlist);
     await _save();

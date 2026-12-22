@@ -63,7 +63,11 @@ class _AppInfoScreenState extends State<AppInfoScreen> {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      const Text('Orchid').large().semiBold(),
+      Row(children:[
+        Image.asset('assets/branding/orchid_icon.png',width:54,height:54),
+        const SizedBox(width:14),
+        const Text('Orchid',style:TextStyle(fontSize:28,fontWeight:FontWeight.w800,letterSpacing:-.8)),
+      ]),
       const SizedBox(height: 8),
       FutureBuilder<PackageInfo>(
         future: _package,
@@ -74,9 +78,10 @@ class _AppInfoScreenState extends State<AppInfoScreen> {
               : 'Version: ${info.version}+${info.buildNumber}');
         },
       ),
-      Text('Branch: $branch'),
-      Text('Build commit: ${commit.isEmpty ? 'Not recorded' : _short(commit)}'),
-      Text('Build time: ${builtAt.isEmpty ? 'Not recorded' : builtAt}'),
+      const SizedBox(height:12),
+      const Text('Branch: $branch').small().muted(),
+      Text('Build commit: ${commit.isEmpty ? 'Not recorded' : _short(commit)}').small().muted(),
+      Text('Build time: ${builtAt.isEmpty ? 'Not recorded' : builtAt}').small().muted(),
       FutureBuilder<Object?>(
         future: _latest,
         builder: (context, snapshot) {

@@ -64,85 +64,78 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         .map((item) => Map<String, dynamic>.from(item)).toList();
   }
 
-  void _play(Map<String, dynamic> item) {
-    final title = (item['title'] ?? '').toString();
-    final artist = (item['artist'] ?? '').toString();
-    if (title.isEmpty || artist.isEmpty) return;
-    widget.player.setAddons(widget.addons);
-    widget.player.playTrack(TrackResult(
-      id: (item['id'] ?? '${artist.toLowerCase()}|${title.toLowerCase()}').toString(),
-      title: title,
-      artist: artist,
-      album: item['album']?.toString(),
-      artworkUrl: (item['image'] ?? item['artwork'])?.toString(),
-      sourceId: 'orchid-discover',
-      sourceName: 'Discover',
-    )).catchError((Object e) {
-      debugPrint('[Orchid Discover] Could not play track: $e');
-    });
-  }
+  TrackResult _chartTrack(Map<String, dynamic> item) => TrackResult(
+    id: (item['id'] ?? '${item['artist']}|${item['title']}').toString(),
+    title: (item['title'] ?? '').toString(),
+    artist: (item['artist'] ?? '').toString(),
+    album: item['album']?.toString(),
+    artworkUrl: (item['image'] ?? item['artwork'])?.toString(),
+    duration: int.tryParse('${item['duration']}'),
+    sourceId: 'orchid-discover',
+    sourceName: 'Discover',
+  );
 
   Widget _tracks() {
-    final tracks = _items('charts');
+    final tracks = _items('charts').map(_chartTrack)
+        .where((song) => song.title.isNotEmpty && song.artist.isNotEmpty)
+        .take(20).toList();
     if (tracks.isEmpty) {
-      return const Text('New recommendations will appear here soon.').muted();
+      return _pageInset(const Text('New recommendations will appear here soon.').muted());
     }
-    return SizedBox(
-      height: 194,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        padding: EdgeInsets.symmetric(
-          horizontal: MediaQuery.sizeOf(context).width < 850 ? 16 : 0),
-        children: [
-          for (final item in tracks.take(20))
-            SizedBox(
-              width: 150,
-              child: Padding(
-                padding: const EdgeInsets.only(right: 12),
-                child: SongContextMenu(
-                  track: TrackResult(
-                    id: (item['id'] ?? '${item['artist']}|${item['title']}').toString(),
-                    title: (item['title'] ?? '').toString(),
-                    artist: (item['artist'] ?? '').toString(),
-                    album: item['album']?.toString(),
-                    artworkUrl: (item['image'] ?? item['artwork'])?.toString(),
-                    sourceId: 'orchid-discover',
-                    sourceName: 'Discover',
-                  ),
-                  player: widget.player,
-                  library: widget.library,
-                  addonService: widget.addonService,
-                  addons: widget.addons,
-                  showMenuButton: MediaQuery.sizeOf(context).width >= 850,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => _play(item),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        AppleCover(
-                          artist: (item['artist'] ?? '').toString(),
-                          name: (item['title'] ?? '').toString(),
-                          fallbackUrl: (item['image'] ?? item['artwork'])?.toString(),
-                          size: 130, radius: 11, zoomOnHover: true,
-                        ),
-                        const SizedBox(height: 7),
-                        SizedBox(width: 130, child: Text(
-                          (item['title'] ?? '').toString(),
-                          style: const TextStyle(fontSize: 13),
-                          maxLines: 1, overflow: TextOverflow.ellipsis)),
-                        SizedBox(width: 130, child: Text(
-                          (item['artist'] ?? '').toString(),
-                          maxLines: 1, overflow: TextOverflow.ellipsis).small().muted()),
-                      ],
-                    ),
-                  ),
-                ),
+    final scheme = Theme.of(context).colorScheme;
+    final compact = MediaQuery.sizeOf(context).width < 850;
+    final rows = tracks.length.clamp(1, 4);
+    return LayoutBuilder(builder: (context, box) {
+      final columns = box.maxWidth >= 1050 ? 3 : box.maxWidth >= 660 ? 2 : 1;
+      final peek = tracks.length > rows * columns ? 40 : 0;
+      final width = (box.maxWidth - (compact ? 32 : 0) - 22 * (columns - 1) - peek) / columns;
+      return SizedBox(
+        height: rows * 68.0,
+        child: GridView.builder(
+          scrollDirection: Axis.horizontal,
+          padding: EdgeInsets.symmetric(horizontal: compact ? 16 : 0),
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: rows, mainAxisExtent: width, mainAxisSpacing: 22),
+          itemCount: tracks.length,
+          itemBuilder: (context, index) {
+            final song = tracks[index];
+            return SongContextMenu(
+              track: song, player: widget.player, library: widget.library,
+              addonService: widget.addonService, addons: widget.addons,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () {
+                  widget.player.setAddons(widget.addons);
+                  widget.player.playTrack(song, fromQueue: tracks).catchError(
+                    (Object e) => debugPrint('[Orchid Discover] Playback failed: $e'));
+                },
+                child: Row(children: [
+                  AppleCover(artist: song.artist, name: song.title,
+                    fallbackUrl: song.artworkUrl, size: 52, radius: 7, zoomOnHover: true),
+                  SizedBox(width: 40, child: Text('${index + 1}',
+                    textAlign: TextAlign.center, style: const TextStyle(
+                      fontSize: 15, fontWeight: FontWeight.w700))),
+                  Expanded(child: Container(
+                    alignment: Alignment.centerLeft,
+                    decoration: BoxDecoration(border: Border(
+                      bottom: BorderSide(color: scheme.border, width: .5))),
+                    padding: const EdgeInsets.only(right: 40),
+                    child: Column(mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(song.title, maxLines: 1, overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                        const SizedBox(height: 2),
+                        Text(song.artist, maxLines: 1, overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 14, color: scheme.mutedForeground)),
+                      ]),
+                  )),
+                ]),
               ),
-            ),
-        ],
-      ),
-    );
+            );
+          },
+        ),
+      );
+    });
   }
 
   Widget _artists() {
@@ -150,7 +143,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     if (artists.isEmpty) return const SizedBox.shrink();
     final compact = MediaQuery.sizeOf(context).width < 850;
     return SizedBox(
-      height: compact ? 144 : 177,
+      height: compact ? 160 : 192,
       child: ListView(
         scrollDirection: Axis.horizontal,
         padding: EdgeInsets.symmetric(
@@ -166,17 +159,17 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                 player: widget.player, addonService: widget.addonService,
                 addons: widget.addons, library: widget.library),
               child: SizedBox(
-                width: compact ? 116 : 128,
+                width: compact ? 122 : 160,
                 child: Column(children: [
                   ClipOval(child: ArtistArtwork(
                     artist: (item['name'] ?? '').toString(),
                     fallbackUrl: item['image']?.toString(),
-                    size: 102, radius: 51, zoomOnHover: true)),
+                    size: compact ? 104 : 132, radius: 66, zoomOnHover: true)),
                   const SizedBox(height: 7),
                   Text((item['name'] ?? '').toString(),
                     textAlign: TextAlign.center,
                     maxLines: 2, overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: compact ? 14 : 12)),
+                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
                 ]),
               ),
             ),
@@ -189,9 +182,9 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     final albums = _items('featuredAlbums');
     if (albums.isEmpty) return const SizedBox.shrink();
     final compact = MediaQuery.sizeOf(context).width < 850;
-    final side = compact ? (MediaQuery.sizeOf(context).width * .425).clamp(125.0, 216.0) : 130.0;
+    final side = compact ? (MediaQuery.sizeOf(context).width * .425).clamp(125.0, 216.0) : 184.0;
     return SizedBox(
-      height: side + 57,
+      height: side + 64,
       child: ListView(
         scrollDirection: Axis.horizontal,
         padding: EdgeInsets.symmetric(
@@ -223,11 +216,12 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                     const SizedBox(height: 6),
                     SizedBox(width: side, child: Text(
                       (item['name'] ?? '').toString(),
-                      style: TextStyle(fontSize: compact ? 16 : 13),
+                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
                       maxLines: 1, overflow: TextOverflow.ellipsis)),
                     SizedBox(width: side, child: Text(
                       (item['artist'] ?? '').toString(),
-                      maxLines: 1, overflow: TextOverflow.ellipsis).small().muted()),
+                      maxLines: 1, overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 14, color: Theme.of(context).colorScheme.mutedForeground))),
                   ],
                 ),
               ),
@@ -255,14 +249,17 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
           ? 136 : 24 + OrchidStyle.iosDockClearance(context)),
     children: [
       widget.header,
-      if (MediaQuery.sizeOf(context).width < 850)
-        _pageInset(const Text('New', style: OrchidStyle.heading))
-      else _pageInset(const OrchidHero(
-        eyebrow: 'Find your next favorite',
-        title: 'Discover',
-        description: 'Fresh tracks, popular releases and artists worth exploring.',
-        icon: LucideIcons.compass,
-      )),
+      _pageInset(Row(children: [
+        Expanded(child: Text(MediaQuery.sizeOf(context).width < 850 ? 'New' : 'Discover',
+          style: OrchidStyle.heading.copyWith(
+            fontSize: MediaQuery.sizeOf(context).width < 850 ? 37 : 32))),
+        if (loading && home != null)
+          const OrchidLoadingIndicator()
+        else if (!loading)
+          IconButton.ghost(onPressed: _refresh,
+            icon: const Icon(LucideIcons.refreshCw, size: 19,
+              semanticLabel: 'Refresh Discover')),
+      ])),
       const SizedBox(height: 24),
       if (loading && home == null)
         Row(mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -271,22 +268,22 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
           const Text('Discovering music…').muted(),
         ]),
       if (error != null) ...[
-        Text('Discover is unavailable right now.').muted(),
+        const Text('Discover is unavailable right now.').muted(),
         OutlineButton(onPressed: _refresh, child: const Text('Try again')),
       ],
       if (home != null) ...[
-        if (_items('artists').isNotEmpty) ...[
-          _pageInset(const OrchidSectionHeader(title: 'Artists to Explore', titleSize: 14)),
-          _artists(),
+        if (_items('featuredAlbums').isNotEmpty) ...[
+          _pageInset(const OrchidSectionHeader(title: 'Featured Albums')),
+          _albums(),
           const SizedBox(height: 20),
         ],
-        if (_items('featuredAlbums').isNotEmpty) ...[
-          _pageInset(const OrchidSectionHeader(title: 'Featured Albums', titleSize: 14)),
-          _albums(),
-          const SizedBox(height: 16),
-        ],
-        _pageInset(const OrchidSectionHeader(title: 'Popular Right Now', titleSize: 14)),
+        _pageInset(const OrchidSectionHeader(title: 'Popular Right Now')),
         _tracks(),
+        if (_items('artists').isNotEmpty) ...[
+          const SizedBox(height: 28),
+          _pageInset(const OrchidSectionHeader(title: 'Artists to Explore')),
+          _artists(),
+        ],
       ],
     ],
   );

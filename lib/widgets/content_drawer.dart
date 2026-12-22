@@ -112,6 +112,11 @@ void showOrchidActionDrawer(
     useRootNavigator: true,
     halfSize: fraction,
     initialState: glass.GlassSheetState.half,
+    // Expanded sheets switch from glass to an opaque fill. Keep that fill
+    // paired with the artwork theme even in a light system appearance.
+    expandedColor: OrchidStyle.panel,
+    expandedDarkColor: OrchidStyle.panel,
+    dragIndicatorColor: const Color(0x80FFFFFF),
     settings: const glass.LiquidGlassSettings(
       glassColor: Color(0xCF1D1D23), blur: 20, thickness: 18, lightIntensity: .3,
     ),

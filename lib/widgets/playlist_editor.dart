@@ -4,6 +4,7 @@ import 'package:shadcn_flutter/shadcn_flutter.dart';
 import '../services/music_library.dart';
 import 'orchid_adaptive_controls.dart';
 import 'orchid_style.dart';
+import 'playlist_artwork.dart';
 
 typedef PlaylistDraft = ({String name, List<SavedSong> songs});
 
@@ -59,7 +60,8 @@ Future<bool?> confirmPlaylistDeletion(BuildContext context, String name) =>
 
 Future<PlaylistDraft?> showPlaylistEditor(BuildContext context,
         MusicPlaylist playlist, List<SavedSong> library) =>
-    showPlaylistDialog<PlaylistDraft>(context, _PlaylistEditor(playlist, library));
+    showPlaylistDialog<PlaylistDraft>(
+        context, _PlaylistEditor(playlist, library));
 
 class _PlaylistEditor extends StatefulWidget {
   final MusicPlaylist playlist;
@@ -84,16 +86,27 @@ class _PlaylistEditorState extends State<_PlaylistEditor> {
   }
 
   Widget _row(SavedSong song) => Expanded(
-          child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-            Text(song.title, maxLines: 1, overflow: TextOverflow.ellipsis)
-                .semiBold(),
-            Text(song.artist, maxLines: 1, overflow: TextOverflow.ellipsis)
-                .small()
-                .muted(),
-          ]));
+          child: Row(children: [
+        PlaylistThumbnail(song, size: 36),
+        const SizedBox(width: 10),
+        Expanded(
+            child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+              Text(song.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                      fontSize: 15, fontWeight: FontWeight.w600)),
+              Text(song.artist,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      fontSize: 13,
+                      color: Theme.of(context).colorScheme.mutedForeground)),
+            ])),
+      ]));
 
   Widget _libraryList() {
     final query = _search.text.trim().toLowerCase();
@@ -154,8 +167,11 @@ class _PlaylistEditorState extends State<_PlaylistEditor> {
             _row(song),
             fw.ReorderableDragStartListener(
                 index: index,
-                child: const SizedBox.square(
-                    dimension: 44, child: Icon(LucideIcons.gripVertical))),
+                child: SizedBox.square(
+                    dimension: 44,
+                    child: Icon(LucideIcons.gripVertical,
+                        size: 19,
+                        color: Theme.of(context).colorScheme.mutedForeground))),
           ]),
         );
       },
@@ -168,7 +184,13 @@ class _PlaylistEditorState extends State<_PlaylistEditor> {
           OrchidAdaptiveControls.button(
               onPressed: () => Navigator.pop(context),
               child: const Text('Cancel')),
-          const Spacer(),
+          Expanded(
+              child: Text(_adding ? 'Library' : 'Edit playlist',
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w600, fontSize: 16))),
           OrchidAdaptiveControls.button(
               prominent: true,
               onPressed: _name.text.trim().isEmpty
@@ -177,7 +199,7 @@ class _PlaylistEditorState extends State<_PlaylistEditor> {
                       context, (name: _name.text.trim(), songs: _songs)),
               child: const Text('Save')),
         ]),
-        const SizedBox(height: 10),
+        const SizedBox(height: 16),
         TextField(
           key: ValueKey(_adding),
           controller: _adding ? _search : _name,

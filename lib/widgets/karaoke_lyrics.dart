@@ -14,6 +14,7 @@ import '../services/lyric_beat_pulse.dart';
 import '../services/lyrics_appearance.dart';
 import '../services/lyrics_service.dart';
 import 'lyrics_spring.dart';
+import 'orchid_style.dart';
 
 class _Spline {
   final List<double> xs;
@@ -311,13 +312,27 @@ class _KaraokeLyricsState extends State<KaraokeLyrics> with SingleTickerProvider
 
   @override
   Widget build(BuildContext context) {
-    if (widget.loading) return const Center(child: Text('Loading lyrics…'));
+    if (widget.loading) {
+      return Center(child: Semantics(
+        label: 'Loading lyrics', child: const OrchidLoadingIndicator()));
+    }
     final result = widget.lyrics;
-    if (result == null || !result.hasAny) return const Center(child: Text('No lyrics found.'));
+    if (result == null || !result.hasAny) {
+      return Center(child: FittedBox(fit: BoxFit.scaleDown,
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Icon(LucideIcons.messageSquareQuote, size: 32,
+            color: Theme.of(context).colorScheme.mutedForeground),
+          const SizedBox(height: 12),
+          const Text('No lyrics found.', style: TextStyle(
+            fontSize: 17, fontWeight: FontWeight.w600)),
+        ]),
+      ));
+    }
     if (result.lines.isEmpty) {
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Expanded(child: SingleChildScrollView(child: Text(result.displayText,
-          style: TextStyle(fontSize: _appearance.fontSize * widget.fontScale, height: 1.35)))),
+          style: TextStyle(fontSize: _appearance.fontSize * widget.fontScale,
+            fontWeight: _appearance.weight, letterSpacing: -.45, height: 1.4)))),
         const SizedBox(height: 8),
         _AttributionBar(result: result),
       ]);

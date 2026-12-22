@@ -23,7 +23,7 @@ class OrchidAudioHandler extends BaseAudioHandler {
   Future<void> configureSession() async {
     _session = await AudioSession.instance;
     // Configure the OS audio session once without installing duplicate listeners.
-    await _session!.configure(AudioSessionConfiguration.music());
+    await _session!.configure(const AudioSessionConfiguration.music());
   }
 
   void attach(PlayerService service) {
@@ -85,7 +85,9 @@ class OrchidAudioHandler extends BaseAudioHandler {
         album: track.album,
       );
       if (url == null || generation != _artworkGeneration ||
-          mediaItem.valueOrNull?.id != id) return;
+          mediaItem.valueOrNull?.id != id) {
+        return;
+      }
       final uri = Uri.tryParse(url);
       if (uri == null || uri.scheme != 'https') return;
       final previous = mediaItem.valueOrNull;

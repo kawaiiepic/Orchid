@@ -84,7 +84,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _addAddon() async {
     final url = _urlController.text.trim();
-    if (url.isEmpty) return;
+    if (_adding) return;
+    if (url.isEmpty) {
+      setState(() => _status = 'Enter an add-on URL.');
+      return;
+    }
     setState(() {
       _adding = true;
       _status = null;
@@ -103,8 +107,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         next.add(installed);
       }
       await widget.addonService.save(next);
-      widget.onAddonsChanged(next);
       if (!mounted) return;
+      widget.onAddonsChanged(next);
       setState(() {
         _urlController.clear();
         _status = 'Added ${installed.manifest.name}';
@@ -118,10 +122,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _removeAddon(InstalledAddon addon) async {
-    final next =
-        widget.addons.where((a) => a.baseUrl != addon.baseUrl).toList();
-    await widget.addonService.save(next);
-    widget.onAddonsChanged(next);
+    if (_adding) return;
+    setState(() { _adding = true; _status = null; });
+    try {
+      final next = widget.addons.where((a) => a.baseUrl != addon.baseUrl).toList();
+      await widget.addonService.save(next);
+      if (!mounted) return;
+      widget.onAddonsChanged(next);
+      setState(() => _status = 'Removed ${addon.manifest.name}');
+    } catch (_) {
+      if (mounted) setState(() => _status = 'Could not remove ${addon.manifest.name}. Try again.');
+    } finally {
+      if (mounted) setState(() => _adding = false);
+    }
   }
 
   Widget _switchTile(String title, String subtitle, bool value,
@@ -141,7 +154,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           glass.GlassSwitch(
             value: value,
-            activeColor: OrchidStyle.isPaper(context) ? OrchidStyle.libraryAccent : const Color(0xFF9369BE),
+            activeColor: OrchidStyle.isPaper(context) ? OrchidStyle.libraryAccent : OrchidStyle.violet,
             onChanged: onChanged,
           ),
         ],
@@ -176,7 +189,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             min: min,
             max: max,
             divisions: divisions,
-            activeColor: OrchidStyle.isPaper(context) ? OrchidStyle.libraryAccent : const Color(0xFFC8A2FF),
+            activeColor: OrchidStyle.isPaper(context) ? OrchidStyle.libraryAccent : OrchidStyle.violet,
             onChanged: onChanged,
           ),
         ],
@@ -194,7 +207,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget build(BuildContext context) {
     final a = _appearance;
     return LayoutBuilder(builder: (context, bounds) {
-      final desktop = bounds.maxWidth >= 850;
+      final desktop = bounds.maxWidth >= 650 && MediaQuery.sizeOf(context).width >= 850;
       final currentSection = desktop && _section == -1 ? 0 : _section;
       final content = ListView(
       padding: EdgeInsets.fromLTRB(desktop ? 4 : 16,
@@ -216,9 +229,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   child: OrchidGlassPanel(
                     radius: 15,
                     child: Padding(
-                      padding: const EdgeInsets.all(18),
+                      padding: const EdgeInsets.symmetric(horizontal:14,vertical:16),
                       child: Row(children: [
-                        Icon(_icons[i], color: OrchidStyle.libraryAccent, size: 22),
+                        Container(width:36,height:36,decoration:BoxDecoration(
+                          color:const [Color(0xFF7950CB),Color(0xFF3678C6),Color(0xFFBD4278),Color(0xFF168374),Color(0xFF646879)][i],
+                          borderRadius:BorderRadius.circular(10)),
+                          child:Icon(_icons[i],color:const Color(0xFFFFFFFF),size:20)),
                         const SizedBox(width: 15),
                         Expanded(child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -244,7 +260,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
         ] else ...[
           if (!desktop) ...[
-            Text(_categories[currentSection], style: OrchidStyle.heading),
+            Row(children:[
+              Expanded(child:Text(_categories[currentSection], style: OrchidStyle.heading)),
+              Button.ghost(onPressed:()=>setState(()=>_section=-1),child:const Text('Done')),
+            ]),
             const SizedBox(height: 14),
           ],
         if (currentSection == 4) const AppInfoScreen(),
@@ -407,7 +426,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         ],
         if (currentSection == 3) ...[
-        const Text('Sources').large().semiBold(),
+        if (desktop) const Text('Sources').large().semiBold(),
         const SizedBox(height: 8),
         const Text(
           'Built-in search uses iTunes. Add Eclipse-compatible addons for full streams.',
@@ -500,7 +519,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ),
                       ),
                       GhostButton(
-                        onPressed: () => _removeAddon(a),
+                        onPressed: _adding ? null : () => _removeAddon(a),
                         child: const Text('Remove'),
                       ),
                     ],
@@ -525,7 +544,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Settings').x2Large().semiBold(),
+            const Text('Settings',style:OrchidStyle.heading),
             const SizedBox(height: 28),
             Expanded(
               child: Row(
@@ -617,7 +636,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ],
           ),
         ),
-        const Text('on').xSmall().muted(),
+        const SizedBox(width:12),
+        Icon(LucideIcons.check,size:16,color:Theme.of(context).colorScheme.primary),
       ],
     );
   }

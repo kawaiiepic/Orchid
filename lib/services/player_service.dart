@@ -82,11 +82,19 @@ class PlayerService extends ChangeNotifier {
       if(saved!=null&&saved.length==10){
         eqBands=saved.map((v)=>(double.tryParse(v)??0).clamp(-12.0,12.0)).toList();
       }
+      final savedMode = SpatialAudioMode.fromPreference(prefs.get(_spatialKey));
+      // With default settings, wait for actual playback before allocating
+      // a native audio worker or opening the system output device.
+      if (!eqEnabled && !normalizationEnabled && crossfadeSeconds == 0 &&
+          savedMode == SpatialAudioMode.off) {
+        if (revision == _spatialRevision) spatialMode = savedMode;
+        notifyListeners();
+        return;
+      }
       await player.setCrossfade(Duration(milliseconds:(crossfadeSeconds*1000).round()));
       await player.setNormalization(normalizationEnabled);
       await _applyEqPreset();
       if (!_disposed && revision == _spatialRevision) {
-        final savedMode = SpatialAudioMode.fromPreference(prefs.get(_spatialKey));
         await player.setSpatialMode(savedMode);
         if (revision == _spatialRevision) spatialMode = savedMode;
       }
@@ -153,6 +161,7 @@ class PlayerService extends ChangeNotifier {
   void stopRadio() {
     ++_radioToken;
     radioNextBatch = null;
+    _radioTask = null;
     radioLoading = false;
     _radioSeen.clear();
     notifyListeners();
@@ -164,17 +173,28 @@ class PlayerService extends ChangeNotifier {
     stopRadio();
     radioNextBatch = nextBatch;
     _radioSeen.addAll(tracks.map(_trackIdentity));
-    await playTrack(tracks.first, fromQueue:tracks);
+    final token = _radioToken;
+    try {
+      await playTrack(tracks.first, fromQueue: tracks);
+    } catch (_) {
+      if (!_disposed && token == _radioToken) stopRadio();
+      rethrow;
+    }
   }
 
   Future<void> _extendRadio() async {
-    if (radioNextBatch == null || radioLoading || _disposed) return;
+    final fetch = radioNextBatch;
+    if (fetch == null || _disposed) return;
+    final existing = _radioTask;
+    if (existing != null) {
+      await existing;
+      return;
+    }
     final token = _radioToken;
     radioLoading = true;
-    notifyListeners();
     Future<void> run() async {
       try {
-        final batch = await radioNextBatch!();
+        final batch = await fetch();
         if (_disposed || token != _radioToken) return;
         for (final track in batch) {
           if (_radioSeen.add(_trackIdentity(track))) queue.add(track);
@@ -190,6 +210,7 @@ class PlayerService extends ChangeNotifier {
     }
     final task = run();
     _radioTask = task;
+    notifyListeners();
     await task;
     if (identical(_radioTask, task)) _radioTask = null;
   }
@@ -223,6 +244,7 @@ class PlayerService extends ChangeNotifier {
     ++lyricsGeneration;
     ++_prefetchRevision;
     ++_recommendationToken;
+    _recommendationRequest = null;
     stopRadio();
     current = null;
     queue = [];
@@ -342,9 +364,7 @@ class PlayerService extends ChangeNotifier {
   Future<void> setKeepPlaying(bool enabled) async {
     keepPlaying = enabled;
     if (!enabled) {
-      ++_recommendationToken;
-      recommendations = [];
-      recommendationsLoading = false;
+      _invalidateRecommendations();
     } else {
       unawaited(prepareRecommendations());
     }
@@ -357,8 +377,21 @@ class PlayerService extends ChangeNotifier {
     }
   }
 
+  // The mini player is keyed to current. Give an empty queue a visible,
+  // paused selection without resolving a stream until Play is pressed.
+  bool _stageFirstTrack(TrackResult track) {
+    if (current != null || queue.isNotEmpty) return false;
+    current = track;
+    queue = [track];
+    queueIndex = 0;
+    _needsLoad = true;
+    notifyListeners();
+    return true;
+  }
+
   /// Add a track after all currently queued music, without interrupting audio.
   void addToQueue(TrackResult track) {
+    if (_stageFirstTrack(track)) return;
     if (queue.isEmpty && current != null) {
       queue = [current!];
       queueIndex = 0;
@@ -371,6 +404,7 @@ class PlayerService extends ChangeNotifier {
   /// Insert a track immediately after the current track without
   /// interrupting playback.
   void addNextToQueue(TrackResult track) {
+    if (_stageFirstTrack(track)) return;
     if (queue.isEmpty && current != null) {
       queue = [current!];
       queueIndex = 0;
@@ -434,9 +468,12 @@ class PlayerService extends ChangeNotifier {
   /// the existing queue ends.
   Future<void> prepareRecommendations({bool refresh = false}) async {
     if (_disposed || !keepPlaying || current == null || current!.sourceId == 'orchid-download') return;
-    if (_recommendationRequest != null) {
-      await _recommendationRequest;
-      if (recommendations.isNotEmpty) return;
+    final existing = _recommendationRequest;
+    if (existing != null) {
+      // All callers share the same lookup. A session or song change may
+      // invalidate the seed while waiting, so never start a second search.
+      await existing;
+      return;
     }
     if (!refresh && recommendations.isNotEmpty) return;
 
@@ -486,8 +523,9 @@ class PlayerService extends ChangeNotifier {
 
   Future<bool> _appendRecommendations() async {
     if (_disposed || !keepPlaying || current == null || current!.sourceId == 'orchid-download') return false;
+    final generation = lyricsGeneration;
     if (recommendations.isEmpty) await prepareRecommendations(refresh: true);
-    if (_disposed || !keepPlaying || recommendations.isEmpty) return false;
+    if (_disposed || generation != lyricsGeneration || !keepPlaying || recommendations.isEmpty) return false;
     final seen = queue.map(_trackIdentity).toSet();
     final added = <TrackResult>[];
     for (final track in recommendations) {
@@ -664,10 +702,15 @@ class PlayerService extends ChangeNotifier {
     await _loadAndPlay(track);
   }
 
-  Future<void> _beginNewRecommendations() async {
+  void _invalidateRecommendations() {
     ++_recommendationToken;
+    _recommendationRequest = null;
     recommendations = [];
     recommendationsLoading = false;
+  }
+
+  Future<void> _beginNewRecommendations() async {
+    _invalidateRecommendations();
     notifyListeners();
     // A full queue needs no speculative artist search on every song.
     if (keepPlaying && queue.length - queueIndex <= 2) {
@@ -679,8 +722,11 @@ class PlayerService extends ChangeNotifier {
     resolving = true;
     playingVia = null;
     _setStreamQuality(null);
-    unawaited(_prefetchedStream?.$3.dispose());
+    final prepared = _prefetchedStream;
+    final outgoing = _activeSource;
+    _activeSource = null;
     _prefetchedStream = null;
+    _invalidateRecommendations();
     ++_prefetchRevision;
     streamUrl=null;
     error = null;
@@ -692,6 +738,20 @@ class PlayerService extends ChangeNotifier {
 
     FlacPlaybackSource? pending;
     try {
+      try {
+        await player.stopForReplacement().timeout(const Duration(seconds: 2));
+      } catch (_) {
+        if (_disposed || generation != lyricsGeneration) return;
+        await player.recoverEngine();
+        if (_disposed || generation != lyricsGeneration) return;
+        await _restoreAudioPipeline();
+        if (_disposed || generation != lyricsGeneration) return;
+        await player.setRepeatOne(repeatMode == OrchidRepeatMode.one);
+      } finally {
+        unawaited(outgoing?.dispose());
+        unawaited(prepared?.$3.dispose());
+      }
+      if (_disposed || generation != lyricsGeneration) return;
       final stream = await addonService
           .resolvePlayback(track, _addons)
           .timeout(const Duration(seconds: 50));
@@ -780,7 +840,7 @@ class PlayerService extends ChangeNotifier {
   /// Resolve only the imminent next track. This is essential for seamless
   /// overlap because Eclipse addons return stream URLs asynchronously.
   Future<void> _schedulePrefetch() async{
-    if(_disposed||resolving||!hasQueuedNext||repeatMode==OrchidRepeatMode.one)return;
+    if(_disposed||resolving||_needsLoad||!hasQueuedNext||repeatMode==OrchidRepeatMode.one)return;
     final revision=++_prefetchRevision;
     // Let quick skips and queue edits settle before spending a source request.
     await Future<void>.delayed(const Duration(seconds: 2));
@@ -818,7 +878,7 @@ class PlayerService extends ChangeNotifier {
   }
 
   void _handleEngineTransition(String key){
-    if(_disposed||resolving||!hasQueuedNext||
+    if(_disposed||resolving||error!=null||!hasQueuedNext||
         _trackKey(queue[queueIndex+1])!=key) {
       return;
     }
@@ -826,6 +886,7 @@ class PlayerService extends ChangeNotifier {
     queueIndex++;
     final track=queue[queueIndex];
     current=track;
+    _invalidateRecommendations();
     _needsLoad=false;
     error=null;
     unawaited(_rememberTrack(track));
@@ -887,11 +948,13 @@ class PlayerService extends ChangeNotifier {
       await playQueueIndex(0);
       return;
     }
+    final generation = lyricsGeneration;
     if (!hasQueuedNext && radioNextBatch != null) await _extendRadio();
+    if (_disposed || generation != lyricsGeneration) return;
     if (!hasQueuedNext && keepPlaying && radioNextBatch == null) {
       await _appendRecommendations();
     }
-    if (!hasQueuedNext) return;
+    if (_disposed || generation != lyricsGeneration || !hasQueuedNext) return;
     if (player.canAdvanceTo(_trackKey(queue[queueIndex+1]))) {
       await player.nextPrepared();
       return;

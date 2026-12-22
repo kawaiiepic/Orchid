@@ -16,6 +16,7 @@ import '../services/player_service.dart';
 import '../services/music_library.dart';
 import '../widgets/song_context_menu.dart';
 import '../widgets/orchid_style.dart';
+import '../widgets/player_artwork_fallback.dart';
 import '../services/animated_artwork_service.dart';
 import '../widgets/canvas_video.dart';
 import '../widgets/artist_artwork.dart';
@@ -221,9 +222,13 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
         if (showSearch)
           Align(
             alignment: Alignment.centerRight,
-            child: OutlineButton(
+            child: GhostButton(
               onPressed: widget.player.current == null ? null : _findLyrics,
-              child: const Text('Search lyrics'),
+              child: const Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(LucideIcons.search, size: 16),
+                SizedBox(width: 8),
+                Text('Search lyrics', style: TextStyle(fontSize: 14)),
+              ]),
             ),
           ),
         Expanded(
@@ -375,11 +380,11 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
                           // The album, lyrics and queue share a single stage. Its
                           // height never depends on the selected view, so the
                           // scrubber and transport stay under the user's fingers.
-                          final stageHeight = (constraints.maxHeight - (compact ? 318 : 348))
-                              .clamp(310.0, (constraints.maxWidth + 58).clamp(310.0, 630.0));
+                          final stageHeight = (constraints.maxHeight - (compact ? 326 : 352))
+                              .clamp(210.0, (constraints.maxWidth + 58).clamp(210.0, 630.0));
                           return SingleChildScrollView(
                             physics: const ClampingScrollPhysics(),
-                            padding: const EdgeInsets.fromLTRB(23, 0, 23, 20),
+                            padding: EdgeInsets.fromLTRB(compact ? 18 : 23, 0, compact ? 18 : 23, 20),
                             child: ConstrainedBox(
                               constraints: BoxConstraints(
                                   minHeight: (constraints.maxHeight - 20)
@@ -438,7 +443,8 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
                                             overflow: TextOverflow.ellipsis,
                                             style: TextStyle(
                                                 color: foreground,
-                                                fontSize: _showingPanel ? 16 : 22,
+                                                fontSize: _showingPanel ? 17 : compact ? 20 : 23,
+                                                letterSpacing: -.45,
                                                 height: 1.1,
                                                 fontWeight: FontWeight.w700)),
                                         const SizedBox(height: 3),
@@ -447,7 +453,7 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
                                             overflow: TextOverflow.ellipsis,
                                             style: TextStyle(
                                                 color: secondary,
-                                                fontSize: _showingPanel ? 14 : 18)),
+                                                fontSize: _showingPanel ? 14 : compact ? 16 : 18)),
                                         if (!_showingPanel) _streamQuality(),
                                       ],
                                     )),
@@ -494,7 +500,7 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
                                         behavior: HitTestBehavior.opaque,
                                         onTap: _showOptions,
                                         child: const SizedBox(
-                                            width: 42,
+                                            width: 44,
                                             height: 50,
                                             child: Icon(LucideIcons.ellipsis,
                                                 size: 27, color: secondary)),
@@ -559,9 +565,10 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
   }
 
   Widget _mobileBadge(IconData icon) => Container(
-    width: 31, height: 31,
+    width: 33, height: 33,
     decoration: const BoxDecoration(color: Color(0x24FFFFFF), shape: BoxShape.circle),
-    child: Icon(icon, size: 17, color: OrchidStyle.musicText),
+    child: Icon(icon, size: 17, color: icon == CupertinoIcons.star_fill
+        ? OrchidStyle.musicAccent : OrchidStyle.musicText),
   );
 
   Widget _mobileSquareCover(TrackResult? track, double size) => Align(
@@ -570,7 +577,7 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
       key: const ValueKey('mobile-square-cover'),
       width: size, height: size,
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(11),
+        borderRadius: BorderRadius.circular(14),
         boxShadow: const [BoxShadow(color: Color(0x55000000),
           blurRadius: 26, offset: Offset(0, 12))],
       ),
@@ -652,12 +659,7 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
     ]);
   }
 
-  Widget _mobileEmptyArtwork() => const ColoredBox(
-        color: Color(0x44201825),
-        child: Center(
-            child:
-                Icon(LucideIcons.music2, color: Color(0x88FFFFFF), size: 64)),
-      );
+  Widget _mobileEmptyArtwork() => PlayerArtworkFallback(widget.player.current);
 
   Widget _mobileTransport(IconData icon, VoidCallback? action, double size, String label) =>
       Semantics(button: true, label: label, enabled: action != null, child: GestureDetector(
@@ -723,7 +725,9 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
         stream: widget.player.player.positionStream,
         initialData: widget.player.player.position,
         builder: (context, snapshot) {
-          final duration = widget.player.player.duration ?? Duration.zero;
+          final duration = widget.player.player.duration ??
+              Duration(seconds: widget.player.current?.duration ?? 0);
+          final canSeek = widget.player.player.duration != null && !widget.player.resolving;
           final maxMs = duration.inMilliseconds;
           final position = snapshot.data ?? Duration.zero;
           final fraction = maxMs > 0
@@ -733,16 +737,16 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
             LayoutBuilder(
                 builder: (context, bounds) => GestureDetector(
                       behavior: HitTestBehavior.opaque,
-                      onTapDown: maxMs > 0
+                      onTapDown: canSeek && maxMs > 0
                           ? (details) => _mobileSeek(
                               details.localPosition.dx, bounds.maxWidth, maxMs)
                           : null,
-                      onHorizontalDragUpdate: maxMs > 0
+                      onHorizontalDragUpdate: canSeek && maxMs > 0
                           ? (details) => _mobileSeek(
                               details.localPosition.dx, bounds.maxWidth, maxMs)
                           : null,
                       child: SizedBox(
-                          height: 28,
+                          height: 34,
                           child: Center(
                             child: Stack(
                                 alignment: Alignment.centerLeft,
@@ -770,7 +774,7 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
                   style:
                       const TextStyle(color: Color(0xCCFFFFFF), fontSize: 12)),
               Text(
-                  '-${_fmt(Duration(milliseconds: (maxMs - position.inMilliseconds).clamp(0, maxMs).toInt()))}',
+                  maxMs == 0 ? '–:––' : '-${_fmt(Duration(milliseconds: (maxMs - position.inMilliseconds).clamp(0, maxMs).toInt()))}',
                   style:
                       const TextStyle(color: Color(0xCCFFFFFF), fontSize: 12)),
             ]),
@@ -914,12 +918,12 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                          fontSize: 21, fontWeight: FontWeight.w700)),
+                          fontSize: 23, letterSpacing: -.45, fontWeight: FontWeight.w700)),
                   if (track != null)
                     Text(track.artist,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: Color(0xCCFFFFFF))),
+                        style: const TextStyle(color: Color(0xCCFFFFFF), fontSize: 16)),
                   _streamQuality(),
                 ])),
             if (track != null && widget.library != null)
@@ -946,12 +950,13 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
           Center(
               child: Wrap(
                   alignment: WrapAlignment.center,
+                  spacing: 3,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                 _desktopButton(
                     LucideIcons.shuffle, 'Shuffle', widget.player.toggleShuffle,
                     size: 17, selected: widget.player.shuffleEnabled),
-                _desktopButton(LucideIcons.skipBack, 'Previous track',
+                _desktopButton(CupertinoIcons.backward_fill, 'Previous track',
                     widget.player.playPrevious,
                     size: 23),
                 if (widget.player.playbackLoading)
@@ -959,14 +964,17 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
                       dimension: 44,
                       child: Center(child: OrchidLoadingIndicator()))
                 else
-                  _desktopButton(
+                  DecoratedBox(
+                    decoration: const BoxDecoration(
+                      shape: BoxShape.circle, color: Color(0x21FFFFFF)),
+                    child: _desktopButton(
                       widget.player.player.playing
-                          ? LucideIcons.pause
-                          : LucideIcons.play,
+                          ? CupertinoIcons.pause_fill
+                          : CupertinoIcons.play_fill,
                       widget.player.player.playing ? 'Pause' : 'Play',
                       widget.player.togglePlayPause,
-                      size: 29),
-                _desktopButton(LucideIcons.skipForward, 'Next track',
+                      size: 29)),
+                _desktopButton(CupertinoIcons.forward_fill, 'Next track',
                     widget.player.hasNext ? widget.player.playNext : null,
                     size: 23),
                 _desktopButton(
@@ -994,7 +1002,7 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
           child: Row(children: [
-            OutlineButton(
+            GhostButton(
               onPressed: _minimize,
               child: const Row(mainAxisSize: MainAxisSize.min, children: [
                 Icon(LucideIcons.chevronDown, size: 18),

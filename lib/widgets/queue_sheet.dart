@@ -7,6 +7,7 @@ import '../models/addon.dart';
 import '../services/player_service.dart';
 import '../services/playback_failure.dart';
 import 'track_duration.dart';
+import 'player_artwork_fallback.dart';
 import 'orchid_style.dart';
 
 /// Queue and listening history open as a real page instead of an overlay.
@@ -16,7 +17,10 @@ void showQueueSheet(BuildContext context, PlayerService player) {
   Navigator.of(context, rootNavigator: true)
       .push(ShadcnPageRoute<void>(
     builder: (_) => Scaffold(
-      child: SafeArea(child: _QueueDrawerBody(player: player)),
+      child: SafeArea(child: Center(child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 820),
+        child: _QueueDrawerBody(player: player),
+      ))),
     ),
   ));
 }
@@ -31,7 +35,7 @@ class _QueueDrawerBody extends StatelessWidget {
     return ListenableBuilder(
       listenable: player,
       builder: (context, _) {
-        final queue = player.queue;
+        final count = player.queue.length - player.queueIndex - 1;
 
         return OrchidGlassPanel(
           radius: 18,
@@ -44,9 +48,10 @@ class _QueueDrawerBody extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(16, 16, 8, 8),
                 child: Row(
                   children: [
-                    const Text('Queue').large().semiBold(),
+                    const Text('Queue', style: TextStyle(fontSize: 26, letterSpacing: -.7, fontWeight: FontWeight.w700)),
                     const Spacer(),
-                    Text('${queue.length} tracks').xSmall().muted(),
+                    Text('$count up next', style: const TextStyle(fontSize: 13)).muted(),
+                    const SizedBox(width: 8),
                     IconButton(
                       variance: ButtonVariance.ghost,
                       onPressed: () => Navigator.of(context).maybePop(),
@@ -209,19 +214,19 @@ class _QueueList extends StatelessWidget {
                 children: [
                   Expanded(child: _TrackTile(track: track, subtitle: '',
                     onTap: () => _play(context, track, index))),
-                  Semantics(label: 'Remove ${track.title} from queue', button: true,
+                  SizedBox.square(dimension: 44, child: Semantics(label: 'Remove ${track.title} from queue', button: true,
                     child: IconButton(
                       variance: ButtonVariance.ghost,
                       icon: Icon(LucideIcons.circleMinus, color: color, size: 18),
                       onPressed: () => player.removeUpcoming(index),
-                    )),
+                    ))),
                   if (upcoming > 1)
                     fw.ReorderableDragStartListener(
                       index: i,
                       child: Semantics(label: 'Reorder ${track.title}',
                         onIncrease: i > 0 ? () => player.moveUpcoming(index, index - 1) : null,
                         onDecrease: i + 1 < upcoming ? () => player.moveUpcoming(index, index + 1) : null,
-                        child: SizedBox(width: 40, height: 44,
+                        child: SizedBox(width: 44, height: 44,
                           child: Icon(LucideIcons.gripVertical, color: color, size: 18))),
                     ),
                 ],
@@ -261,7 +266,7 @@ class _ClearUpcomingState extends State<_ClearUpcoming> {
   Widget build(BuildContext context) => Row(children: [
     if (confirming)
       GhostButton(onPressed: () => setState(() => confirming = false),
-          child: Text('Cancel', style: TextStyle(color: widget.color))),
+          child: Text('Cancel', style: TextStyle(color: widget.color, fontSize: 13))),
     GhostButton(
       onPressed: () {
         if (confirming) {
@@ -270,7 +275,7 @@ class _ClearUpcomingState extends State<_ClearUpcoming> {
           setState(() => confirming = true);
         }
       },
-      child: Text(confirming ? 'Clear all' : 'Clear', style: TextStyle(color: widget.color)),
+      child: Text(confirming ? 'Clear all' : 'Clear', style: TextStyle(color: widget.color, fontSize: 13)),
     ),
   ]);
 }
@@ -291,33 +296,24 @@ class _TrackTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final side = highlighted ? 54.0 : 44.0;
+    final url = track.artworkUrl;
     return GestureDetector(
       onTap: onTap,
       behavior: HitTestBehavior.opaque,
       child: Padding(
-        padding: subtitle.isEmpty ? const EdgeInsets.symmetric(vertical: 4)
-            : const EdgeInsets.all(8),
+        padding: EdgeInsets.symmetric(vertical: highlighted ? 12 : 6),
         child: Row(
           children: [
-            if (track.artworkUrl != null)
-              ClipRRect(
-                borderRadius: BorderRadius.circular(6),
-                child: CachedNetworkImage(
-                  imageUrl: track.artworkUrl!,
-                  width: 44,
-                  height: 44,
-                  fit: BoxFit.cover,
-                ),
-              )
-            else
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: scheme.muted,
-                  borderRadius: BorderRadius.circular(6),
-                ),
-              ),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(highlighted ? 9 : 6),
+              child: SizedBox.square(dimension: side, child: url == null || url.isEmpty
+                ? PlayerArtworkFallback(track)
+                : CachedNetworkImage(
+                    imageUrl: url, fit: BoxFit.cover,
+                    errorWidget: (_, __, ___) => PlayerArtworkFallback(track),
+                  )),
+            ),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -327,17 +323,25 @@ class _TrackTile extends StatelessWidget {
                     track.title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                  ).semiBold(),
+                    style: TextStyle(fontSize: highlighted ? 18 : 15,
+                      fontWeight: FontWeight.w600, letterSpacing: -.2,
+                      color: highlighted ? (OrchidStyle.isPaper(context)
+                        ? OrchidStyle.libraryAccent : OrchidStyle.musicAccent) : scheme.foreground),
+                  ),
+                  const SizedBox(height: 2),
                   Text(
                     subtitle.isEmpty ? track.artist : '${track.artist} · $subtitle',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                  ).xSmall().muted(),
+                    style: TextStyle(fontSize: 13, color: scheme.mutedForeground),
+                  ),
                 ],
               ),
             ),
             if(trackDurationLabel(track.duration)!=null) ...[
-              Text(trackDurationLabel(track.duration)!).xSmall().muted(),
+              const SizedBox(width: 6),
+              Text(trackDurationLabel(track.duration)!, style: TextStyle(
+                fontSize: 12, color: scheme.mutedForeground)),
               const SizedBox(width:8),
             ],
             if (highlighted)

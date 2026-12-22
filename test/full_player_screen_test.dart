@@ -10,6 +10,29 @@ import 'package:shadcn_flutter/shadcn_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  testWidgets('compact phones keep all three bottom actions in reach',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final player = PlayerService(addonService: AddonService());
+    addTearDown(player.dispose);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 568);
+    await tester.pumpWidget(ShadcnApp(home: FullPlayerScreen(player: player)));
+    await tester.pump();
+    for (final label in ['Lyrics', 'Audio Output', 'Queue']) {
+      final action = find.bySemanticsLabel(label);
+      expect(action.hitTestable(), findsOneWidget);
+      expect(tester.getBottomRight(action).dy, lessThanOrEqualTo(568));
+      expect(tester.getSize(action).height, greaterThanOrEqualTo(44));
+    }
+    await tester.tap(find.bySemanticsLabel('Queue'));
+    await tester.pump();
+    expect(find.byType(MobilePlaybackQueue), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('lyrics and queue switch inline without leaving the player',
       (tester) async {
     SharedPreferences.setMockInitialValues({});

@@ -14,7 +14,7 @@ import '../services/music_library.dart';
 import 'library_screen.dart';
 import 'replay_screen.dart';
 import 'radio_screen.dart';
-import 'ai_dj_screen.dart';
+import 'mix_builder_screen.dart';
 import 'all_time_top_songs_screen.dart';
 import '../widgets/mini_player_bar.dart';
 import '../widgets/mobile_music_dock.dart';
@@ -40,7 +40,7 @@ class _MusicDetailObserver extends NavigatorObserver {
  }
 }
 
-class _ShellScreenState extends State<ShellScreen>{
+class _ShellScreenState extends State<ShellScreen> with WidgetsBindingObserver{
  final _detailObserver = _MusicDetailObserver();
  bool _libraryDetail = false;
  int _libraryRootRevision = 0;
@@ -125,6 +125,7 @@ class _ShellScreenState extends State<ShellScreen>{
  int _maxPositionSeconds=0;
  @override void initState(){
   super.initState();
+  WidgetsBinding.instance.addObserver(this);
   _library.configure(_account);
   _addonService.configure(_account);
   _player=PlayerService(addonService:_addonService);
@@ -172,6 +173,15 @@ class _ShellScreenState extends State<ShellScreen>{
    _contentRevision.value++;
   }
  }
+ @override
+ void didChangeAppLifecycleState(AppLifecycleState state) {
+  if (state != AppLifecycleState.resumed || _account.loading) return;
+  if (_account.signedIn) {
+   unawaited(_account.flushPendingListens());
+  } else if (_account.hasStoredSession) {
+   unawaited(_account.retryRestore());
+  }
+ }
  void _trackChanged(){
   final failure=_player.error;
   if(failure!=null && failure!=_lastPlaybackError && mounted && _account.signedIn) {
@@ -189,6 +199,8 @@ class _ShellScreenState extends State<ShellScreen>{
            ])))));
   }
   _lastPlaybackError=failure;
+  // A selected or restored song is not a listen until audio actually starts.
+  if (_player.resolving || failure != null || !_player.player.playing) return;
   if(_trackGeneration==_player.lyricsGeneration)return;
   _trackGeneration=_player.lyricsGeneration;
   _scrobbled=false;_maxPositionSeconds=0;
@@ -210,7 +222,8 @@ class _ShellScreenState extends State<ShellScreen>{
  }
  void _positionChanged(Duration position){
   final track=_player.current;
-  if(track==null||_scrobbled||!_player.player.playing)return;
+  if(_trackGeneration!=_player.lyricsGeneration)_trackChanged();
+  if(track==null||_scrobbled||_player.resolving||_player.error!=null||!_player.player.playing)return;
   final total=_player.player.duration?.inSeconds??track.duration;
   if(total==null||total<=30)return;
   // Position cannot go backwards on a seek; require reasonable elapsed listening
@@ -238,6 +251,7 @@ class _ShellScreenState extends State<ShellScreen>{
   }
  }
  @override void dispose(){
+  WidgetsBinding.instance.removeObserver(this);
   _positionSubscription?.cancel();_player.removeListener(_trackChanged);
   _homeScroll.dispose();
   _contentRevision.dispose();
@@ -350,11 +364,11 @@ class _ShellScreenState extends State<ShellScreen>{
     crossAxisAlignment:CrossAxisAlignment.start,
     children:[
      Text(greeting,style:TextStyle(
-      color:Theme.of(context).colorScheme.mutedForeground,fontSize:12)),
+      color:Theme.of(context).colorScheme.mutedForeground,fontSize:15)),
      const SizedBox(height:5),
      Text(_account.username ?? 'Your music',
       style:TextStyle(
-        fontSize:_isDesktopLayout(context) ? 27 : 22,
+        fontSize:_isDesktopLayout(context) ? 36 : 26,letterSpacing:-1,
         fontWeight:FontWeight.w700,
         color:Theme.of(context).colorScheme.foreground)),
     ],
@@ -399,7 +413,7 @@ class _ShellScreenState extends State<ShellScreen>{
       openProfile:_openProfile,
       openPlaylist:_selectPlaylist,
       scrollController:_homeScroll,
-      openAiDj:()=>_selectTab(7),
+      openMixBuilder:()=>_selectTab(7),
       openRadio:()=>_selectTab(6),
       openTopSongs:()=>_selectTab(8),
       openReplay:()=>_selectTab(5),
@@ -449,7 +463,7 @@ class _ShellScreenState extends State<ShellScreen>{
       RadioScreen(account:_account,player:_player,addons:_addons)
      else const SizedBox.shrink(),
      if(_initializedTabs.contains(7))
-      _featurePage(AiDjScreen(account:_account),desktop)
+      _featurePage(MixBuilderScreen(player:_player,library:_library,addons:_addons),desktop)
      else const SizedBox.shrink(),
      if(_initializedTabs.contains(8))
       _featurePage(AllTimeTopSongsScreen(account:_account,player:_player,addons:_addons),desktop)
@@ -483,7 +497,7 @@ class _ShellScreenState extends State<ShellScreen>{
   if(!_account.signedIn){
    if(_account.hasStoredSession){
     return ListenableBuilder(listenable:_addonService.downloads,builder:(context,_) {
-     if(_addonService.downloads.songs.isNotEmpty){
+     if(_addonService.downloads.songs.isNotEmpty || _player.current?.sourceId == 'orchid-download'){
       return SafeArea(child:Scaffold(child:Column(children:[
        Expanded(child:ListView(padding:const EdgeInsets.all(22),children:[
         const Text('Downloaded').large().semiBold(),

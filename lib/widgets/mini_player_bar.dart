@@ -12,6 +12,7 @@ import '../services/music_library.dart';
 import 'orchid_style.dart';
 import 'queue_sheet.dart';
 import 'content_drawer.dart';
+import 'player_artwork_fallback.dart';
 
 /// Cross-platform shader-backed glass surface for the mini-player.
 class _BorderlessPlayerGlass extends StatelessWidget {
@@ -38,8 +39,9 @@ class _BorderlessPlayerGlass extends StatelessWidget {
                     : glass.GlassQuality.premium,
                 shape: glass.LiquidRoundedSuperellipse(
                   borderRadius: radius + 8),
-                settings: desktop
-                    ? OrchidStyle.desktopGlassSettings
+                settings: OrchidStyle.isPaper(context)
+                    ? OrchidStyle.libraryGlassSettings
+                    : desktop ? OrchidStyle.desktopGlassSettings
                     : OrchidStyle.glassSettings,
                 child: const SizedBox.expand(),
               ),
@@ -74,7 +76,6 @@ class MiniPlayerBar extends StatelessWidget {
         final track = player.current;
         if (track == null) return const SizedBox.shrink();
 
-        final scheme = Theme.of(context).colorScheme;
         final compact = MediaQuery.sizeOf(context).width < 610;
         final nativeIOS = !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
 
@@ -100,16 +101,14 @@ class MiniPlayerBar extends StatelessWidget {
                             width: OrchidStyle.compact(context,44),
                             height: OrchidStyle.compact(context,44),
                             fit: BoxFit.cover,
+                            errorWidget: (_, __, ___) => PlayerArtworkFallback(track),
                           ),
                         )
                       else
-                        Container(
-                          width: OrchidStyle.compact(context,44),
-                          height: OrchidStyle.compact(context,44),
-                          decoration: BoxDecoration(
-                            color: scheme.muted,
-                            borderRadius: BorderRadius.circular(6),
-                          ),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: SizedBox.square(dimension: OrchidStyle.compact(context,44),
+                            child: PlayerArtworkFallback(track)),
                         ),
                       SizedBox(width: OrchidStyle.compact(context,12)),
                       Expanded(
@@ -136,11 +135,11 @@ class MiniPlayerBar extends StatelessWidget {
                 icon: const Icon(LucideIcons.skipBack, size: 18),
               ),
               Container(
-                width: 42,
-                height: 42,
+                width: 44,
+                height: 44,
                 decoration: BoxDecoration(
-                  color: OrchidStyle.violet,
-                  borderRadius: BorderRadius.circular(13),
+                  color: Theme.of(context).colorScheme.primary,
+                  shape: BoxShape.circle,
                 ),
                 child: player.playbackLoading
                   ? const Center(child: OrchidLoadingIndicator(color: OrchidStyle.ink))
@@ -150,13 +149,13 @@ class MiniPlayerBar extends StatelessWidget {
                       onPressed: () => player.togglePlayPause(),
                       child: Icon(player.player.playing
                         ? ios.CupertinoIcons.pause_fill : ios.CupertinoIcons.play_fill,
-                        color: OrchidStyle.ink, size: 21),
+                        color: Theme.of(context).colorScheme.primaryForeground, size: 21),
                     )
                   : IconButton.ghost(
                       onPressed: () => player.togglePlayPause(),
                       icon: Icon(player.player.playing
                         ? LucideIcons.pause : LucideIcons.play,
-                        color: OrchidStyle.ink, size: 20),
+                        color: Theme.of(context).colorScheme.primaryForeground, size: 20),
                     ),
               ),
               IconButton.ghost(
@@ -248,21 +247,14 @@ class IOSMiniPlayer extends StatelessWidget {
                       child: Row(children: [
                         ClipRRect(
                           borderRadius: BorderRadius.circular(6),
-                          child: artwork != null && artwork.isNotEmpty
-                              ? CachedNetworkImage(
-                                  imageUrl: artwork,
-                                  width: 35,
-                                  height: 35,
-                                  fit: BoxFit.cover,
-                                  errorWidget: (context, url, error) =>
-                                      SizedBox.square(dimension: 35,
-                                        child: Icon(LucideIcons.music2, color: label)),
-                                )
-                              : SizedBox(
-                                  width: 35,
-                                  height: 35,
-                                  child: Icon(LucideIcons.music2, color: label),
-                                ),
+                          child: SizedBox.square(
+                            dimension: 38,
+                            child: artwork != null && artwork.isNotEmpty
+                                ? CachedNetworkImage(
+                                    imageUrl: artwork, fit: BoxFit.cover,
+                                    errorWidget: (_, __, ___) => PlayerArtworkFallback(track))
+                                : PlayerArtworkFallback(track),
+                          ),
                         ),
                         const SizedBox(width: 9),
                         Expanded(
@@ -351,6 +343,7 @@ class _ThinPlayerSlider extends StatelessWidget {
     height: 20,
     child: LayoutBuilder(
       builder: (context, bounds) {
+        final scheme = Theme.of(context).colorScheme;
         final trackWidth = bounds.maxWidth;
         final progress = value.clamp(0.0, 1.0).toDouble();
         void update(double x) {
@@ -372,7 +365,7 @@ class _ThinPlayerSlider extends StatelessWidget {
               Positioned(
                 left: 0, right: 0, top: 8, height: 4,
                 child: DecoratedBox(decoration: BoxDecoration(
-                  color: const Color(0x88665A76),
+                  color: scheme.foreground.withValues(alpha: .19),
                   borderRadius: BorderRadius.circular(2),
                 )),
               ),
@@ -381,7 +374,7 @@ class _ThinPlayerSlider extends StatelessWidget {
                   left: 0, top: 8, height: 4,
                   width: trackWidth * progress,
                   child: DecoratedBox(decoration: BoxDecoration(
-                    color: const Color(0xFFD0B6EE),
+                    color: scheme.foreground.withValues(alpha: .85),
                     borderRadius: BorderRadius.circular(2),
                   )),
                 ),
@@ -389,7 +382,7 @@ class _ThinPlayerSlider extends StatelessWidget {
                 left: (trackWidth - 12).clamp(0.0, double.infinity).toDouble() * progress,
                 top: 4, width: 12, height: 12,
                 child: DecoratedBox(decoration: BoxDecoration(
-                  color: const Color(0xFFF0E1FF),
+                  color: scheme.foreground,
                   shape: BoxShape.circle,
                   boxShadow: const [
                     BoxShadow(color: Color(0x44000000), blurRadius: 3),
@@ -404,7 +397,7 @@ class _ThinPlayerSlider extends StatelessWidget {
   );
 }
 
-/// Floating desktop player styled after Eclipse's compact transport deck.
+/// Persistent desktop player with a centered transport and seek bar.
 class DesktopPlayerBar extends StatelessWidget {
   final PlayerService player;
   final MusicLibrary library;
@@ -438,23 +431,27 @@ class DesktopPlayerBar extends StatelessWidget {
   Widget _control(
     IconData icon,
     VoidCallback? action, {
-    Color color = const Color(0xFFB4ACC4),
+    Color? color,
+    bool primary = false,
     double size = 17,
-  }) => MouseRegion(
+  }) => Builder(builder: (context) {
+    final scheme = Theme.of(context).colorScheme;
+    final enabled = action != null;
+    final foreground = enabled ? color ?? scheme.foreground : scheme.mutedForeground.withValues(alpha: .55);
+    return MouseRegion(
     cursor: action == null ? SystemMouseCursors.basic : SystemMouseCursors.click,
     child: GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: action,
-      child: SizedBox(
-        width: 31,
-        height: 31,
-        child: Center(
-          child: Icon(icon, size: size, color: action == null
-            ? const Color(0xFF61586D) : color),
-        ),
+      child: Container(
+        width: 36, height: 36,
+        decoration: primary ? BoxDecoration(shape: BoxShape.circle, color: foreground) : null,
+        child: Center(child: Icon(icon, size: size,
+          color: primary ? scheme.background : foreground)),
       ),
     ),
   );
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -463,9 +460,11 @@ class DesktopPlayerBar extends StatelessWidget {
       builder: (context, _) {
         final track = player.current;
         final active = track != null;
+        final scheme = Theme.of(context).colorScheme;
+        final accent = OrchidStyle.isPaper(context) ? OrchidStyle.libraryAccent : OrchidStyle.musicAccent;
         return LayoutBuilder(builder: (context, constraints) {
           final narrow = constraints.maxWidth < 800;
-          final sideWidth = narrow ? 150.0 : 235.0;
+          final sideWidth = narrow ? 164.0 : 235.0;
           final volumeWidth = narrow ? 40.0 : 54.0;
           return _BorderlessPlayerGlass(
             radius: 17,
@@ -484,24 +483,12 @@ class DesktopPlayerBar extends StatelessWidget {
                             child: Row(children: [
                               ClipRRect(
                                 borderRadius: BorderRadius.circular(8),
-                                child: track.artworkUrl == null
-                                  ? const SizedBox(
-                                      width: 52, height: 52,
-                                      child: ColoredBox(
-                                        color: OrchidStyle.panel,
-                                        child: Icon(LucideIcons.music2, size: 19),
-                                      ),
-                                    )
-                                  : CachedNetworkImage(
-                                      imageUrl: track.artworkUrl!,
-                                      width: 52, height: 52,
-                                      fit: BoxFit.cover,
-                                      errorWidget: (_, __, ___) =>
-                                        const SizedBox(
-                                          width: 52, height: 52,
-                                          child: Icon(LucideIcons.music2),
-                                        ),
-                                    ),
+                                child: SizedBox.square(dimension: 52,
+                                  child: track.artworkUrl == null
+                                    ? PlayerArtworkFallback(track)
+                                    : CachedNetworkImage(
+                                        imageUrl: track.artworkUrl!, fit: BoxFit.cover,
+                                        errorWidget: (_, __, ___) => PlayerArtworkFallback(track))),
                               ),
                               const SizedBox(width: 10),
                               Flexible(
@@ -513,9 +500,9 @@ class DesktopPlayerBar extends StatelessWidget {
                                 children: [
                                   Text(track.title,
                                     maxLines: 1, overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      color: Color(0xFFF9F4FF),
-                                      fontSize: 12, fontWeight: FontWeight.w600,
+                                    style: TextStyle(
+                                      color: scheme.foreground,
+                                      fontSize: 14, fontWeight: FontWeight.w600,
                                     )),
                                   const SizedBox(height: 3),
                                   MouseRegion(
@@ -532,9 +519,9 @@ class DesktopPlayerBar extends StatelessWidget {
                                       ),
                                       child: Text(track.artist,
                                         maxLines: 1, overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          color: Color(0xFFBDB1CE),
-                                          fontSize: 11,
+                                        style: TextStyle(
+                                          color: scheme.mutedForeground,
+                                          fontSize: 12,
                                         )),
                                     ),
                                   ),
@@ -546,9 +533,9 @@ class DesktopPlayerBar extends StatelessWidget {
                                         player.qualityLabel!,
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          color: Color(0xFFCDB0EC),
-                                          fontSize: 9,
+                                        style: TextStyle(
+                                          color: scheme.mutedForeground,
+                                          fontSize: 10,
                                           fontWeight: FontWeight.w600,
                                         ),
                                       ),
@@ -575,11 +562,9 @@ class DesktopPlayerBar extends StatelessWidget {
                                       child: SizedBox(
                                         width: 27, height: 52,
                                         child: Center(child: Icon(
-                                          LucideIcons.heart,
+                                          liked ? ios.CupertinoIcons.star_fill : ios.CupertinoIcons.star,
                                           size: 16,
-                                          color: liked
-                                            ? const Color(0xFFF0A0CB)
-                                            : const Color(0xFFA79AB9),
+                                          color: liked ? accent : scheme.mutedForeground,
                                         )),
                                       ),
                                     ),
@@ -588,11 +573,11 @@ class DesktopPlayerBar extends StatelessWidget {
                               ),
                             ]),
                           )
-                        : const Align(
+                        : Align(
                             alignment: Alignment.centerLeft,
                             child: Text('Nothing playing',
                               style: TextStyle(
-                                color: Color(0xFFA9A0B9), fontSize: 12,
+                                color: scheme.mutedForeground, fontSize: 13,
                               )),
                           ),
                     ),
@@ -602,35 +587,34 @@ class DesktopPlayerBar extends StatelessWidget {
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           SizedBox(
-                            height: 33,
+                            height: 38,
                             child: Row(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
                                 _control(LucideIcons.shuffle,
                                   active ? player.toggleShuffle : null,
                                   color: player.shuffleEnabled
-                                    ? OrchidStyle.lilac
-                                    : const Color(0xFFAAA3B9),
+                                    ? accent : scheme.mutedForeground,
                                   size: 15),
-                                _control(LucideIcons.skipBack,
+                                _control(ios.CupertinoIcons.backward_fill,
                                   active ? player.playPrevious : null),
                                 if (player.playbackLoading)
                                   const SizedBox(width: 40, child: Center(child: OrchidLoadingIndicator()))
                                 else _control(
                                   player.player.playing
-                                    ? LucideIcons.pause
-                                    : LucideIcons.play,
+                                    ? ios.CupertinoIcons.pause_fill
+                                    : ios.CupertinoIcons.play_fill,
                                   active ? player.togglePlayPause : null,
-                                  color: const Color(0xFFF7F1FF), size: 22,
+                                  primary: true, size: 19,
                                 ),
-                                _control(LucideIcons.skipForward,
+                                _control(ios.CupertinoIcons.forward_fill,
                                   active && player.hasNext
                                     ? player.playNext : null),
-                                _control(LucideIcons.repeat,
+                                _control(player.repeatMode == OrchidRepeatMode.one
+                                    ? LucideIcons.repeat1 : LucideIcons.repeat,
                                   active ? player.cycleRepeatMode : null,
                                   color: player.repeatMode != OrchidRepeatMode.off
-                                    ? OrchidStyle.lilac
-                                    : const Color(0xFFAAA3B9),
+                                    ? accent : scheme.mutedForeground,
                                   size: 15),
                               ],
                             ),
@@ -663,9 +647,9 @@ class DesktopPlayerBar extends StatelessWidget {
                                         child: Text(
                                           _time(Duration(milliseconds: elapsed)),
                                           textAlign: TextAlign.right,
-                                          style: const TextStyle(
-                                            color: Color(0xFF968DA7),
-                                            fontSize: 10,
+                                          style: TextStyle(
+                                            color: scheme.mutedForeground,
+                                            fontSize: 11,
                                           ),
                                         ),
                                       ),
@@ -684,9 +668,9 @@ class DesktopPlayerBar extends StatelessWidget {
                                         width: 34,
                                         child: Text(
                                           total > 0 ? _time(duration) : '0:00',
-                                          style: const TextStyle(
-                                            color: Color(0xFF968DA7),
-                                            fontSize: 10,
+                                          style: TextStyle(
+                                            color: scheme.mutedForeground,
+                                            fontSize: 11,
                                           ),
                                         ),
                                       ),
@@ -705,15 +689,15 @@ class DesktopPlayerBar extends StatelessWidget {
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.end,
                         children: [
-                          const Icon(LucideIcons.volume2,
-                            color: Color(0xFFB9AFCB), size: 15),
+                          Icon(LucideIcons.volume2,
+                            color: scheme.mutedForeground, size: 16),
                           const SizedBox(width: 7),
                           _ThinPlayerSlider(
                             width: volumeWidth,
                             value: player.volume,
                             onChanged: player.setVolume,
                           ),
-                          const SizedBox(width: 16),
+                          const SizedBox(width: 12),
                           _control(
                             LucideIcons.listMusic,
                             active ? () => showQueueSheet(context, player) : null,
