@@ -18,6 +18,7 @@ import '../widgets/artist_artwork.dart';
 import '../widgets/apple_cover.dart';
 import '../widgets/song_context_menu.dart';
 import '../widgets/recommendation_shelf.dart';
+import '../widgets/top_pick_card.dart';
 
 class OrchidHomeScreen extends StatefulWidget {
   final Widget header;
@@ -423,34 +424,47 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
       });
   }
 
-  Widget _dailyMixCards() => LayoutBuilder(builder: (context, box) {
+  /// Playable mixes first, then albums the listener keeps returning to.
+  Widget _topPicks() {
     const titles = ['Favorites Mix', 'Similar Sounds', 'Discover'];
-    final mixes = _homeMixes.take(titles.length).indexed
-        .where((entry) => entry.$2.isNotEmpty).toList();
-    final inset = _inset;
-    final space = box.maxWidth - inset * 2;
-    final width = _desktop
-        ? ((space - 12 * (mixes.length - 1)) / mixes.length).clamp(280.0, 458.0)
-        : (space - (mixes.length > 1 ? 28 : 0)).clamp(245.0, 398.0);
+    const captions = ['Made for You', 'More to Love', 'Something New'];
+    final width = _desktop ? 232.0
+        : (MediaQuery.sizeOf(context).width * .62).clamp(200.0, 260.0);
+    final cards = <Widget>[
+      for (final (index, songs) in _homeMixes.take(titles.length).indexed)
+        if (songs.isNotEmpty)
+          TopPickCard(
+            caption: captions[index], title: titles[index], plays: true,
+            subtitle: songs.map((song) => song.artist).toSet().take(3).join(', '),
+            cover: _songCover(songs.first, width), width: width,
+            onTap: () => _playHomeMix(songs),
+          ),
+      for (final album in _items('albums').take(5))
+        TopPickCard(
+          caption: 'Listen Again',
+          title: album['name']?.toString() ?? 'Unknown',
+          subtitle: album['artist']?.toString() ?? '',
+          cover: AppleCover(
+            artist: album['artist']?.toString() ?? '',
+            name: album['name']?.toString() ?? '', isAlbum: true,
+            placeholder: sleeveFallback(album['artist']?.toString() ?? '',
+              album['name']?.toString() ?? ''),
+            fallbackUrl: album['image']?.toString(), size: width, radius: 0),
+          width: width,
+          onTap: () => _showMusicDetail(album, isAlbum: true),
+        ),
+    ];
     return SizedBox(
-      height: (width * .61).clamp(186.0, 238.0),
+      height: TopPickCard.heightFor(width),
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
-        padding: EdgeInsets.symmetric(horizontal: inset),
-        itemCount: mixes.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 12),
-        itemBuilder: (context, i) {
-          final (index, songs) = mixes[i];
-          final artists = songs.map((song) => song.artist).toSet().take(3).join(', ');
-          return SizedBox(width: width, child: BrowseSpotlight(
-            title: titles[index], subtitle: artists, mix: true,
-            cover: _songCover(songs.first, width),
-            onTap: () => _playHomeMix(songs),
-          ));
-        },
+        padding: EdgeInsets.symmetric(horizontal: _inset),
+        itemCount: cards.length,
+        separatorBuilder: (_, __) => SizedBox(width: _desktop ? 20 : 12),
+        itemBuilder: (_, index) => cards[index],
       ),
     );
-  });
+  }
 
   Widget _personalActions() {
     final actions = [
@@ -564,7 +578,7 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
         children: [
           for (final track in tracks) ...[
             _recentRow(track),
-            const SizedBox(width: 10),
+            SizedBox(width: _desktop ? 20 : 12),
           ],
         ],
       ),
@@ -634,7 +648,7 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
         children: [
           for (final item in items) ...[
             _topCard(item, isAlbum: albums),
-            SizedBox(width: _desktop ? 10 : 16),
+            SizedBox(width: _desktop ? 20 : 16),
           ],
         ],
       ),
@@ -662,9 +676,10 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
         _desktop ? 120 : OrchidStyle.iosDockClearance(context)),
       children: [
         _homeInset(widget.header),
-        if (_homeMixes.take(3).any((mix) => mix.isNotEmpty)) ...[
+        if (_homeMixes.take(3).any((mix) => mix.isNotEmpty) ||
+            _items('albums').isNotEmpty) ...[
           _homeInset(_desktopSection('Top Picks for You')),
-          _dailyMixCards(),
+          _topPicks(),
           gap,
         ],
         if (recent.isNotEmpty) ...[

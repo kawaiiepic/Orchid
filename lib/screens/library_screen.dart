@@ -125,6 +125,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
     _queryController.clear();
   }
 
+  bool get _albumView => _view == 'Albums' || _view == 'Recently Added';
+
   bool get _compact => widget.location != null || OrchidStyle.iosDockClearance(context)>0;
 
   Future<void> _openMobileSection(String section, {String? playlist, String? folder,
@@ -1062,8 +1064,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
           song.album!.toLowerCase().contains(query) ||
           song.artist.toLowerCase().contains(query) ||
           entry.value.any((track) => track.title.toLowerCase().contains(query));
-    }).toList()
-      ..sort((a, b) {
+    }).toList();
+    // Library songs are stored newest first, so this view keeps their order.
+    if (_view != 'Recently Added') {
+      entries.sort((a, b) {
         final first = a.value.first;
         final second = b.value.first;
         final compare = first.album!.toLowerCase().compareTo(
@@ -1071,6 +1075,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
         return compare != 0 ? compare :
           first.artist.toLowerCase().compareTo(second.artist.toLowerCase());
       });
+    }
 
     if (entries.isEmpty) {
       return LibraryEmptyState(
@@ -1853,7 +1858,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
           widget.header,
           if (!showingPlaylists) ...[
             if (activeAlbumSongs != null &&
-                (_view == 'Albums' || _view == 'Artists' &&
+                (_albumView || _view == 'Artists' &&
                     activeArtist != null)) ...[
               _savedAlbumDetail(activeAlbumSongs),
             ] else if (_view == 'Artists' && activeArtist != null) ...[
@@ -1864,7 +1869,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
               if (_view != 'Downloaded') ...[
                 Text(switch (_view) {
                     'Artists' => '${widget.library.savedArtists.length} followed artists',
-                    'Albums' => '${albums.length} saved albums',
+                    'Albums' || 'Recently Added' => '${albums.length} saved albums',
                     _ => '${widget.library.librarySongs.length} saved songs',
                   }).small().muted(),
                 const SizedBox(height: 18),
@@ -1875,7 +1880,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 DownloadList(player: widget.player, query: _queryController.text)
               else if (_view == 'Artists')
                 _savedArtistsGrid()
-              else if (_view == 'Albums')
+              else if (_albumView)
                 _albumsGrid(albums)
               else
                 _songList(widget.library.librarySongs),

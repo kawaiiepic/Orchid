@@ -42,6 +42,7 @@ class DesktopSidebar extends StatelessWidget {
   });
 
   static const _sections = [
+    ('Recently Added', CupertinoIcons.clock),
     ('Artists', CupertinoIcons.music_mic),
     ('Albums', CupertinoIcons.square_stack),
     ('Songs', CupertinoIcons.music_note),
@@ -89,11 +90,12 @@ class DesktopSidebar extends StatelessWidget {
                   for (final (label, icon) in _sections)
                     _SidebarItem(label, icon, () => onLibrarySection(label),
                         selected: selectedTab == 2 && librarySection == label),
-                  _SidebarItem('Replay', CupertinoIcons.time, onReplay,
+                  _SidebarItem('Replay', CupertinoIcons.arrow_counterclockwise, onReplay,
                       selected: selectedTab == 5),
                   _heading(context, 'Playlists'),
                   _SidebarItem('All Playlists',
                       CupertinoIcons.square_grid_3x2, onPlaylists,
+                      tinted: false,
                       selected: selectedTab == 4 && selectedPlaylistId == null),
                   _SidebarItem('Favorite Songs', CupertinoIcons.star,
                       () => onPlaylistSelected('favorites'),
@@ -107,6 +109,7 @@ class DesktopSidebar extends StatelessWidget {
                             playlist.name,
                             CupertinoIcons.music_note_list,
                             () => onPlaylistSelected(playlist.id),
+                            tinted: false,
                             selected: selectedTab == 4 &&
                                 selectedPlaylistId == playlist.id),
                     ]),
@@ -182,11 +185,12 @@ class DesktopSidebar extends StatelessWidget {
 
 class _SidebarItem extends StatefulWidget {
   const _SidebarItem(this.label, this.icon, this.onTap,
-      {this.selected = false});
+      {this.selected = false, this.tinted = true});
   final String label;
   final IconData icon;
   final VoidCallback onTap;
   final bool selected;
+  final bool tinted;
 
   @override
   State<_SidebarItem> createState() => _SidebarItemState();
@@ -224,7 +228,11 @@ class _SidebarItemState extends State<_SidebarItem> {
             child: Row(children: [
               SizedBox(
                   width: 22,
-                  child: Icon(widget.icon, size: 18, color: scheme.primary)),
+                  child: Icon(widget.icon,
+                      size: 18,
+                      color: widget.tinted
+                          ? scheme.primary
+                          : scheme.mutedForeground)),
               const SizedBox(width: 9),
               Expanded(
                 child: Text(widget.label,

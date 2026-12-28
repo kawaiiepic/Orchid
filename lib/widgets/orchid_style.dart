@@ -259,7 +259,7 @@ class OrchidSectionHeader extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(title, style: TextStyle(
-              fontSize: titleSize ?? (compact ? 24 : 25),
+              fontSize: titleSize ?? (compact ? 24 : 20.5),
               letterSpacing: -.55,
               fontWeight: FontWeight.w700,
               color: Theme.of(context).colorScheme.foreground,

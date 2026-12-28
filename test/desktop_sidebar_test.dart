@@ -85,6 +85,10 @@ void main() {
     await t.tap(albums);
     await t.pumpAndSettle();
     expect(find.text('1 saved albums'), findsOneWidget);
+
+    await t.tap(find.text('Recently Added'));
+    await t.pumpAndSettle();
+    expect(find.text('Tides'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
   }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
 }

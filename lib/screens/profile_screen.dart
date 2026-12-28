@@ -34,7 +34,7 @@ class ProfileAvatar extends StatelessWidget {
             gradient: const LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: [Color(0xFFBB91FB), Color(0xFF6A48C0)]),
+                colors: [Color(0xFFB4B4BA), Color(0xFF7C7C84)]),
             border: Border.all(width: 1.5, color: const Color(0xABFFFFFF))),
         child: ClipOval(
             child: image == null

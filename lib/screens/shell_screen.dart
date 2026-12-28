@@ -88,7 +88,7 @@ class _ShellScreenState extends State<ShellScreen> with WidgetsBindingObserver{
   return false;
  }
  String? _selectedPlaylistId;
- String _librarySection='Songs';
+ String _librarySection='Recently Added';
  void _selectLibrarySection(String section) {
   _librarySection=section;
   _libraryRequest++;
@@ -393,9 +393,20 @@ class _ShellScreenState extends State<ShellScreen> with WidgetsBindingObserver{
         ),
        );
  }
- Widget _desktopHomeTitle()=>const Padding(
-  padding:EdgeInsets.only(bottom:20),
-  child:Text('Home',style:OrchidStyle.heading),
+ Widget _desktopHomeTitle()=>Padding(
+  padding:const EdgeInsets.only(bottom:20),
+  child:Row(children:[
+   const Expanded(child:Text('Home',style:OrchidStyle.heading)),
+   MouseRegion(
+    cursor:SystemMouseCursors.click,
+    child:GestureDetector(
+     behavior:HitTestBehavior.opaque,
+     onTap:_openSettings,
+     child:Semantics(button:true,label:'Account settings',
+      child:ProfileAvatar(account:_account,size:36)),
+    ),
+   ),
+  ]),
  );
  Widget _mobileHomeHeader()=>Column(
   crossAxisAlignment:CrossAxisAlignment.start,
@@ -599,7 +610,7 @@ class _ShellScreenState extends State<ShellScreen> with WidgetsBindingObserver{
             child:Center(
               heightFactor:1,
               child:ConstrainedBox(
-                constraints:const BoxConstraints(maxWidth:940),
+                constraints:const BoxConstraints(maxWidth:700),
                 child:DesktopPlayerBar(player:_player,library:_library,addons:_addons),
               ),
             ),

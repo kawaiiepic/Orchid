@@ -532,7 +532,7 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
                                                 ? CupertinoIcons.pause_fill
                                                 : CupertinoIcons.play_fill,
                                             widget.player.togglePlayPause,
-                                            36, widget.player.player.playing ? 'Pause' : 'Play', primary: true),
+                                            50, widget.player.player.playing ? 'Pause' : 'Play', primary: true),
                                       _mobileTransport(
                                           CupertinoIcons.forward_fill,
                                           widget.player.hasNext
@@ -653,17 +653,16 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
           width: primary ? 74 : size + 28,
           height: 74,
           child: Center(child: primary
-              ? PlayerGlass(radius: 35, child: SizedBox.square(
-                  dimension: 70, child: Center(child: Padding(
-                    padding: EdgeInsets.only(left: icon == CupertinoIcons.play_fill ? 4 : 0),
-                    child: glyph))))
+              ? Padding(
+                  padding: EdgeInsets.only(left: icon == CupertinoIcons.play_fill ? 4 : 0),
+                  child: glyph)
               : glyph),
         ),
       ),
     );
   }
 
-  Widget _playerActions() => PlayerGlass(child: Row(children: [
+  Widget _playerActions() => Row(children: [
     _playerAction(LucideIcons.messageSquareQuote, 'Lyrics', () => setState(() {
       _mobileLyrics = !_mobileLyrics;
       _mobileQueue = false;
@@ -675,7 +674,7 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
       _mobileQueue = !_mobileQueue;
       _mobileLyrics = false;
     }), selected: _mobileQueue),
-  ]));
+  ]);
 
   Widget _playerAction(IconData icon, String label, VoidCallback action,
       {bool? selected}) {
