@@ -206,7 +206,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             value: value,
             activeColor: OrchidStyle.isPaper(context)
                 ? OrchidStyle.libraryAccent
-                : OrchidStyle.violet,
+                : OrchidStyle.accent,
             onChanged: onChanged,
           ),
         ],
@@ -243,7 +243,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             divisions: divisions,
             activeColor: OrchidStyle.isPaper(context)
                 ? OrchidStyle.libraryAccent
-                : OrchidStyle.violet,
+                : OrchidStyle.accent,
             onChanged: onChanged,
           ),
         ],
@@ -813,7 +813,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                       horizontal: 12),
                                   decoration: BoxDecoration(
                                     color: currentSection == i
-                                        ? OrchidStyle.violet
+                                        ? OrchidStyle.accent
                                             .withValues(alpha: 0.16)
                                         : const Color(0x00000000),
                                     borderRadius: BorderRadius.circular(8),

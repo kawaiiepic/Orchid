@@ -49,7 +49,7 @@ class _OrchidHoverSurfaceState extends State<OrchidHoverSurface> {
       duration: const Duration(milliseconds: 160),
       curve: Curves.easeOutCubic,
       decoration: BoxDecoration(
-        color: _hovered ? const Color(0x66332940) : const Color(0x00000000),
+        color: _hovered ? const Color(0x1F8E8E93) : const Color(0x00000000),
         borderRadius: BorderRadius.circular(widget.radius),
       ),
       child: widget.child,

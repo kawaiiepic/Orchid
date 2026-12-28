@@ -3,7 +3,7 @@ import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 import 'orchid_style.dart';
 
-/// Flat translucent controls with a fine edge for contrast over artwork.
+/// Lit translucent controls with a fine edge for contrast over any content.
 class PlayerGlass extends StatelessWidget {
   const PlayerGlass({
     super.key,
@@ -31,6 +31,7 @@ class PlayerGlass extends StatelessWidget {
         ),
       );
     }
+    final light = settings == OrchidStyle.libraryGlassSettings;
     return glass.GlassContainer(
       useOwnLayer: true,
       quality: quality,
@@ -41,7 +42,10 @@ class PlayerGlass extends StatelessWidget {
         decoration: BoxDecoration(
           color: const Color(0x1FFFFFFF),
           borderRadius: corners,
-          border: Border.all(width: .7, color: const Color(0x30FFFFFF)),
+          border: Border.all(
+              width: .7,
+              color:
+                  light ? const Color(0x1F000000) : const Color(0x30FFFFFF)),
         ),
         child: child,
       ),

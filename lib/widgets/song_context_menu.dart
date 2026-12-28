@@ -330,7 +330,7 @@ class _SongActionPanelState extends State<_SongActionPanel> {
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
         child: Row(children: [
-          Icon(icon, size: 17, color: OrchidStyle.lilac),
+          Icon(icon, size: 17, color: OrchidStyle.accentSoft),
           const SizedBox(width: 12),
           Expanded(child: Text(label).small()),
         ]),

@@ -17,7 +17,6 @@ import '../widgets/orchid_style.dart';
 import '../widgets/artist_artwork.dart';
 import '../widgets/apple_cover.dart';
 import '../widgets/song_context_menu.dart';
-import '../widgets/track_duration.dart';
 import '../widgets/recommendation_shelf.dart';
 
 class OrchidHomeScreen extends StatefulWidget {
@@ -269,7 +268,7 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
       child: Column(crossAxisAlignment: centered
           ? CrossAxisAlignment.center : CrossAxisAlignment.start, children: [
         ClipRRect(
-          borderRadius: BorderRadius.circular(centered ? size : 13),
+          borderRadius: BorderRadius.circular(centered ? size : 10),
           child: SizedBox.square(dimension: centered ? size * .84 : size,
             child: Stack(fit: StackFit.expand, children: [
               artwork,
@@ -284,11 +283,11 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
         Row(children: [
           Expanded(child: Text(title, textAlign: centered ? TextAlign.center : TextAlign.start,
             maxLines: 1, overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16))),
+            style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 15))),
           if (status != null) status,
         ]),
         Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis,
-          style: TextStyle(color: Theme.of(context).colorScheme.mutedForeground, fontSize: 14)),
+          style: TextStyle(color: Theme.of(context).colorScheme.mutedForeground, fontSize: 13.5)),
       ]),
     ));
   }
@@ -353,7 +352,7 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
           );
         }
         final items = <Widget>[
-          shortcut('favorites', 'Favorites',
+          shortcut('favorites', 'Favorite Songs',
             '${widget.library.favorites.length} songs',
             widget.library.favorites.firstOrNull),
           for (final p in playlists.take(8))
@@ -381,7 +380,7 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
           _homeInset(const OrchidSectionHeader(title: 'Pinned Playlists')),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
-          padding: EdgeInsets.symmetric(horizontal: _desktop ? 0 : 16),
+          padding: EdgeInsets.symmetric(horizontal: _inset),
             child: Row(
               children: [
                 for (final playlist in playlists) ...[
@@ -428,7 +427,7 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
     const titles = ['Favorites Mix', 'Similar Sounds', 'Discover'];
     final mixes = _homeMixes.take(titles.length).indexed
         .where((entry) => entry.$2.isNotEmpty).toList();
-    final inset = _desktop ? 0.0 : 16.0;
+    final inset = _inset;
     final space = box.maxWidth - inset * 2;
     final width = _desktop
         ? ((space - 12 * (mixes.length - 1)) / mixes.length).clamp(280.0, 458.0)
@@ -560,7 +559,7 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
   Widget _recentCards(List<Map<String, dynamic>> tracks) {
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
-          padding: EdgeInsets.symmetric(horizontal: _desktop ? 0 : 16),
+          padding: EdgeInsets.symmetric(horizontal: _inset),
       child: Row(
         children: [
           for (final track in tracks) ...[
@@ -568,121 +567,6 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
             const SizedBox(width: 10),
           ],
         ],
-      ),
-    );
-  }
-
-  /// Dense desktop track rows, keeping the iOS artwork shelf unchanged.
-  Widget _desktopSongList(List<Map<String, dynamic>> tracks) {
-    if (!_desktop) return _recentCards(tracks.take(12).toList());
-    final visible = tracks.take(12).toList();
-    // Show two equally sized song columns on desktop, with reading order
-    // moving left to right. Each cell retains its own context menu and play.
-    return Column(
-      children: [
-        for (var index = 0; index < visible.length; index += 2) ...[
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(child: _desktopSongRow(visible[index], index)),
-              const SizedBox(width: 40),
-              Expanded(
-                child: index + 1 < visible.length
-                    ? _desktopSongRow(visible[index + 1], index + 1)
-                    : const SizedBox.shrink(),
-              ),
-            ],
-          ),
-          if (index + 2 < visible.length)
-            const SizedBox(height: 4),
-        ],
-      ],
-    );
-  }
-
-  Widget _desktopSongRow(Map<String, dynamic> track, int index) {
-    final title = track['title']?.toString() ?? 'Unknown track';
-    final artist = track['artist']?.toString() ?? 'Unknown artist';
-    final album = track['album']?.toString();
-    final image = track['image']?.toString();
-    final seconds = track['duration'] is num
-        ? (track['duration'] as num).toInt()
-        : int.tryParse(track['duration']?.toString() ?? '');
-    final duration = trackDurationLabel(seconds);
-    final song = TrackResult(
-      id: '${artist.toLowerCase()}|${title.toLowerCase()}',
-      title: title,
-      artist: artist,
-      album: album,
-      artworkUrl: image,
-      duration: seconds,
-      sourceId: 'orchid-history',
-      sourceName: 'Orchid History',
-    );
-    return SongContextMenu(
-      track: song,
-      player: widget.player,
-      library: widget.library, addonService: widget.addonService, addons: widget.addons,
-      showMenuButton: true,
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () {
-            widget.player.setAddons(widget.addons);
-            widget.player.playTrack(song).catchError((Object error) {
-              debugPrint('[Orchid] Song playback failed: $error');
-            });
-          },
-          child: OrchidHoverSurface(
-            child: Container(
-              height: 60,
-            padding: const EdgeInsets.fromLTRB(5, 0, 45, 0),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Row(children: [
-              SizedBox(
-                width: 24,
-                child: Text('${index + 1}',
-                  style: TextStyle(color: Theme.of(context).colorScheme.mutedForeground,
-                    fontSize: 12)),
-              ),
-              DownloadCover.track(widget.addonService.downloads, song,
-                size: 44, radius: 6,
-                fallback: AppleCover(artist: artist, name: title, album: album,
-            placeholder: sleeveFallback(artist, title, album),
-                  fallbackUrl: image, size: 44, radius: 6),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                flex: 4,
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: Theme.of(context).colorScheme.foreground,
-                        fontWeight: FontWeight.w600, fontSize: 15)),
-                    const SizedBox(height: 3),
-                    Text(artist, maxLines: 1, overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: Theme.of(context).colorScheme.mutedForeground,
-                        fontSize: 13)),
-                  ],
-                ),
-              ),
-              DownloadStatus.track(widget.addonService.downloads, song),
-              const SizedBox(width: 8),
-              SizedBox(
-                width: 40,
-                child: Text(duration ?? '—', textAlign: TextAlign.end,
-                  style: TextStyle(
-                    fontSize: 11, color: Theme.of(context).colorScheme.mutedForeground)),
-              ),
-              ]),
-            ),
-          ),
-        ),
       ),
     );
   }
@@ -744,7 +628,7 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
     }
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
-          padding: EdgeInsets.symmetric(horizontal: _desktop ? 0 : 16),
+          padding: EdgeInsets.symmetric(horizontal: _inset),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -757,12 +641,13 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
     );
   }
 
-  Widget _homeInset(Widget child) => _desktop
-      ? child
-      : Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: child,
-        );
+  /// Shelves scroll to the window edge; everything else lines up with them.
+  double get _inset => _desktop ? 28 : 16;
+
+  Widget _homeInset(Widget child) => Padding(
+        padding: EdgeInsets.symmetric(horizontal: _inset),
+        child: child,
+      );
 
   Widget _desktopSection(String title, {String? subtitle}) =>
       OrchidSectionHeader(title: title, subtitle: subtitle);
@@ -773,17 +658,18 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
     return BrowseRefreshList(
       onRefresh: _refresh,
       controller: widget.scrollController,
-      padding: EdgeInsets.fromLTRB(_desktop ? 28 : 0,
-        _desktop ? 28 : 12, _desktop ? 30 : 0,
+      padding: EdgeInsets.fromLTRB(0, _desktop ? 28 : 12, 0,
         _desktop ? 120 : OrchidStyle.iosDockClearance(context)),
       children: [
         _homeInset(widget.header),
-        _homeInset(_desktopShortcuts()),
-        _pinnedPlaylists(),
-        gap,
         if (_homeMixes.take(3).any((mix) => mix.isNotEmpty)) ...[
-          _homeInset(_desktopSection('Daily Mixes')),
+          _homeInset(_desktopSection('Top Picks for You')),
           _dailyMixCards(),
+          gap,
+        ],
+        if (recent.isNotEmpty) ...[
+          _homeInset(_desktopSection('Recently Played')),
+          _recentCards(recent.take(20).toList()),
           gap,
         ],
         _homeInset(_desktopSection('Made For You')),
@@ -801,11 +687,13 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
             mixes: _homeMixes,
             loading: _loading,
           )),
-          gap,
         ],
-        if (recent.isNotEmpty) ...[
-          _homeInset(_desktopSection('Recently Played')),
-          _desktopSongList(recent),
+        _pinnedPlaylists(),
+        gap,
+        // The desktop sidebar already lists every playlist.
+        if (!_desktop) ...[
+          _homeInset(_desktopSection('Playlists')),
+          _homeInset(_desktopShortcuts()),
           gap,
         ],
         if (_items('featuredAlbums').isNotEmpty) ...[

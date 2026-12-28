@@ -73,22 +73,22 @@ abstract final class OrchidStyle {
     return dock == 0 ? 98 : dock;
   }
 
-  // A single orchid accent across account, navigation and playback.
-  static const violet = Color(0xFFB598FF);
-  static const lilac = Color(0xFFDAC9FF);
+  // A single red accent across account, navigation and playback.
+  static const accent = Color(0xFFFA4B60);
+  static const accentSoft = Color(0xFFFF8593);
   static const pink = Color(0xFFF1A5DF);
-  static const ink = Color(0xFF101013);
-  static const panel = Color(0xFF1D1C21);
-  static const panelLight = Color(0xFF29282F);
+  static const ink = Color(0xFF161617);
+  static const panel = Color(0xFF232325);
+  static const panelLight = Color(0xFF303033);
 
   static final colorScheme = ColorSchemes.darkGray.blue.copyWith(
     background: () => ink,
     foreground: () => musicText,
-    primary: () => violet,
-    primaryForeground: () => const Color(0xFF211337),
+    primary: () => accent,
+    primaryForeground: () => const Color(0xFFFFFFFF),
     mutedForeground: () => musicSecondary,
     muted: () => panelLight,
-    ring: () => violet,
+    ring: () => accent,
     card: () => panel,
     popover: () => panelLight,
   );
@@ -116,14 +116,14 @@ abstract final class OrchidStyle {
   );
   static const libraryLabel = Color(0xFF111114);
   static const librarySecondary = Color(0xFF64646C);
-  static const libraryAccent = Color(0xFF7734CC);
+  static const libraryAccent = Color(0xFFE0203C);
   static bool get isIOS => !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
   static bool liquid(BuildContext context) =>
       isIOS && !MediaQuery.highContrastOf(context);
 
   // A flat tint supplies contrast without a shadow or a simulated bevel.
   static const actionGlass = glass.LiquidGlassSettings(
-    glassColor: Color(0xF16A2BCD), blur: 12, thickness: 4,
+    glassColor: Color(0xF1E0203C), blur: 12, thickness: 4,
     lightIntensity: 0, ambientStrength: 0, ambientRim: 0, fresnelStrength: 0,
     glowIntensity: 0, rimLight: 0, rimShade: 0, shadowElevation: 0,
     chromaticAberration: 0, refractiveIndex: 1.01,
@@ -134,58 +134,39 @@ abstract final class OrchidStyle {
   );
 
   static const libraryGlassSettings = glass.LiquidGlassSettings(
-    glassColor: Color(0xB8F7F7F9), blur: 14, thickness: 6,
-    lightIntensity: 0, ambientStrength: 0, ambientRim: 0, fresnelStrength: 0,
-    glowIntensity: 0, rimLight: 0, rimShade: 0, shadowElevation: 0,
-    chromaticAberration: 0, refractiveIndex: 1.015,
+    glassColor: Color(0x9EF9F9FB), blur: 10, thickness: 18,
+    refractiveIndex: 1.12, saturation: 1.35, chromaticAberration: .006,
+    lightIntensity: .55, ambientStrength: .08, fresnelStrength: .6,
+    glowIntensity: .35, shadowElevation: .6,
   );
 
   static const musicText = Color(0xFFFAFAFC);
   static const musicSecondary = Color(0xFFB4B4BD);
-  static const musicAccent = Color(0xFFC4A5FF);
+  static const musicAccent = Color(0xFFFA4B60);
   static const musicDivider = Color(0x24FFFFFF);
 
   static const musicGlassSettings = glass.LiquidGlassSettings(
-    glassColor: Color(0x802D2D34), blur: 14, thickness: 6,
-    lightIntensity: 0, ambientStrength: 0, ambientRim: 0, fresnelStrength: 0,
-    glowIntensity: 0, rimLight: 0, rimShade: 0, shadowElevation: 0,
-    chromaticAberration: 0, refractiveIndex: 1.015,
+    glassColor: Color(0x6E2A2A2D), blur: 10, thickness: 18,
+    refractiveIndex: 1.12, saturation: 1.35, chromaticAberration: .006,
+    lightIntensity: .5, ambientStrength: .08, fresnelStrength: .55,
+    glowIntensity: .35, shadowElevation: .5,
   );
 
   /// Shared neutral glass material for Orchid's floating chrome.
   static const glassSettings = glass.LiquidGlassSettings(
-    glassColor: Color(0x5529282F),
-    blur: 12,
-    thickness: 24,
-    chromaticAberration: 0.012,
-    // Keep refraction and tint, but remove the bright specular perimeter.
-    lightIntensity: 0,
-    ambientStrength: 0,
-    ambientRim: 0,
-    fresnelStrength: 0,
-    glowIntensity: 0,
-    rimLight: 0,
-    rimShade: 0,
-    shadowElevation: 0,
+    glassColor: Color(0x33303033), blur: 9, thickness: 22,
+    refractiveIndex: 1.15, saturation: 1.3, chromaticAberration: .01,
+    lightIntensity: .5, ambientStrength: .08, fresnelStrength: .55,
+    glowIntensity: .35, shadowElevation: 0,
   );
 
   /// Reduced-distortion material for Linux/Windows glass chrome.
   /// Keep the background frosted while minimizing pixelated refraction.
   static const desktopGlassSettings = glass.LiquidGlassSettings(
-    glassColor: Color(0x8429282F),
-    blur: 7,
-    thickness: 9,
-    refractiveIndex: 1.015,
-    chromaticAberration: 0,
-    saturation: 1,
-    lightIntensity: 0,
-    ambientStrength: 0,
-    ambientRim: 0,
-    fresnelStrength: 0,
-    glowIntensity: 0,
-    rimLight: 0,
-    rimShade: 0,
-    shadowElevation: 0,
+    glassColor: Color(0x8C2A2A2D), blur: 12, thickness: 16,
+    refractiveIndex: 1.1, saturation: 1.3, chromaticAberration: 0,
+    lightIntensity: .42, ambientStrength: .08, fresnelStrength: .45,
+    glowIntensity: .35, shadowElevation: .5,
   );
 
   static BoxDecoration panelDecoration(BuildContext context, {double radius = 22}) =>
@@ -200,9 +181,9 @@ abstract final class OrchidStyle {
         gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xFF432965), panelLight, panel],
+          colors: [Color(0xFF5A1F2A), panelLight, panel],
         ),
-        border: Border.all(color: violet.withValues(alpha: 0.26)),
+        border: Border.all(color: accent.withValues(alpha: 0.26)),
       );
 }
 
@@ -334,37 +315,24 @@ class OrchidGlassPanel extends StatelessWidget {
       );
     }
     if (transparentOnDesktop && desktop) return child;
+    if (desktop && desktopLiquidGlass && !MediaQuery.highContrastOf(context)) {
+      return glass.GlassContainer(
+        useOwnLayer: true,
+        quality: glass.GlassQuality.standard,
+        clipBehavior: Clip.antiAlias,
+        shape: glass.LiquidRoundedSuperellipse(borderRadius: radius),
+        settings: OrchidStyle.isPaper(context)
+            ? OrchidStyle.libraryGlassSettings
+            : OrchidStyle.desktopGlassSettings,
+        child: child,
+      );
+    }
     if (OrchidStyle.isPaper(context)) {
       return Container(
         decoration: BoxDecoration(color: OrchidStyle.inset,
           borderRadius: BorderRadius.circular(radius)),
         clipBehavior: Clip.antiAlias,
         child: child,
-      );
-    }
-    if (desktop && desktopLiquidGlass) {
-      // Keep controls above a low-distortion shader backdrop. Cropping the
-      // oversized shape removes the bright outline without suppressing blur.
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(radius),
-        child: Stack(
-          children: [
-            Positioned.fill(
-              left: -8, top: -8, right: -8, bottom: -8,
-              child: IgnorePointer(
-                child: glass.GlassContainer(
-                  useOwnLayer: true,
-                  quality: glass.GlassQuality.standard,
-                  shape: glass.LiquidRoundedSuperellipse(
-                    borderRadius: radius + 8),
-                  settings: OrchidStyle.desktopGlassSettings,
-                  child: const SizedBox.expand(),
-                ),
-              ),
-            ),
-            child,
-          ],
-        ),
       );
     }
     if (desktop) {

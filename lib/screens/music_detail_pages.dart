@@ -237,7 +237,7 @@ class _CatalogTrackTileState extends State<_CatalogTrackTile> {
                     child: Center(
                       child: _hovered
                           ? const Icon(LucideIcons.play,
-                              size: 12, color: OrchidStyle.lilac)
+                              size: 12, color: OrchidStyle.accentSoft)
                           : Text('${widget.number}',
                               textAlign: TextAlign.center).muted(),
                     ),
@@ -650,7 +650,7 @@ class _ArtistDetailPageState extends State<ArtistDetailPage> {
                           borderRadius: BorderRadius.circular(16),
                         ),
                         child: Text(genre, style: const TextStyle(
-                          fontSize: 12, color: OrchidStyle.lilac)),
+                          fontSize: 12, color: OrchidStyle.accentSoft)),
                       ),
                   ],
                 ),
