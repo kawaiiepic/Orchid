@@ -709,7 +709,7 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
   }
 
   Widget _mobileProgress() => StreamBuilder<Duration>(
-        stream: widget.player.player.positionStream,
+        stream: widget.player.player.progressStream,
         initialData: widget.player.player.position,
         builder: (context, snapshot) {
           final duration = widget.player.player.duration ??

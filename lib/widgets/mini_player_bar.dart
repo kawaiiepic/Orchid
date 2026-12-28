@@ -496,7 +496,7 @@ class _NowPlaying extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final quality = player.resolving ? null : player.qualityLabel;
     return StreamBuilder<Duration>(
-        stream: player.player.positionStream,
+        stream: player.player.progressStream,
         initialData: player.player.position,
         builder: (context, snapshot) {
           final duration = player.player.duration ??

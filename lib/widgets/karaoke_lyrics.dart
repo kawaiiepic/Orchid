@@ -3,7 +3,6 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
-import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import '../services/orchid_audio_player.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
@@ -145,7 +144,7 @@ class KaraokeLyrics extends StatefulWidget {
   State<KaraokeLyrics> createState() => _KaraokeLyricsState();
 }
 
-class _KaraokeLyricsState extends State<KaraokeLyrics> with SingleTickerProviderStateMixin {
+class _KaraokeLyricsState extends State<KaraokeLyrics> with WidgetsBindingObserver {
   final _scroll = ScrollController(keepScrollOffset: false);
   final _list = ListController();
   final _rowKeys = <int, GlobalKey>{};
@@ -157,8 +156,16 @@ class _KaraokeLyricsState extends State<KaraokeLyrics> with SingleTickerProvider
   Timer? _resumeFollow;
   bool _userScrolling = false;
   int _lastActive = -1;
-  late final Ticker _ticker;
-  Duration _lastTick = Duration.zero;
+  Timer? _clock;
+  Duration? _clockPeriod;
+  bool _onScreen = true;
+  bool _foreground = true;
+  double _drawnTime = double.nan;
+  int _drawnFocus = -1;
+  int _drawnFollow = -1;
+  // Checks left for words and dots to ease out after a pause or seek.
+  int _settling = 0;
+  Duration _lastFrame = Duration.zero;
   double _lastDt = 1 / 60;
   double _pinchScale = 1.0;
   double _basePinch = 1.0;
@@ -171,8 +178,26 @@ class _KaraokeLyricsState extends State<KaraokeLyrics> with SingleTickerProvider
     super.initState();
     _appearance.load();
     _appearance.addListener(_onAppearance);
-    _ticker = createTicker(_onTick)..start();
+    WidgetsBinding.instance.addObserver(this);
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    _foreground = lifecycle == null || _isForeground(lifecycle);
     _listenForBeats();
+  }
+
+  static bool _isForeground(AppLifecycleState state) =>
+      state == AppLifecycleState.resumed || state == AppLifecycleState.inactive;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _onScreen = TickerMode.valuesOf(context).enabled;
+    _runClock();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = _isForeground(state);
+    _runClock();
   }
 
   void _listenForBeats() {
@@ -195,17 +220,71 @@ class _KaraokeLyricsState extends State<KaraokeLyrics> with SingleTickerProvider
     if (mounted) setState(() => _lastActive = -1);
   }
 
-  void _onTick(Duration elapsed) {
-    final rawDt = _lastTick == Duration.zero ? 1 / 60 : (elapsed - _lastTick).inMicroseconds / 1e6;
-    _lastTick = elapsed;
-    final dt = rawDt.clamp(0.0, 0.25);
-    _lastDt = dt;
+  bool get _wordTimed =>
+      widget.lyrics?.lines.any((line) => line.hasSyllables) ?? false;
+
+  double _now() => _appearance.lyricTime(widget.player.lyricPosition) +
+      (widget.player.playing ? _presentationLead : 0.0);
+
+  /// The row to scroll to. The next line moves into place before its onset.
+  int _followIndex(LyricsResult result, int focus, double t) {
+    final next = focus + 1;
+    return widget.player.playing && next < result.lines.length &&
+        result.lines[next].start > t && result.lines[next].start <= t + .14
+        ? next : focus;
+  }
+
+  // A Ticker would redraw the whole screen on every display refresh, 120
+  // times a second on some phones, even for paused or untimed lyrics. This
+  // clock only checks the time; [_tick] asks for a frame if something moved.
+  void _runClock() {
+    final lines = widget.lyrics?.lines ?? const <LyricLine>[];
+    final Duration? period;
+    if (lines.isEmpty || widget.loading || !_onScreen || !_foreground) {
+      period = null;
+    } else if (_settling > 0) {
+      period = const Duration(milliseconds: 16);
+    } else if (!widget.player.playing) {
+      period = const Duration(milliseconds: 100);
+    } else {
+      period = const Duration(milliseconds: 33);
+    }
+    if (period == _clockPeriod) return;
+    _clock?.cancel();
+    _clockPeriod = period;
+    _clock = period == null ? null : Timer.periodic(period, (_) => _tick());
+  }
+
+  void _tick() {
+    final result = widget.lyrics;
+    if (!mounted || result == null) return;
+    final t = _now();
+    final focus = result.lineIndexAt(t);
+    final animated =
+        _wordTimed || (focus >= 0 && result.lines[focus].isInterlude);
+    if (animated && (widget.player.playing || t != _drawnTime)) {
+      _settling = 45;
+    } else if (_settling > 0) {
+      _settling--;
+    }
+    if (_settling > 0 || focus != _drawnFocus ||
+        _followIndex(result, focus, t) != _drawnFollow) {
+      setState(() {});
+    }
+    _runClock();
+  }
+
+  void _measureFrame() {
+    final stamp = WidgetsBinding.instance.currentFrameTimeStamp;
+    final elapsed = (stamp - _lastFrame).inMicroseconds / 1e6;
+    if (elapsed <= 0) return;
+    _lastFrame = stamp;
+    _lastDt = elapsed.clamp(0.0, 0.25);
     const expected = 1 / 60;
-    if (dt > 0.006 && dt < 0.4) {
-      _frameTime += (dt - _frameTime) * (dt > _frameTime ? 0.3 : 0.08);
+    if (_wordTimed && elapsed > 0.006 && elapsed < 0.25) {
+      _frameTime += (elapsed - _frameTime) * (elapsed > _frameTime ? 0.3 : 0.08);
       _presentationLead = (1.5 * (_frameTime - expected * 1.1)).clamp(0.0, 0.15);
     }
-    if (mounted && (widget.player.playing || dt < 0.2)) setState(() {});
   }
 
   @override
@@ -217,6 +296,7 @@ class _KaraokeLyricsState extends State<KaraokeLyrics> with SingleTickerProvider
       _userScrolling = false;
       _lastActive = -1;
     }
+    _runClock();
     if (!identical(oldWidget.lyrics, widget.lyrics) ||
         !identical(oldWidget.player, widget.player) || oldWidget.loading != widget.loading) {
       _listenForBeats();
@@ -226,7 +306,8 @@ class _KaraokeLyricsState extends State<KaraokeLyrics> with SingleTickerProvider
   @override
   void dispose() {
     _appearance.removeListener(_onAppearance);
-    _ticker.dispose();
+    WidgetsBinding.instance.removeObserver(this);
+    _clock?.cancel();
     _resumeFollow?.cancel();
     unawaited(_visualizer?.cancel());
     _list.dispose();
@@ -341,17 +422,15 @@ class _KaraokeLyricsState extends State<KaraokeLyrics> with SingleTickerProvider
 
     final a = _appearance;
     final hasDuets = result.lines.any((l) => l.oppositeAligned);
-    final t = a.lyricTime(widget.player.lyricPosition) +
-        (widget.player.playing ? _presentationLead : 0.0);
+    _measureFrame();
+    final t = _drawnTime = _now();
     final focusIdx = result.lineIndexAt(t);
     final beat = widget.player.playing ? _beat.strengthAt(_beatTime) : 0.0;
     final fontSize = a.fontSize * _pinchScale * widget.fontScale;
-    // Bring the next line into place before the onset. Keep word fill and
-    // focus tied to the unmodified lyric clock, including on paused seeks.
-    final next = focusIdx + 1;
-    final anticipate = widget.player.playing && next < result.lines.length &&
-        result.lines[next].start > t && result.lines[next].start <= t + .14;
-    _maybeFollow(anticipate ? next : focusIdx);
+    // Word fill and focus stay tied to the unmodified lyric clock, including
+    // on paused seeks; only scrolling anticipates the next line.
+    _drawnFocus = focusIdx;
+    _maybeFollow(_drawnFollow = _followIndex(result, focusIdx, t));
 
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       if (_copyHint != null)

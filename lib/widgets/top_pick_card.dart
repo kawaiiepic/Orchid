@@ -2,6 +2,7 @@ import 'dart:ui' show ImageFilter, TileMode;
 
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
+import 'baked_blur.dart';
 import 'orchid_hover_zoom.dart';
 import 'orchid_style.dart';
 
@@ -76,13 +77,15 @@ class TopPickCard extends StatelessWidget {
 
   Widget _footer() => ClipRect(
         child: Stack(fit: StackFit.expand, children: [
-          ImageFiltered(
-            imageFilter: ImageFilter.blur(
-                sigmaX: 30, sigmaY: 30, tileMode: TileMode.clamp),
-            child: FittedBox(
-              fit: BoxFit.cover,
-              alignment: Alignment.bottomCenter,
-              child: SizedBox.square(dimension: width, child: cover),
+          BakedBlur(
+            child: ImageFiltered(
+              imageFilter: ImageFilter.blur(
+                  sigmaX: 30, sigmaY: 30, tileMode: TileMode.clamp),
+              child: FittedBox(
+                fit: BoxFit.cover,
+                alignment: Alignment.bottomCenter,
+                child: SizedBox.square(dimension: width, child: cover),
+              ),
             ),
           ),
           const ColoredBox(color: Color(0x66000000)),

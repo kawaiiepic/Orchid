@@ -5,6 +5,7 @@ import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 import 'artist_artwork.dart';
 import 'catalog_surfaces.dart';
+import 'baked_blur.dart';
 import 'orchid_adaptive_controls.dart';
 import 'orchid_style.dart';
 import 'orchid_hover_menu.dart';
@@ -20,7 +21,7 @@ class AlbumPaper extends StatelessWidget {
         if (!MediaQuery.highContrastOf(context) &&
             artwork?.startsWith('https://') == true)
           IgnorePointer(
-              child: RepaintBoundary(
+              child: BakedBlur(
                   child: ClipRect(
                       child: ImageFiltered(
             imageFilter: ImageFilter.blur(

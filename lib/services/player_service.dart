@@ -148,6 +148,7 @@ class PlayerService extends ChangeNotifier {
   final AddonService addonService;
   final LyricsService lyricsService;
   StreamSubscription<OrchidPlayerState>? _stateSubscription;
+  OrchidPlayerState? _lastEngineState;
   bool _autoAdvancing = false;
   bool _disposed = false;
   bool keepPlaying = true;
@@ -350,7 +351,13 @@ class PlayerService extends ChangeNotifier {
     });
     _stateSubscription = this.player.playerStateStream.listen((state) {
       if (_disposed) return;
-      notifyListeners();
+      // One change in the engine arrives as several identical reports.
+      final last = _lastEngineState;
+      _lastEngineState = state;
+      if (last?.playing != state.playing ||
+          last?.processingState != state.processingState) {
+        notifyListeners();
+      }
       if (state.processingState == OrchidProcessingState.completed &&
           !_autoAdvancing && !resolving && error == null &&
           (hasNext || repeatMode == OrchidRepeatMode.one)) {
