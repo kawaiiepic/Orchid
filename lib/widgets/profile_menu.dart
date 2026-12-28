@@ -3,6 +3,7 @@ import 'package:cupertino_ui/cupertino_ui.dart' as ios;
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb, TargetPlatform;
 
 import '../services/orchid_account.dart';
+import 'grouped.dart';
 import 'orchid_style.dart';
 
 /// Global account menu. Uses the signed-in account name for an initials avatar
@@ -87,9 +88,7 @@ class _ProfileMenuState extends State<ProfileMenu> {
           left: left,
           top: top,
           width: menuWidth,
-          child: Container(
-            decoration: OrchidStyle.panelDecoration(context, radius: 18),
-            padding: const EdgeInsets.symmetric(vertical: 10),
+          child: MenuSurface(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -390,6 +390,8 @@ void main() {
           player: service, library: library, addons: const [],
           addonService: service.addonService)));
       await tester.pumpAndSettle();
+      await tester.tap(find.byType(EditableText));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Your Library'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(EditableText), 'Moon');
@@ -444,7 +446,7 @@ void main() {
     expect(account.asked.last, ('moon', false));
     expect(find.text('Limit reached'), findsOneWidget);
     account.failure = Exception('Invalid API response (HTTP 404).');
-    await tester.tap(find.text('Songs'));
+    await tester.tap(find.text('Songs').last);
     await tester.pumpAndSettle();
     expect(find.text('YouTube search is not set up on this server'),
         findsOneWidget);

@@ -4,7 +4,8 @@ import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 import 'orchid_style.dart';
 
-/// The search control stays separate from the navigation and playback pills.
+/// One glass pill holds all five tabs, with playback in its own pill above.
+/// Scrolling folds it to the current tab, the player and Search.
 class MobileMusicDock extends StatelessWidget {
   const MobileMusicDock({
     super.key,
@@ -37,55 +38,51 @@ class MobileMusicDock extends StatelessWidget {
       icon: ios.CupertinoIcons.antenna_radiowaves_left_right
     ),
     (page: 2, label: 'Library', icon: ios.CupertinoIcons.music_albums_fill),
+    (page: 1, label: 'Search', icon: ios.CupertinoIcons.search),
   ];
 
   @override
   Widget build(BuildContext context) {
     final selectedIndex = tabs.indexWhere((tab) => tab.page == page);
     final current = tabs[selectedIndex < 0 ? 0 : selectedIndex];
-    final search = _circle(
-        ios.CupertinoIcons.search, 'Search', page == 1, () => onSelect(1));
     if (compact && player != null) {
+      // On Search the tab icon already shows a magnifier, so offer Home.
+      final lead = page == 1 ? tabs.first : current;
       return Row(children: [
-        _circle(current.icon, 'Show navigation', false, onCompactLeading),
+        _circle(lead.icon, 'Show navigation', false, onCompactLeading),
         const SizedBox(width: 8),
         Expanded(child: player!),
         const SizedBox(width: 8),
-        search,
+        _circle(
+            ios.CupertinoIcons.search, 'Search', page == 1, () => onSelect(1)),
       ]);
     }
     return Column(mainAxisSize: MainAxisSize.min, children: [
       if (player != null) ...[player!, const SizedBox(height: 8)],
-      Row(children: [
-        Expanded(
-          child: glass.GlassTabBar.bottom(
-            selectedIndex: selectedIndex < 0 ? 0 : selectedIndex,
-            showIndicator: selectedIndex >= 0,
-            onTabSelected: (index) => onSelect(tabs[index].page),
-            horizontalPadding: 0,
-            verticalPadding: 0,
-            barHeight: 56,
-            barBorderRadius: 28,
-            iconLabelSpacing: 2,
-            iconSize: MediaQuery.sizeOf(context).width < 350 ? 20 : 23,
-            selectedIconColor: selectedIndex < 0 ? _label : _accent,
-            selectedLabelColor: selectedIndex < 0 ? _label : _accent,
-            unselectedIconColor: _label,
-            unselectedLabelColor: _label,
-            indicatorColor: _accent.withValues(alpha: light ? .12 : .20),
-            glowOpacity: OrchidStyle.liquid(context) ? .16 : 0,
-            quality: glass.GlassQuality.premium,
-            backgroundQuality: glass.GlassQuality.premium,
-            settings: _settings,
-            tabs: [
-              for (final tab in tabs)
-                glass.GlassTab(icon: Icon(tab.icon), label: tab.label),
-            ],
-          ),
-        ),
-        const SizedBox(width: 8),
-        search,
-      ]),
+      glass.GlassTabBar.bottom(
+        selectedIndex: selectedIndex < 0 ? 0 : selectedIndex,
+        showIndicator: selectedIndex >= 0,
+        onTabSelected: (index) => onSelect(tabs[index].page),
+        horizontalPadding: 0,
+        verticalPadding: 0,
+        barHeight: 58,
+        barBorderRadius: 29,
+        iconLabelSpacing: 2,
+        iconSize: MediaQuery.sizeOf(context).width < 350 ? 20 : 23,
+        selectedIconColor: selectedIndex < 0 ? _label : _accent,
+        selectedLabelColor: selectedIndex < 0 ? _label : _accent,
+        unselectedIconColor: _label,
+        unselectedLabelColor: _label,
+        indicatorColor: _label.withValues(alpha: light ? .10 : .16),
+        glowOpacity: OrchidStyle.liquid(context) ? .16 : 0,
+        quality: glass.GlassQuality.premium,
+        backgroundQuality: glass.GlassQuality.premium,
+        settings: _settings,
+        tabs: [
+          for (final tab in tabs)
+            glass.GlassTab(icon: Icon(tab.icon), label: tab.label),
+        ],
+      ),
     ]);
   }
 

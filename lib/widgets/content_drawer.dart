@@ -2,6 +2,7 @@ import 'package:shadcn_flutter/shadcn_flutter.dart';
 import 'package:flutter/cupertino.dart' show CupertinoPageRoute;
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb, TargetPlatform;
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
+import 'grouped.dart';
 import 'orchid_style.dart';
 
 PageRoute<void> _orchidPageRoute(WidgetBuilder builder, RouteSettings settings) =>
@@ -134,22 +135,56 @@ void showOrchidActionDrawer(
   double maxHeightFraction = .84,
 }) {
   final fraction = maxHeightFraction.clamp(.2, .85);
+  // Inside the player the sheet stays dark, elsewhere it follows the system.
+  final theme = Theme.of(context);
+  final light = OrchidStyle.isPaper(context);
+  Widget themed(Widget child) => Theme(data: theme, child: DefaultTextStyle.merge(
+    style: TextStyle(color: theme.colorScheme.foreground),
+    child: IconTheme.merge(
+      data: IconThemeData(color: theme.colorScheme.foreground), child: child)));
+  final size = MediaQuery.sizeOf(context);
+  if (size.width >= 850 && OrchidStyle.iosDockClearance(context) == 0) {
+    showGeneralDialog<void>(
+      context: context,
+      useRootNavigator: true,
+      barrierDismissible: true,
+      barrierLabel: 'Dismiss',
+      barrierColor: const Color(0x00000000),
+      transitionDuration: const Duration(milliseconds: 150),
+      transitionBuilder: (_, animation, __, child) =>
+          FadeTransition(opacity: animation, child: child),
+      pageBuilder: (dialog, _, __) => Align(
+        alignment: Alignment.bottomRight,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 24, 28, 106),
+          child: SizedBox(
+            width: 390,
+            height: (size.height * fraction).clamp(0.0, size.height - 130),
+            child: themed(MenuSurface(radius: 20, solid: true,
+              child: Builder(builder: (context) =>
+                builder(context, () => Navigator.of(dialog).pop())))),
+          ),
+        ),
+      ),
+    );
+    return;
+  }
   glass.GlassModalSheet.show<void>(
     context: context,
     useRootNavigator: true,
     halfSize: fraction,
     initialState: glass.GlassSheetState.half,
     // Expanded sheets switch from glass to an opaque fill. Keep that fill
-    // paired with the artwork theme even in a light system appearance.
-    expandedColor: OrchidStyle.panel,
-    expandedDarkColor: OrchidStyle.panel,
-    dragIndicatorColor: const Color(0x80FFFFFF),
-    settings: const glass.LiquidGlassSettings(
-      glassColor: Color(0xCF1D1D23), blur: 20, thickness: 18, lightIntensity: .3,
+    // paired with the theme the sheet was opened from.
+    expandedColor: light ? const Color(0xFFF2F2F7) : OrchidStyle.panel,
+    expandedDarkColor: light ? const Color(0xFFF2F2F7) : OrchidStyle.panel,
+    dragIndicatorColor: Color(light ? 0x4D3C3C43 : 0x80FFFFFF),
+    settings: glass.LiquidGlassSettings(
+      glassColor: Color(light ? 0xE6F2F2F7 : 0xCF1D1D23), blur: 20, thickness: 18, lightIntensity: .3,
     ),
     builder: (sheetContext) => SizedBox(
       height: MediaQuery.sizeOf(sheetContext).height * fraction,
-      child: OrchidArtworkTheme(child: Builder(
+      child: themed(Builder(
         builder: (context) => builder(
           context,
           () => Navigator.of(sheetContext, rootNavigator: true).pop(),

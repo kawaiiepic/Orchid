@@ -102,7 +102,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Evening'));
     expect(song, 'Evening');
-    await tester.tap(find.text('Edit playlist'));
+    await tester.tap(find.bySemanticsLabel('Edit playlist'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();

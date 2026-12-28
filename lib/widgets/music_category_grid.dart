@@ -23,21 +23,21 @@ class MusicCategoryGrid extends StatelessWidget {
     'Latin'
   ];
   static const _colors = [
-    Color(0xFFD92A65),
-    Color(0xFF41375F),
-    Color(0xFFD75523),
-    Color(0xFF71469D),
-    Color(0xFF186A93),
-    Color(0xFFAC3B47),
-    Color(0xFF416F65),
-    Color(0xFF353641),
-    Color(0xFFA15926),
-    Color(0xFFCB3065),
+    Color(0xFFF6558A),
+    Color(0xFFE9593A),
+    Color(0xFF6592EE),
+    Color(0xFF8F6FD0),
+    Color(0xFF00B978),
+    Color(0xFFDB8A12),
+    Color(0xFFB9B400),
+    Color(0xFF6A1519),
+    Color(0xFFDFB400),
+    Color(0xFFEF3A80),
   ];
   @override
   Widget build(BuildContext context) =>
       LayoutBuilder(builder: (context, bounds) {
-        final columns = ((bounds.maxWidth + 12) / 180).floor().clamp(2, 5);
+        final columns = ((bounds.maxWidth + 12) / 200).floor().clamp(2, 4);
         final width = (bounds.maxWidth - (columns - 1) * 12) / columns;
         return Wrap(spacing: 12, runSpacing: 12, children: [
           for (var i = 0; i < labels.length; i++)
@@ -47,51 +47,50 @@ class MusicCategoryGrid extends StatelessWidget {
                   onTap: onSelect == null ? null : () => onSelect!(labels[i]),
                   child: Container(
                     width: width,
-                    height: (width * .62).clamp(98.0, 158.0),
+                    height: (width * .60).clamp(98.0, 150.0),
                     clipBehavior: Clip.antiAlias,
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(17),
-                      gradient: LinearGradient(
-                          begin: Alignment.topRight,
-                          end: Alignment.bottomLeft,
-                          colors: [
-                            _colors[i % _colors.length],
-                            Color.lerp(_colors[i % _colors.length],
-                                const Color(0xFF180A31), .5)!
-                          ]),
+                      borderRadius: BorderRadius.circular(columns > 2 ? 9 : 11),
+                      color: _colors[i % _colors.length],
                     ),
                     child: Stack(children: [
                       Positioned(
-                          right: -width * .08,
-                          bottom: -width * .06,
-                          child: Transform.rotate(
-                              angle: .28,
-                              child: SizedBox(
-                                width: width * .52,
-                                height: width * .52,
-                                child: ClipRRect(
-                                    borderRadius: BorderRadius.circular(8),
-                                    child: CustomPaint(
-                                        painter: _Sleeve(
-                                            i, _colors[i % _colors.length]))),
-                              ))),
+                          right: 0,
+                          top: 0,
+                          bottom: 0,
+                          width: width * .62,
+                          child: ShaderMask(
+                              blendMode: BlendMode.dstIn,
+                              shaderCallback: (bounds) => const LinearGradient(
+                                      colors: [
+                                        Color(0x00FFFFFF),
+                                        Color(0xFFFFFFFF)
+                                      ],
+                                      stops: [
+                                        0,
+                                        .55
+                                      ]).createShader(bounds),
+                              child: ClipRect(
+                                  child: CustomPaint(
+                                      painter: _Sleeve(
+                                          i, _colors[i % _colors.length]))))),
                       if (busy == labels[i])
                         const Positioned(
-                            bottom: 12,
+                            top: 12,
                             left: 12,
                             child: OrchidLoadingIndicator(
                                 color: Color(0xFFFFFFFF))),
                       Positioned(
-                          left: 13,
+                          left: 12,
                           right: 8,
-                          top: 13,
+                          bottom: 11,
                           child: Text(labels[i],
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
                                   color: Color(0xFFFFFFFF),
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 19,
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 17.5,
                                   height: 1.1))),
                     ]),
                   ),
@@ -100,20 +99,21 @@ class MusicCategoryGrid extends StatelessWidget {
       });
 }
 
-/// Original geometric record sleeves. No network needed to browse stations.
+/// Original geometric art in shades of its tile. No network needed.
 class _Sleeve extends CustomPainter {
   const _Sleeve(this.index, this.tint);
   final int index;
   final Color tint;
   @override
   void paint(Canvas canvas, Size size) {
-    canvas.scale(size.width / 100);
+    canvas.scale(math.max(size.width, size.height) / 100);
     const bounds = Rect.fromLTWH(0, 0, 100, 100);
     const center = Offset(50, 50);
-    const dark = Color(0xFF18122B);
-    const light = Color(0xFFFFEDC6);
+    final dark = Color.lerp(this.tint, const Color(0xFF000000), .34)!;
+    final light = Color.lerp(this.tint, const Color(0xFF000000), .12)!;
+    final tint = Color.lerp(this.tint, const Color(0xFF000000), .55)!;
     final paint = Paint();
-    canvas.drawRect(bounds, paint..color = index.isEven ? dark : light);
+    canvas.drawRect(bounds, paint..color = light);
     switch (index % 5) {
       case 0:
         canvas.translate(50, 50);
@@ -160,14 +160,19 @@ class _Sleeve extends CustomPainter {
               ..style = PaintingStyle.fill);
         canvas.drawCircle(center, 3, paint..color = dark);
       default:
+        // Overlapping quarter discs.
         for (int i = 0; i < 16; i++) {
           final x = (i % 4) * 25.0, y = (i ~/ 4) * 25.0;
+          final rect = Rect.fromLTWH(x, y, 25, 25);
+          canvas.drawRect(rect, paint..color = i % 3 == 0 ? tint : dark);
           canvas.drawArc(
-              Rect.fromLTWH(x - 12.5, y - 12.5, 50, 50),
-              (i % 3) * math.pi / 2,
+              Rect.fromCircle(
+                  center: i.isEven ? rect.topLeft : rect.bottomRight,
+                  radius: 25),
+              i.isEven ? 0 : math.pi,
               math.pi / 2,
               true,
-              paint..color = i.isEven ? tint : light);
+              paint..color = i % 3 == 0 ? light : tint);
         }
     }
   }

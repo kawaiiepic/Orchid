@@ -1,4 +1,4 @@
-import '../widgets/feature_artwork.dart';
+import '../widgets/grouped.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 import 'package:flutter/cupertino.dart' as ios;
 import 'package:flutter/foundation.dart'
@@ -232,25 +232,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
         const Text('Loading account…')
       else if (!a.signedIn) ...[
         Center(
-            child: Container(
-                decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(24),
-                    boxShadow: const [
-                      BoxShadow(
-                          color: Color(0x456A38C9),
-                          blurRadius: 50,
-                          spreadRadius: 6,
-                          offset: Offset(0, 12))
-                    ]),
-                child: Image.asset('assets/branding/orchid_icon.png',
-                    width: 96, height: 96, filterQuality: FilterQuality.high))),
+            child: Image.asset('assets/branding/orchid_icon.png',
+                width: 96, height: 96, filterQuality: FilterQuality.high)),
         const SizedBox(height: 18),
         const Text('Orchid',
             textAlign: TextAlign.center,
             style: TextStyle(
-                fontSize: 42,
-                fontWeight: FontWeight.w800,
-                letterSpacing: -1.8)),
+                fontSize: 38,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -1.1)),
         const SizedBox(height: 6),
         Text(
                 registering
@@ -267,24 +257,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
         const SizedBox(height: 12),
         _accountInput(password, 'Password', password: true),
         const SizedBox(height: 14),
-        DecoratedBox(
-            decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(24),
-                gradient: OrchidStyle.liquid(context) && !busy
-                    ? const LinearGradient(
-                        colors: [Color(0xFF7842DA), Color(0xFF9B48CF)])
-                    : null),
-            child: SizedBox(
-                height: 48,
-                child: OrchidAdaptiveControls.button(
-                    prominent: true,
-                    useShadcn: true,
-                    onPressed: busy ? null : _submit,
-                    child: Center(
-                        child: busy
-                            ? const OrchidLoadingIndicator()
-                            : Text(
-                                registering ? 'Create account' : 'Sign in'))))),
+        SizedBox(
+            height: 48,
+            child: OrchidAdaptiveControls.button(
+                prominent: true,
+                onPressed: busy ? null : _submit,
+                child: Center(
+                    child: busy
+                        ? OrchidLoadingIndicator(color: OrchidStyle.onPill(context))
+                        : Text(registering ? 'Create account' : 'Sign in')))),
         const SizedBox(height: 8),
         GhostButton(
             onPressed: busy
@@ -299,108 +280,73 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     registering
                         ? 'Already have a Petal account? Sign in'
                         : 'Create a Petal account',
+                    style: TextStyle(
+                        color: Theme.of(context).colorScheme.primary),
                     textAlign: TextAlign.center))),
       ] else ...[
         if (widget.section != 'connections') ...[
-          FeatureArtwork(FeatureArt.profile,
-              child: Container(
-                  width: double.infinity,
-                  padding:
-                      const EdgeInsets.symmetric(vertical: 28, horizontal: 18),
-                  child: Column(children: [
-                    ProfileAvatar(account: a, size: 88),
-                    const SizedBox(height: 12),
-                    Text(a.username ?? 'Account',
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                            fontSize: 26,
-                            fontWeight: FontWeight.w700,
-                            color: OrchidStyle.musicText,
-                            letterSpacing: -.6,
-                            shadows: [
-                              Shadow(color: Color(0xAA210C3F), blurRadius: 10)
-                            ])),
-                    if (a.email != null)
-                      Text(a.email!,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                              color: OrchidStyle.musicText,
-                              fontSize: 15,
-                              shadows: [
-                                Shadow(color: Color(0xAA210C3F), blurRadius: 8)
-                              ])),
-                  ]))),
-          const SizedBox(height: 18),
-          OrchidAdaptiveControls.button(
-              onPressed: busy ? null : _chooseAvatar,
-              child: const Row(mainAxisSize: MainAxisSize.min, children: [
-                Icon(ios.CupertinoIcons.camera_fill, size: 19),
-                SizedBox(width: 8),
-                Text('Change avatar')
-              ])),
-          const SizedBox(height: 12),
-          ios.CupertinoButton(
-              onPressed: busy ? null : () => _run(a.logout),
-              child: Text('Sign out',
-                  style: DefaultTextStyle.of(context)
-                      .style
-                      .copyWith(color: const Color(0xFFDC3A45), fontSize: 17))),
+          const SizedBox(height: 6),
+          Center(child: ProfileAvatar(account: a, size: 132)),
+          const SizedBox(height: 14),
+          Text(a.username ?? 'Account',
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                  fontSize: 30,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -.8)),
+          if (a.email != null)
+            Text(a.email!,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                    fontSize: 16,
+                    color: Theme.of(context).colorScheme.mutedForeground)),
+          const SizedBox(height: 28),
+          GroupedCard(children: [
+            GroupedRow(
+                title: 'Change avatar',
+                icon: ios.CupertinoIcons.camera,
+                onTap: busy ? null : _chooseAvatar),
+          ]),
+          const SizedBox(height: 22),
+          GroupedCard(children: [
+            GroupedRow(
+                title: 'Sign out',
+                color: OrchidStyle.destructive(context),
+                onTap: busy ? null : () => _run(a.logout)),
+          ]),
         ],
         if (widget.section != 'account') ...[
-          if (!widget.embedded || MediaQuery.sizeOf(context).width >= 850)
-            const Text('Connected services').large().semiBold(),
-          const SizedBox(height: 10),
-          OrchidGlassPanel(
-              child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(children: [
-                          Container(
-                              width: 38,
-                              height: 38,
-                              alignment: Alignment.center,
-                              decoration: BoxDecoration(
-                                  color: const Color(0xFFCC2633),
-                                  borderRadius: BorderRadius.circular(12)),
-                              child: const Icon(ios.CupertinoIcons.waveform,
-                                  color: Color(0xFFFFFFFF), size: 24)),
-                          const SizedBox(width: 12),
-                          const Text('Last.fm').large().semiBold(),
-                        ]),
-                        const SizedBox(height: 5),
-                        Text(a.lastfmConnected
-                                ? 'Connected as ${a.lastfmUsername}'
-                                : 'Connect Last.fm to scrobble music you play.')
-                            .muted(),
-                        const SizedBox(height: 12),
-                        if (a.lastfmConnected)
-                          OrchidAdaptiveControls.button(
-                              onPressed:
-                                  busy ? null : () => _run(a.unlinkLastfm),
-                              child: const Text('Disconnect'))
-                        else ...[
-                          OrchidAdaptiveControls.button(
-                              prominent: true,
-                              onPressed:
-                                  busy ? null : () => _run(a.startLastfm),
-                              child: const Text('Authorize Last.fm')),
-                          if (a.connecting) ...[
-                            const SizedBox(height: 10),
-                            const Text(
-                                    'After approving access in your browser, return here.')
-                                .small()
-                                .muted(),
-                            const SizedBox(height: 8),
-                            OrchidAdaptiveControls.button(
-                                onPressed:
-                                    busy ? null : () => _run(a.completeLastfm),
-                                child:
-                                    const Text('I approved, finish linking')),
-                          ]
-                        ],
-                      ]))),
+          GroupedCard(
+            header: 'Connected services',
+            footer: a.connecting && !a.lastfmConnected
+                ? 'After approving access in your browser, return here.'
+                : null,
+            children: [
+              GroupedRow(
+                  title: 'Last.fm',
+                  subtitle: a.lastfmConnected
+                      ? 'Connected as ${a.lastfmUsername}'
+                      : 'Connect Last.fm to scrobble music you play.',
+                  icon: ios.CupertinoIcons.waveform,
+                  iconColor: const Color(0xFFD51007)),
+              if (a.lastfmConnected)
+                GroupedRow(
+                    title: 'Disconnect',
+                    color: OrchidStyle.destructive(context),
+                    onTap: busy ? null : () => _run(a.unlinkLastfm))
+              else ...[
+                GroupedRow(
+                    title: 'Authorize Last.fm',
+                    color: Theme.of(context).colorScheme.primary,
+                    onTap: busy ? null : () => _run(a.startLastfm)),
+                if (a.connecting)
+                  GroupedRow(
+                      title: 'I approved, finish linking',
+                      color: Theme.of(context).colorScheme.primary,
+                      onTap: busy ? null : () => _run(a.completeLastfm)),
+              ],
+            ],
+          ),
         ],
       ],
       if (avatarStatus != null) ...[
@@ -416,19 +362,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
       ],
     ];
     if (!widget.embedded && !a.signedIn) {
-      final scheme = Theme.of(context).colorScheme;
-      return DecoratedBox(
-          decoration: BoxDecoration(
-              gradient: RadialGradient(
-                  center: const Alignment(.08, -.58),
-                  radius: 1.12,
-                  colors: [
-                Color.alphaBlend(
-                    OrchidStyle.pink.withValues(alpha: .25), scheme.background),
-                Color.alphaBlend(
-                    scheme.primary.withValues(alpha: .15), scheme.background),
-                scheme.background
-              ])),
+      return ColoredBox(
+          color: Theme.of(context).colorScheme.background,
           child: LayoutBuilder(
               builder: (context, bounds) => SingleChildScrollView(
                   padding: const EdgeInsets.symmetric(horizontal: 24),

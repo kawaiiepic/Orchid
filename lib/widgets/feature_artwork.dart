@@ -9,7 +9,7 @@ enum FeatureArt { replay, mix, favorites, broadcast, lyrics, profile }
 /// scrolling over the surface can reuse the rasterized layer.
 class FeatureArtwork extends StatelessWidget {
   const FeatureArtwork(this.art,
-      {super.key, required this.child, this.radius = 26});
+      {super.key, required this.child, this.radius = 14});
   final FeatureArt art;
   final Widget child;
   final double radius;
@@ -69,8 +69,8 @@ class MusicFeatureHeader extends StatelessWidget {
                     style: const TextStyle(
                         color: Color(0xEFFFFFFF),
                         fontSize: 12,
-                        letterSpacing: 1.45,
-                        fontWeight: FontWeight.w700)),
+                        letterSpacing: .2,
+                        fontWeight: FontWeight.w600)),
                 const SizedBox(height: 5),
                 ConstrainedBox(
                     constraints: BoxConstraints(maxWidth: compact ? 220 : 550),
@@ -80,11 +80,11 @@ class MusicFeatureHeader extends StatelessWidget {
                             fontSize: compact
                                 ? (MediaQuery.sizeOf(context).width < 350
                                     ? 32
-                                    : 36)
-                                : 46,
+                                    : 34)
+                                : 40,
                             height: 1.03,
-                            letterSpacing: -1.35,
-                            fontWeight: FontWeight.w800,
+                            letterSpacing: -.8,
+                            fontWeight: FontWeight.w700,
                             shadows: const [
                               Shadow(color: Color(0x480A0319), blurRadius: 14)
                             ]))),

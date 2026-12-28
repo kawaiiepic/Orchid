@@ -57,7 +57,7 @@ abstract final class OrchidAdaptiveControls {
       if (liquid || (!prominent && MediaQuery.sizeOf(context).width < 850)) {
         final light = OrchidStyle.isPaper(context);
         final label = prominent
-            ? OrchidStyle.musicText
+            ? OrchidStyle.onPill(context)
             : light
                 ? OrchidStyle.libraryLabel
                 : OrchidStyle.musicText;
@@ -66,7 +66,7 @@ abstract final class OrchidAdaptiveControls {
           enabled: onPressed != null,
           useOwnLayer: true,
           settings: prominent
-              ? OrchidStyle.actionGlass
+              ? OrchidStyle.actionGlassFor(context)
               : light
                   ? OrchidStyle.libraryGlassSettings
                   : OrchidStyle.musicGlassSettings,
@@ -103,7 +103,7 @@ abstract final class OrchidAdaptiveControls {
             constraints: const BoxConstraints(minHeight: 38),
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
             decoration: BoxDecoration(
-              color: prominent ? scheme.primary : scheme.muted,
+              color: prominent ? OrchidStyle.pill(context) : scheme.muted,
               borderRadius: BorderRadius.circular(22),
             ),
             child: DefaultTextStyle.merge(
@@ -112,7 +112,7 @@ abstract final class OrchidAdaptiveControls {
                 height: 1.2,
                 fontWeight: prominent ? FontWeight.w600 : FontWeight.w500,
                 color: enabled
-                    ? (prominent ? scheme.primaryForeground : scheme.foreground)
+                    ? (prominent ? OrchidStyle.onPill(context) : scheme.foreground)
                     : const Color(0xFF98989D),
               ),
               child: Row(
@@ -122,7 +122,7 @@ abstract final class OrchidAdaptiveControls {
                   IconTheme.merge(
                       data: IconThemeData(
                           color: prominent
-                              ? scheme.primaryForeground
+                              ? OrchidStyle.onPill(context)
                               : scheme.foreground),
                       child: child)
                 ],

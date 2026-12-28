@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 import 'download_status.dart';
-import 'browse_spotlight.dart';
 import 'catalog_surfaces.dart';
 import 'mobile_catalog_header.dart';
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
@@ -71,10 +70,8 @@ class _DownloadListState extends State<DownloadList> {
           return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                BrowseGlass(
-                    radius: 23,
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(17, 13, 13, 13),
+                Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
                       child: Row(children: [
                         Expanded(
                             child: Column(
@@ -98,7 +95,7 @@ class _DownloadListState extends State<DownloadList> {
                         CatalogGlassAction(CupertinoIcons.play_fill,
                             'Play downloads', () => play(tracks.first)),
                       ]),
-                    )),
+                    ),
                 const SizedBox(height: 12),
                 for (final track in tracks)
                   _DownloadRow(
@@ -143,14 +140,15 @@ class _DownloadRowState extends State<_DownloadRow> {
                               children: [
                             Text(widget.track.title,
                                     maxLines: 1,
-                                    overflow: TextOverflow.ellipsis)
-                                .semiBold(),
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 16)),
                             Text(
                                     failed
                                         ? 'Could not remove download'
                                         : widget.track.artist,
                                     maxLines: 1,
-                                    overflow: TextOverflow.ellipsis)
+                                    overflow: TextOverflow.ellipsis,
+ style: const TextStyle(fontSize: 14))
                                 .small()
                                 .muted(),
                           ])),

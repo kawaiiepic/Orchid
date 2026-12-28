@@ -1,8 +1,10 @@
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
+import '../services/downloads.dart';
 import '../services/music_library.dart';
 import 'orchid_style.dart';
+import 'playlist_artwork.dart';
 
 /// Desktop-only navigation surface. The active tab is owned by ShellScreen.
 class DesktopSidebar extends StatelessWidget {
@@ -21,6 +23,9 @@ class DesktopSidebar extends StatelessWidget {
   final String? selectedPlaylistId;
   final ValueChanged<String?> onPlaylistSelected;
   final VoidCallback onSettings;
+  final Downloads? downloads;
+
+  static const width = 228.0;
 
   const DesktopSidebar({
     super.key,
@@ -39,6 +44,7 @@ class DesktopSidebar extends StatelessWidget {
     required this.selectedPlaylistId,
     required this.onPlaylistSelected,
     required this.onSettings,
+    this.downloads,
   });
 
   static const _sections = [
@@ -61,73 +67,90 @@ class DesktopSidebar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return OrchidGlassPanel(
-      radius: 20,
-      transparentOnDesktop: false,
-      desktopLiquidGlass: true,
-      child: SizedBox(
-        width: 236,
+    final paper = OrchidStyle.isPaper(context);
+    return Container(
+      width: width,
+      decoration: BoxDecoration(
+        color: paper ? const Color(0xFFF0EFEE) : const Color(0xFF29292C),
+        border: Border(
+            right: BorderSide(
+                color: scheme.foreground.withValues(alpha: .09), width: .7)),
+      ),
+      child: SafeArea(
+        right: false,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Expanded(
-              child: ListView(
-                padding: const EdgeInsets.only(top: 16, bottom: 12),
-                children: [
-                  _SidebarItem('Search', CupertinoIcons.search, onSearch,
-                      selected: selectedTab == 1),
-                  _SidebarItem('Home', CupertinoIcons.house, onHome,
-                      selected: selectedTab == 0),
-                  _SidebarItem(
-                      'New', CupertinoIcons.square_grid_2x2, onDiscover,
-                      selected: selectedTab == 3),
-                  _SidebarItem(
-                      'Radio',
-                      CupertinoIcons.dot_radiowaves_left_right,
-                      onRadio,
-                      selected: selectedTab == 6),
-                  _heading(context, 'Library'),
-                  for (final (label, icon) in _sections)
-                    _SidebarItem(label, icon, () => onLibrarySection(label),
-                        selected: selectedTab == 2 && librarySection == label),
-                  _SidebarItem('Replay', CupertinoIcons.arrow_counterclockwise, onReplay,
-                      selected: selectedTab == 5),
-                  _heading(context, 'Playlists'),
-                  _SidebarItem('All Playlists',
-                      CupertinoIcons.square_grid_3x2, onPlaylists,
-                      tinted: false,
-                      selected: selectedTab == 4 && selectedPlaylistId == null),
-                  _SidebarItem('Favorite Songs', CupertinoIcons.star,
-                      () => onPlaylistSelected('favorites'),
-                      selected: selectedTab == 4 &&
-                          selectedPlaylistId == 'favorites'),
-                  ListenableBuilder(
-                    listenable: library,
-                    builder: (context, _) => Column(children: [
-                      for (final playlist in library.visiblePlaylists)
-                        _SidebarItem(
-                            playlist.name,
-                            CupertinoIcons.music_note_list,
-                            () => onPlaylistSelected(playlist.id),
-                            tinted: false,
-                            selected: selectedTab == 4 &&
-                                selectedPlaylistId == playlist.id),
-                      if (library.visiblePlaylists.isEmpty)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 20, vertical: 8),
-                          child: Text('Your playlists will appear here',
-                              style: TextStyle(
-                                  fontSize: 12,
-                                  color: scheme.mutedForeground)),
-                        ),
-                    ]),
-                  ),
-                ],
+              child: ListenableBuilder(
+                listenable: library,
+                builder: (context, _) => ListView(
+                  padding: const EdgeInsets.only(top: 18, bottom: 12),
+                  children: [
+                    _SidebarItem('Search', CupertinoIcons.search, onSearch,
+                        selected: selectedTab == 1),
+                    _SidebarItem('Home', CupertinoIcons.house, onHome,
+                        selected: selectedTab == 0),
+                    _SidebarItem(
+                        'New', CupertinoIcons.square_grid_2x2, onDiscover,
+                        selected: selectedTab == 3),
+                    _SidebarItem('Radio',
+                        CupertinoIcons.dot_radiowaves_left_right, onRadio,
+                        selected: selectedTab == 6),
+                    _heading(context, 'Library'),
+                    if (library.visiblePlaylists.any((p) => p.pinned))
+                      _SidebarGroup('Pins', CupertinoIcons.pin, [
+                        for (final playlist
+                            in library.visiblePlaylists.where((p) => p.pinned))
+                          _playlist(playlist, indent: true),
+                      ]),
+                    for (final (label, icon) in _sections)
+                      _SidebarItem(label, icon, () => onLibrarySection(label),
+                          selected:
+                              selectedTab == 2 && librarySection == label),
+                    _SidebarItem('Replay',
+                        CupertinoIcons.arrow_counterclockwise, onReplay,
+                        selected: selectedTab == 5),
+                    _heading(context, 'Playlists'),
+                    _SidebarItem('All Playlists',
+                        CupertinoIcons.square_grid_3x2, onPlaylists,
+                        selected:
+                            selectedTab == 4 && selectedPlaylistId == null),
+                    _SidebarItem('Favorite Songs', CupertinoIcons.star_fill,
+                        () => onPlaylistSelected('favorites'),
+                        boxed: true,
+                        selected: selectedTab == 4 &&
+                            selectedPlaylistId == 'favorites'),
+                    for (final folder in library.playlistFolders)
+                      _SidebarGroup(
+                          folder.name,
+                          CupertinoIcons.folder,
+                          [
+                            for (final playlist in library.visiblePlaylists
+                                .where((p) => p.folderId == folder.id))
+                              _playlist(playlist, indent: true),
+                          ],
+                          key: ValueKey(folder.id)),
+                    for (final playlist in library.visiblePlaylists)
+                      if (!library.playlistFolders
+                          .any((folder) => folder.id == playlist.folderId))
+                        _playlist(playlist),
+                    if (library.visiblePlaylists.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 20, vertical: 8),
+                        child: Text('Your playlists will appear here',
+                            style: TextStyle(
+                                fontSize: 12, color: scheme.mutedForeground)),
+                      ),
+                  ],
+                ),
               ),
             ),
+            Container(
+                height: .7, color: scheme.foreground.withValues(alpha: .09)),
             Padding(
-              padding: const EdgeInsets.fromLTRB(9, 4, 9, 10),
+              padding: const EdgeInsets.fromLTRB(9, 8, 9, 10),
               child: Semantics(
                 button: true,
                 label: 'Account settings',
@@ -179,6 +202,13 @@ class DesktopSidebar extends StatelessWidget {
     );
   }
 
+  Widget _playlist(MusicPlaylist playlist, {bool indent = false}) =>
+      _SidebarItem(playlist.name, CupertinoIcons.music_note_list,
+          () => onPlaylistSelected(playlist.id),
+          indent: indent,
+          leading: PlaylistArtwork(playlist.songs, downloads: downloads),
+          selected: selectedTab == 4 && selectedPlaylistId == playlist.id);
+
   Widget _initial(ColorScheme scheme) => ColoredBox(
         color: scheme.mutedForeground.withValues(alpha: .35),
         child: Center(
@@ -194,14 +224,50 @@ class DesktopSidebar extends StatelessWidget {
       );
 }
 
+/// A collapsible sidebar entry: Pins and playlist folders.
+class _SidebarGroup extends StatefulWidget {
+  const _SidebarGroup(this.label, this.icon, this.children, {super.key});
+  final String label;
+  final IconData icon;
+  final List<Widget> children;
+
+  @override
+  State<_SidebarGroup> createState() => _SidebarGroupState();
+}
+
+class _SidebarGroupState extends State<_SidebarGroup> {
+  bool _open = true;
+
+  @override
+  Widget build(BuildContext context) => Column(children: [
+        _SidebarItem(
+            widget.label, widget.icon, () => setState(() => _open = !_open),
+            expanded: _open),
+        if (_open) ...widget.children,
+      ]);
+}
+
 class _SidebarItem extends StatefulWidget {
   const _SidebarItem(this.label, this.icon, this.onTap,
-      {this.selected = false, this.tinted = true});
+      {this.selected = false,
+      this.leading,
+      this.indent = false,
+      this.boxed = false,
+      this.expanded});
   final String label;
   final IconData icon;
   final VoidCallback onTap;
   final bool selected;
-  final bool tinted;
+
+  /// Artwork shown instead of the icon.
+  final Widget? leading;
+  final bool indent;
+
+  /// Draws the icon inside a rounded outline.
+  final bool boxed;
+
+  /// Non-null for a group; whether its children are showing.
+  final bool? expanded;
 
   @override
   State<_SidebarItem> createState() => _SidebarItemState();
@@ -216,6 +282,7 @@ class _SidebarItemState extends State<_SidebarItem> {
     return Semantics(
       button: true,
       selected: widget.selected,
+      expanded: widget.expanded,
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
         onEnter: (_) => setState(() => _hovered = true),
@@ -224,36 +291,39 @@ class _SidebarItemState extends State<_SidebarItem> {
           behavior: HitTestBehavior.opaque,
           onTap: widget.onTap,
           child: Container(
-            height: 34,
-            margin: const EdgeInsets.symmetric(horizontal: 9, vertical: 1),
-            padding: const EdgeInsets.symmetric(horizontal: 9),
+            height: 33,
+            margin: const EdgeInsets.symmetric(horizontal: 10),
+            padding: EdgeInsets.only(left: widget.indent ? 18 : 0, right: 9),
             decoration: BoxDecoration(
               color: scheme.foreground.withValues(
                   alpha: widget.selected
-                      ? .12
+                      ? .10
                       : _hovered
                           ? .05
                           : 0),
-              borderRadius: BorderRadius.circular(9),
+              borderRadius: BorderRadius.circular(8),
             ),
             child: Row(children: [
               SizedBox(
-                  width: 22,
-                  child: Icon(widget.icon,
-                      size: 18,
-                      color: widget.tinted
-                          ? scheme.primary
-                          : scheme.mutedForeground)),
-              const SizedBox(width: 9),
+                  width: 17,
+                  child: widget.expanded == null
+                      ? null
+                      : Icon(
+                          widget.expanded!
+                              ? CupertinoIcons.chevron_down
+                              : CupertinoIcons.chevron_forward,
+                          size: 11,
+                          color: scheme.mutedForeground)),
+              SizedBox(width: 23, child: Center(child: _leading(scheme))),
+              const SizedBox(width: 8),
               Expanded(
                 child: Text(widget.label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                         fontSize: 14.5,
-                        fontWeight: widget.selected
-                            ? FontWeight.w600
-                            : FontWeight.w400,
+                        fontWeight:
+                            widget.selected ? FontWeight.w700 : FontWeight.w400,
                         color: scheme.foreground)),
               ),
             ]),
@@ -261,5 +331,24 @@ class _SidebarItemState extends State<_SidebarItem> {
         ),
       ),
     );
+  }
+
+  Widget _leading(ColorScheme scheme) {
+    if (widget.leading != null) {
+      return SizedBox.square(
+          dimension: 22,
+          child: ClipRRect(
+              borderRadius: BorderRadius.circular(4), child: widget.leading));
+    }
+    if (!widget.boxed) {
+      return Icon(widget.icon, size: 18.5, color: scheme.primary);
+    }
+    return Container(
+        width: 18,
+        height: 18,
+        decoration: BoxDecoration(
+            border: Border.all(color: scheme.primary, width: 1.4),
+            borderRadius: BorderRadius.circular(4)),
+        child: Icon(widget.icon, size: 10, color: scheme.primary));
   }
 }

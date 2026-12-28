@@ -1,4 +1,5 @@
 import '../widgets/feature_artwork.dart';
+import '../widgets/grouped.dart';
 import '../widgets/download_status.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 import '../models/addon.dart';
@@ -144,7 +145,7 @@ class _MixBuilderScreenState extends State<MixBuilderScreen> {
               art: FeatureArt.mix, title: 'Mix Builder', label: 'Your own mix'),
           const SizedBox(height: 22),
           const OrchidSectionHeader(
-              title: 'Artists or genres',
+              title: 'Artists or Genres',
               subtitle: 'Enter up to three, separated by commas.'),
           OrchidAdaptiveControls.input(context,
               controller: _input,
@@ -167,11 +168,8 @@ class _MixBuilderScreenState extends State<MixBuilderScreen> {
                   ]))),
           if (_mix.isEmpty && !_busy) ...[
             const SizedBox(height: 24),
-            const OrchidSectionHeader(title: 'Try a blend', titleSize: 22),
-            OrchidGlassPanel(
-                radius: 22,
-                transparentOnDesktop: false,
-                child: Column(children: [
+            const OrchidSectionHeader(title: 'Try a Blend'),
+            GroupedCard(inset: 73, filled: true, children: [
                   for (final (i, label) in [
                     'Dream pop, indie',
                     'Jazz, soul',
@@ -202,11 +200,10 @@ class _MixBuilderScreenState extends State<MixBuilderScreen> {
                                   Expanded(
                                       child: Text(label,
                                           style: const TextStyle(
-                                              fontWeight: FontWeight.w600,
                                               fontSize: 16))),
                                   const Icon(LucideIcons.shuffle, size: 18),
                                 ])))),
-                ])),
+                ]),
           ],
           if (_message != null)
             Padding(
@@ -261,11 +258,12 @@ class _MixBuilderScreenState extends State<MixBuilderScreen> {
                                     children: [
                                   Text(t.title,
                                           maxLines: 1,
-                                          overflow: TextOverflow.ellipsis)
-                                      .semiBold(),
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(fontSize: 16)),
                                   Text(t.artist,
                                           maxLines: 1,
-                                          overflow: TextOverflow.ellipsis)
+                                          overflow: TextOverflow.ellipsis,
+ style: const TextStyle(fontSize: 14))
                                       .muted()
                                 ])),
                             DownloadStatus.track(

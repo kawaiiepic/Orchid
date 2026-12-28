@@ -237,7 +237,7 @@ void main() {
         expect(target, findsOneWidget);
       }
 
-      await reveal(find.text('Made For You'));
+      await reveal(find.text('Your listening, looked back on'));
       await reveal(find.byIcon(LucideIcons.circleArrowDown));
       scroll.jumpTo(0);
       await tester.pumpAndSettle();
@@ -258,7 +258,7 @@ void main() {
               addonService: addons,
               addons: const [],
               library: library));
-      expect(find.text('Featured Albums'), findsOneWidget);
+      expect(find.text('FEATURED ALBUM'), findsWidgets);
       final calls = account.homeCalls;
       expect(find.byIcon(LucideIcons.circleArrowDown), findsOneWidget);
       if (ios) {
@@ -284,6 +284,9 @@ void main() {
       expect(find.text('Browse Categories'), findsOneWidget);
       if (ios) {
         expect(find.byType(CupertinoSearchTextField), findsOneWidget);
+        // The scope appears once the field is active, as in Music.
+        await tester.tap(find.byType(EditableText));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('Your Library').first);
         await tester.pumpAndSettle();
         expect(find.text('Search Your Library'), findsOneWidget);
@@ -300,7 +303,11 @@ void main() {
       await tester.enterText(find.byType(EditableText), 'night');
       await tester.pump();
       if (find.text('Playlists').evaluate().isEmpty) {
-        await tester.drag(find.text('All'), const Offset(-240, 0));
+        await tester.drag(find.text('Top Results'), const Offset(-240, 0));
+        await tester.pumpAndSettle();
+      }
+      if (find.text('Playlists').evaluate().isEmpty) {
+        await tester.drag(find.text('Songs').first, const Offset(-240, 0));
         await tester.pumpAndSettle();
       }
       await tester.ensureVisible(find.text('Playlists').first);

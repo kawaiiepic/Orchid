@@ -1,11 +1,14 @@
 import 'dart:async';
 
+import 'package:flutter/material.dart' as material show showDialog;
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
+import 'grouped.dart';
+import 'orchid_adaptive_controls.dart';
 import 'orchid_style.dart';
-import 'player_glass.dart';
 import '../models/addon.dart';
 import '../services/lyrics_service.dart';
+import '../services/player_service.dart';
 
 class LyricsSearchDialog extends StatefulWidget {
   const LyricsSearchDialog(
@@ -73,29 +76,29 @@ class _LyricsSearchDialogState extends State<LyricsSearchDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => OrchidArtworkTheme(
+  Widget build(BuildContext context) => OrchidDialogText(
         child: Padding(
           padding: MediaQuery.viewInsetsOf(context) + const EdgeInsets.all(16),
           child: Center(
               child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 480),
-            child: PlayerGlass(
-              radius: 28,
-              settings: OrchidStyle.musicGlassSettings.copyWith(
-                  glassColor: const Color(0xE80E0D14), blur: 18),
+            child: MenuSurface(
+              radius: 22,
+              solid: true,
               child: Padding(
                 padding: const EdgeInsets.all(20),
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
                   Row(children: [
                     const Expanded(
-                        child: Text('Search lyrics',
+                        child: Text('Search Lyrics',
                             style: TextStyle(
                                 fontSize: 22,
                                 fontWeight: FontWeight.w700,
                                 letterSpacing: -.6))),
                     GhostButton(
                         onPressed: () => Navigator.of(context).pop(),
-                        child: const Text('Close')),
+                        child: Text('Close', style: TextStyle(
+                            color: Theme.of(context).colorScheme.primary))),
                   ]),
                   const SizedBox(height: 12),
                   Flexible(
@@ -115,7 +118,8 @@ class _LyricsSearchDialogState extends State<LyricsSearchDialog> {
                               onSubmitted: (_) => _search(),
                               placeholder: const Text('Artist (optional)')),
                           const SizedBox(height: 8),
-                          PrimaryButton(
+                          OrchidAdaptiveControls.button(
+                              prominent: true,
                               onPressed: _busy ? null : _search,
                               child: const Text('Search LRCLIB')),
                           if (_busy || _message != null)
@@ -125,12 +129,15 @@ class _LyricsSearchDialogState extends State<LyricsSearchDialog> {
                                   .muted(),
                             ),
                           for (final match in _matches)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 8),
-                              child: OutlineButton(
-                                onPressed: () =>
+                            Semantics(
+                              button: true,
+                              child: GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: () =>
                                     Navigator.of(context).pop(match.lyrics),
-                                child: Column(
+                                child: Padding(
+                                  padding: const EdgeInsets.only(top: 14),
+                                  child: Column(
                                   mainAxisSize: MainAxisSize.min,
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
@@ -156,7 +163,7 @@ class _LyricsSearchDialogState extends State<LyricsSearchDialog> {
                                         .small()
                                         .muted(),
                                   ],
-                                ),
+                                )),
                               ),
                             ),
                         ],
@@ -169,4 +176,19 @@ class _LyricsSearchDialogState extends State<LyricsSearchDialog> {
           )),
         ),
       );
+}
+
+/// Search for other lyrics and use the chosen match for the current song.
+Future<void> searchLyrics(BuildContext context, PlayerService player) async {
+  final track = player.current;
+  if (track == null) return;
+  final generation = player.lyricsGeneration;
+  final result = await material.showDialog<LyricsResult>(
+    context: context,
+    builder: (_) =>
+        LyricsSearchDialog(track: track, service: player.lyricsService),
+  );
+  if (context.mounted && result != null) {
+    player.selectLyrics(result, generation: generation);
+  }
 }

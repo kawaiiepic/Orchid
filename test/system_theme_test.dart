@@ -28,7 +28,7 @@ void main() {
             scheme.background,
             brightness == Brightness.light
                 ? OrchidStyle.libraryPaper
-                : OrchidStyle.ink);
+                : OrchidStyle.darkSurface);
         expect(DefaultTextStyle.of(context).style.color, scheme.foreground);
         expect(OrchidStyle.systemBars(context).statusBarBrightness, brightness);
         final player = tester.element(find.text('Player'));

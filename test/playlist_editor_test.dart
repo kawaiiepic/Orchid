@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:orchid/services/music_library.dart';
 import 'package:orchid/widgets/playlist_editor.dart';
@@ -57,7 +58,7 @@ void main() {
     await tester.tap(find.text('Edit'));
     await tester.pumpAndSettle();
     final drag = await tester.startGesture(
-        tester.getCenter(find.byIcon(LucideIcons.gripVertical).first));
+        tester.getCenter(find.byIcon(CupertinoIcons.line_horizontal_3).first));
     await drag.moveBy(const Offset(0, 10));
     await tester.pump();
     await drag.moveBy(const Offset(0, 44));
@@ -73,7 +74,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Back to playlist'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byIcon(LucideIcons.circleMinus).at(1));
+    await tester.tap(find.byIcon(CupertinoIcons.minus_circle_fill).at(1));
     await tester.pumpAndSettle();
     expect(playlist.songs, [first, second]);
     await tester.tap(find.text('Save'));

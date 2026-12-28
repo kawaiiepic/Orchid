@@ -23,6 +23,9 @@ import '../widgets/mobile_music_dock.dart';
 import '../widgets/mobile_section_navigation.dart';
 import 'package:flutter/cupertino.dart' show CupertinoPageRoute;
 import '../widgets/desktop_sidebar.dart';
+import '../widgets/desktop_side_panel.dart';
+import '../widgets/shell_scope.dart';
+import 'full_player_screen.dart';
 import '../widgets/orchid_style.dart';
 import '../widgets/content_drawer.dart';
 import 'orchid_home_screen.dart';
@@ -88,6 +91,7 @@ class _ShellScreenState extends State<ShellScreen> with WidgetsBindingObserver{
   return false;
  }
  String? _selectedPlaylistId;
+ DesktopPanel? _panel;
  String _librarySection='Recently Added';
  void _selectLibrarySection(String section) {
   _librarySection=section;
@@ -322,7 +326,7 @@ class _ShellScreenState extends State<ShellScreen> with WidgetsBindingObserver{
     final compact = hasTrack && (detail || _iosDockCollapsed ||
       (page == 4 && _selectedPlaylistId != null));
     final light = OrchidStyle.isPaper(context) && route != orchidMusicDetailRoute;
-    final tint = light ? OrchidStyle.libraryPaper : OrchidStyle.ink;
+    final tint = light ? OrchidStyle.libraryPaper : OrchidStyle.darkSurface;
     return Stack(children: [
      Positioned.fill(child: IgnorePointer(child: DecoratedBox(decoration: BoxDecoration(
       gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter,
@@ -369,52 +373,8 @@ class _ShellScreenState extends State<ShellScreen> with WidgetsBindingObserver{
    },
   ),
  );
- Widget _topBar(BuildContext context) {
-  return ColoredBox(
-        color:const Color(0x00000000),
-        child:SafeArea(
-         bottom:false,
-         child:Padding(
-          padding:EdgeInsets.fromLTRB(0,OrchidStyle.compact(context,12),0,OrchidStyle.compact(context,6)),
-          child:Row(children:[
-         const Text('Home', style: OrchidStyle.heading),
-         const Spacer(),
-         MouseRegion(
-          cursor:SystemMouseCursors.click,
-          child:GestureDetector(
-           behavior:HitTestBehavior.opaque,
-           onTap:_openSettings,
-           child:Semantics(button:true,label:'Account settings',child:SizedBox.square(
-             dimension:48,child:Center(child:ProfileAvatar(account:_account,size:38)))),
-          ),
-         ),
-          ]),
-         ),
-        ),
-       );
- }
- Widget _desktopHomeTitle()=>Padding(
-  padding:const EdgeInsets.only(bottom:20),
-  child:Row(children:[
-   const Expanded(child:Text('Home',style:OrchidStyle.heading)),
-   MouseRegion(
-    cursor:SystemMouseCursors.click,
-    child:GestureDetector(
-     behavior:HitTestBehavior.opaque,
-     onTap:_openSettings,
-     child:Semantics(button:true,label:'Account settings',
-      child:ProfileAvatar(account:_account,size:36)),
-    ),
-   ),
-  ]),
- );
- Widget _mobileHomeHeader()=>Column(
-  crossAxisAlignment:CrossAxisAlignment.start,
-  children:[
-   _topBar(context),
-   const SizedBox(height:14),
-  ],
- );
+ Widget _mobileHomeHeader()=>const Padding(
+  padding:EdgeInsets.only(bottom:14),child:SafeArea(bottom:false,child:RootHeader('Home')));
 
   bool _isDesktopLayout(BuildContext context) =>
     (kIsWeb || (defaultTargetPlatform != TargetPlatform.iOS &&
@@ -429,7 +389,8 @@ class _ShellScreenState extends State<ShellScreen> with WidgetsBindingObserver{
       index:page.clamp(0,9),
       children:[
      OrchidHomeScreen(
-      header:desktop ? _desktopHomeTitle() : _mobileHomeHeader(),
+      header:desktop ? const Padding(
+        padding:EdgeInsets.only(bottom:14),child:RootHeader('Home')) : _mobileHomeHeader(),
       player:_player,addonService:_addonService,addons:_addons,account:_account,
       openExplore:()=>_selectTab(3),
       openProfile:_openProfile,
@@ -554,7 +515,7 @@ class _ShellScreenState extends State<ShellScreen> with WidgetsBindingObserver{
      )));
     });
    }
-   return SafeArea(child:Scaffold(child:ProfileScreen(account:_account)));
+   return Scaffold(child:OrchidMusicSurface(child:SafeArea(child:ProfileScreen(account:_account))));
   }
   final page=(selected as ValueKey<int>?)?.value??0;
   final desktop=_isDesktopLayout(context);
@@ -573,24 +534,27 @@ class _ShellScreenState extends State<ShellScreen> with WidgetsBindingObserver{
   );
 
   if(desktop){
-    const sidebarWidth=236.0;
-    const gutter=16.0;
-    const leftContent=sidebarWidth+gutter*2;
-    return Scaffold(
-      child:Container(
+    return ShellScope(account:_account,openSettings:_openSettings,child:Scaffold(
+      child:LayoutBuilder(builder:(context,bounds) {
+        final panel=_panel;
+        final panelWidth=panel==null ? 0.0 : DesktopSidePanel.width;
+        // Narrow windows let the panel cover the page rather than squeeze it.
+        final beside=bounds.maxWidth-DesktopSidebar.width-panelWidth>=620;
+        return Container(
         color: Theme.of(context).colorScheme.background,
         child:Stack(children:[
           // Keep the scrollable content behind the floating player so
           // Liquid Glass can sample actual artwork and rows, not empty space.
           Positioned.fill(
-            left:leftContent,
+            left:DesktopSidebar.width,right:beside ? panelWidth : 0,
             child:browsing,
           ),
           Positioned(
-            left:gutter,top:gutter,bottom:gutter,
+            left:0,top:0,bottom:0,
             child:DesktopSidebar(
             selectedTab:page,
             library:_library,
+            downloads:_addonService.downloads,
             accountName:_account.username ?? _account.email ?? 'Account',
             avatarUrl:_account.avatarUrl,
             onHome:()=>_selectTab(0),
@@ -606,23 +570,31 @@ class _ShellScreenState extends State<ShellScreen> with WidgetsBindingObserver{
             onSettings:_openSettings,
           ),
           ),
+          if(panel!=null) Positioned(
+            right:0,top:0,bottom:0,width:panelWidth,
+            child:DesktopSidePanel(panel:panel,player:_player,library:_library,
+              addons:_addons,onClose:()=>setState(()=>_panel=null),
+              onExpand:()=>showFullScreenPlayer(context,
+                (_)=>FullPlayerScreen(player:_player,library:_library))),
+          ),
           Positioned(
-            left:leftContent+12,right:gutter,bottom:gutter,
+            left:DesktopSidebar.width+20,right:20+panelWidth,bottom:16,
             child:Center(
               heightFactor:1,
               child:ConstrainedBox(
-                constraints:const BoxConstraints(maxWidth:860),
-                child:DesktopPlayerBar(player:_player,library:_library,addons:_addons),
+                constraints:const BoxConstraints(maxWidth:820),
+                child:DesktopPlayerBar(player:_player,library:_library,addons:_addons,
+                  panel:panel,onPanel:(next)=>setState(()=>_panel=_panel==next ? null : next)),
               ),
             ),
           ),
         ]),
-      ),
-    );
+      );}),
+    ));
   }
 
   final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
-  return Scaffold(
+  return ShellScope(account:_account,openSettings:_openSettings,child:Scaffold(
    resizeToAvoidBottomInset: false,
    child:Container(
     color: Theme.of(context).colorScheme.background,
@@ -643,6 +615,6 @@ class _ShellScreenState extends State<ShellScreen> with WidgetsBindingObserver{
      if (keyboardInset == 0) _iosFloatingDock(page),
     ]),
    ),
-  );
+  ));
  }
 }

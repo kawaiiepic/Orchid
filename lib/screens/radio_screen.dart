@@ -1,7 +1,7 @@
 import '../widgets/feature_artwork.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
-import '../widgets/orchid_adaptive_controls.dart';
+import '../widgets/segments.dart';
+import '../widgets/shell_scope.dart';
 import '../models/addon.dart';
 import '../services/orchid_account.dart';
 import '../services/player_service.dart';
@@ -44,8 +44,17 @@ class _RadioScreenState extends State<RadioScreen> {
       'Relaxing'
     ],
   };
+  static const _presets = [
+    ('Pop', 'Genre', Color(0xFFFA2D48)),
+    ('Party', 'Activity', Color(0xFF1C54F2)),
+    ('Country', 'Genre', Color(0xFFE08A00)),
+    ('Latin', 'Genre', Color(0xFFE23C93)),
+    ('Rock', 'Genre', Color(0xFF3A3A3C)),
+    ('Chill', 'Mood', Color(0xFF1E8CFA)),
+  ];
   String type = 'Genre';
   String? choice;
+  String? _choiceType;
   String? _station;
   void _changeType(String value) {
     if (type == value) return;
@@ -83,13 +92,14 @@ class _RadioScreenState extends State<RadioScreen> {
         sourceName: 'Radio',
       );
 
-  Future<void> _start(String selected) async {
-    final requestedType = type;
+  Future<void> _start(String selected, [String? from]) async {
+    final requestedType = from ?? type;
     // The queue can request another batch after this tab has been disposed.
     final account = widget.account;
     final id = ++generation;
     setState(() {
       choice = selected;
+      _choiceType = requestedType;
       loading = true;
       error = null;
     });
@@ -144,12 +154,79 @@ class _RadioScreenState extends State<RadioScreen> {
     }
   }
 
+  /// Station badges: a plain tile with the name set as its logo.
+  Widget _presetGrid(BuildContext context, bool mobile) =>
+      LayoutBuilder(builder: (context, box) {
+        const gap = 10.0;
+        final columns = mobile ? 3 : 6;
+        final side = (box.maxWidth - gap * (columns - 1)) / columns;
+        final scheme = Theme.of(context).colorScheme;
+        final light = OrchidStyle.isPaper(context);
+        return Wrap(spacing: gap, runSpacing: gap, children: [
+          for (final (name, from, tint) in _presets)
+            Semantics(
+                button: true,
+                label: 'Play $name station',
+                excludeSemantics: true,
+                onTap: loading ? null : () => _start(name, from),
+                child: MouseRegion(
+                    cursor: SystemMouseCursors.click,
+                    child: GestureDetector(
+                        onTap: loading ? null : () => _start(name, from),
+                        child: Container(
+                            width: side,
+                            height: side,
+                            padding: const EdgeInsets.all(9),
+                            decoration: BoxDecoration(
+                                color: light
+                                    ? const Color(0xFFFBFBFC)
+                                    : scheme.muted,
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                    color: scheme.foreground
+                                        .withValues(alpha: .07),
+                                    width: .8)),
+                            child: Column(children: [
+                              Expanded(
+                                  child: Center(
+                                      child: loading &&
+                                              choice == name &&
+                                              _choiceType == from
+                                          ? const OrchidLoadingIndicator()
+                                          : FittedBox(
+                                              child: Text(name.toUpperCase(),
+                                                  style: TextStyle(
+                                                      fontSize: 30,
+                                                      height: 1,
+                                                      letterSpacing: -1.6,
+                                                      fontWeight:
+                                                          FontWeight.w900,
+                                                      fontStyle: FontStyle
+                                                          .italic,
+                                                      color: light
+                                                          ? tint
+                                                          : Color.lerp(
+                                                              tint,
+                                                              const Color(
+                                                                  0xFFFFFFFF),
+                                                              .22)))))),
+                              Text('orchid radio',
+                                  maxLines: 1,
+                                  style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600,
+                                      color: scheme.foreground
+                                          .withValues(alpha: .75))),
+                            ]))))),
+        ]);
+      });
+
   @override
   Widget build(BuildContext context) {
     final mobile = MediaQuery.sizeOf(context).width < 850;
-    final edge = mobile ? 18.0 : 24.0;
+    final edge = mobile ? 16.0 : 28.0;
     final stations = choices[type]!;
-    final featured = loading && choice != null
+    final featured = loading && choice != null && _choiceType == type
         ? choice!
         : stations[
             DateTime.now().toUtc().difference(DateTime.utc(2020)).inDays %
@@ -157,48 +234,15 @@ class _RadioScreenState extends State<RadioScreen> {
     return ListView(
         padding: EdgeInsets.fromLTRB(
             edge,
-            edge + MediaQuery.paddingOf(context).top,
+            (mobile ? 6 : edge) + MediaQuery.paddingOf(context).top,
             edge,
             (mobile ? 24 : 126) + OrchidStyle.iosDockClearance(context)),
         children: [
-          const Text('Radio', style: OrchidStyle.heading),
-          const SizedBox(height: 18),
-          if (mobile)
-            glass.GlassTabBar.inline(
-              tabs: [
-                for (final label in choices.keys) glass.GlassTab(label: label)
-              ],
-              selectedIndex: choices.keys.toList().indexOf(type),
-              onTabSelected: (index) =>
-                  _changeType(choices.keys.elementAt(index)),
-              barHeight: 44,
-              tabPadding: EdgeInsets.zero,
-              labelFontSize: 14,
-              glowOpacity: .12,
-              selectedLabelColor: Theme.of(context).colorScheme.primary,
-              unselectedLabelColor: Theme.of(context).colorScheme.foreground,
-              indicatorColor: Theme.of(context)
-                  .colorScheme
-                  .foreground
-                  .withValues(alpha: .09),
-              settings: OrchidStyle.isPaper(context)
-                  ? OrchidStyle.libraryGlassSettings
-                  : OrchidStyle.musicGlassSettings,
-              quality: glass.GlassQuality.premium,
-            )
-          else
-            Wrap(spacing: 8, runSpacing: 8, children: [
-              for (final label in choices.keys)
-                if (type == label)
-                  OrchidAdaptiveControls.button(
-                      prominent: true,
-                      onPressed: () => _changeType(label),
-                      child: Text(label))
-                else
-                  OrchidAdaptiveControls.button(
-                      onPressed: () => _changeType(label), child: Text(label)),
-            ]),
-          const SizedBox(height: 16),
+          const RootHeader('Radio'),
+          const SizedBox(height: 14),
+          _presetGrid(context, mobile),
+          const SizedBox(height: 26),
+          const OrchidSectionHeader(title: 'On Air Now'),
           MusicFeatureHeader(
               art: FeatureArt.broadcast,
               label: loading ? 'Starting station' : 'Station of the day',
@@ -213,7 +257,8 @@ class _RadioScreenState extends State<RadioScreen> {
             Align(
                 alignment: Alignment.centerLeft,
                 child: Button.ghost(
-                    onPressed: choice == null ? null : () => _start(choice!),
+                    onPressed: choice == null
+                        ? null : () => _start(choice!, _choiceType),
                     child: const Text('Try again'))),
           ],
           ListenableBuilder(
@@ -244,9 +289,17 @@ class _RadioScreenState extends State<RadioScreen> {
             'Era' => 'Through the decades',
             _ => 'Music for your day',
           }),
+          Align(
+              alignment: Alignment.centerLeft,
+              child: OrchidSegments(
+                  labels: choices.keys.toList(),
+                  selected: type,
+                  expand: mobile,
+                  onSelect: _changeType)),
+          const SizedBox(height: 14),
           MusicCategoryGrid(
               labels: choices[type]!,
-              busy: loading ? choice : null,
+              busy: loading && _choiceType == type ? choice : null,
               onSelect: loading ? null : _start),
           const SizedBox(height: 20),
         ]);

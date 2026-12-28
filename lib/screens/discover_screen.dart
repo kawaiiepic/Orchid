@@ -13,6 +13,7 @@ import '../services/player_service.dart';
 import '../widgets/apple_cover.dart';
 import '../widgets/artist_artwork.dart';
 import '../widgets/orchid_style.dart';
+import '../widgets/shell_scope.dart';
 import '../widgets/song_context_menu.dart';
 import 'music_detail_pages.dart';
 
@@ -95,7 +96,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       final peek = tracks.length > rows * columns ? 40 : 0;
       final width = (box.maxWidth - (compact ? 32 : 0) - 22 * (columns - 1) - peek) / columns;
       return SizedBox(
-        height: rows * 68.0,
+        height: rows * 62.0,
         child: GridView.builder(
           scrollDirection: Axis.horizontal,
           padding: EdgeInsets.symmetric(horizontal: compact ? 16 : 0),
@@ -115,13 +116,13 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                     (Object e) => debugPrint('[Orchid Discover] Playback failed: $e'));
                 },
                 child: Row(children: [
-                  DownloadCover.track(widget.addonService.downloads, song, size: 52,
+                  DownloadCover.track(widget.addonService.downloads, song, size: 48,
                     fallback: AppleCover(artist: song.artist, name: song.title,
                       placeholder: sleeveFallback(song.artist, song.title, song.album),
-                      fallbackUrl: song.artworkUrl, size: 52, radius: 7, zoomOnHover: true)),
-                  SizedBox(width: 40, child: Text('${index + 1}',
+                      fallbackUrl: song.artworkUrl, size: 48, radius: 5, zoomOnHover: true)),
+                  SizedBox(width: 36, child: Text('${index + 1}',
                     textAlign: TextAlign.center, style: const TextStyle(
-                      fontSize: 15, fontWeight: FontWeight.w700))),
+                      fontSize: 15, fontWeight: FontWeight.w600))),
                   Expanded(child: Container(
                     alignment: Alignment.centerLeft,
                     decoration: BoxDecoration(border: Border(
@@ -131,7 +132,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Row(children: [
                           Expanded(child: Text(song.title, maxLines: 1, overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
+                            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w400))),
                           DownloadStatus.track(widget.addonService.downloads, song),
                         ]),
                         const SizedBox(height: 2),
@@ -198,7 +199,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       final peek = albums.length > columns ? 32.0 : 0.0;
       final width = ((space - peek - (columns - 1) * 14) / columns).clamp(224.0, 440.0);
       return SizedBox(
-        height: (width * .84).clamp(202.0, 315.0),
+        height: 78 + (width * .62).clamp(150.0, 270.0),
         child: ListView.separated(
           scrollDirection: Axis.horizontal,
           padding: EdgeInsets.symmetric(horizontal: inset),
@@ -210,7 +211,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
             final title = (item['name'] ?? '').toString();
             final image = item['image']?.toString();
             return SizedBox(width: width, child: BrowseSpotlight(
-              title: title, subtitle: artist,
+              eyebrow: 'Featured album', title: title, subtitle: artist,
               cover: AppleCover(artist: artist, name: title, isAlbum: true,
                 placeholder: sleeveFallback(artist, title),
                 fallbackUrl: image, size: width, radius: 0),
@@ -253,16 +254,14 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     onRefresh: _refresh,
     padding: EdgeInsets.fromLTRB(
       MediaQuery.sizeOf(context).width >= 850 ? 28 : 0,
-      22 + MediaQuery.paddingOf(context).top,
+      (MediaQuery.sizeOf(context).width >= 850 ? 22 : 6) + MediaQuery.paddingOf(context).top,
       MediaQuery.sizeOf(context).width >= 850 ? 30 : 0,
       MediaQuery.sizeOf(context).width >= 850
           ? 136 : 24 + OrchidStyle.iosDockClearance(context)),
     children: [
       widget.header,
       _pageInset(Row(children: [
-        Expanded(child: Text('New',
-          style: OrchidStyle.heading.copyWith(
-            fontSize: MediaQuery.sizeOf(context).width < 850 ? 37 : 32))),
+        const Expanded(child: RootHeader('New')),
         if (!OrchidStyle.isIOS && loading && home != null)
           const OrchidLoadingIndicator()
         else if (!OrchidStyle.isIOS && !loading)
@@ -270,7 +269,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
             icon: const Icon(LucideIcons.refreshCw, size: 19,
               semanticLabel: 'Refresh Discover')),
       ])),
-      const SizedBox(height: 24),
+      const SizedBox(height: 14),
       if (loading && home == null)
         Row(mainAxisAlignment: MainAxisAlignment.center, children: [
           const OrchidLoadingIndicator(),
@@ -284,7 +283,6 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       else if (home != null) ...[
         if (error != null) _pageInset(const Text('Couldn’t refresh. Showing the previous releases.').muted()),
         if (_items('featuredAlbums').isNotEmpty) ...[
-          _pageInset(const OrchidSectionHeader(title: 'Featured Albums')),
           _albums(),
           const SizedBox(height: 28),
         ],

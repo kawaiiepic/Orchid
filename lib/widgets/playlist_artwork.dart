@@ -51,40 +51,44 @@ class PlaylistArtwork extends StatelessWidget {
     final offset = songs.isEmpty
         ? 0
         : songs.first.artist.runes.fold<int>(0, (sum, rune) => sum + rune) % 58;
-    final hue = favorite ? 325.0 : (shade.hue + offset - 24) % 360;
+    final hue = (shade.hue + offset - 24) % 360;
     Widget fallback() {
       if (track && songs.isNotEmpty) {
         final song = songs.first;
         return sleeveFallback(song.artist, song.title, song.album);
+      }
+      if (favorite) {
+        return ColoredBox(
+            color: OrchidStyle.isPaper(context)
+                ? const Color(0xFFEBEBED)
+                : const Color(0xFF3A3A3D),
+            child: LayoutBuilder(
+                builder: (_, bounds) => Center(
+                    child: Icon(CupertinoIcons.star_fill,
+                        size: (bounds.biggest.shortestSide * .62)
+                            .clamp(12.0, 190.0),
+                        color: OrchidStyle.favorite))));
       }
       return DecoratedBox(
         decoration: BoxDecoration(
             gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: favorite
-              ? const [Color(0xffff86a9), Color(0xfff63572), Color(0xffb2085c)]
-              : shared
-                  ? const [
-                      Color(0xff7aa1ff),
-                      Color(0xff7050ee),
-                      Color(0xff5120a0)
-                    ]
-                  : [
-                      HSLColor.fromAHSL(1, hue, .62, .63).toColor(),
-                      HSLColor.fromAHSL(1, (hue + 33) % 360, .60, .32).toColor()
-                    ],
+          colors: shared
+              ? const [Color(0xff7aa1ff), Color(0xff7050ee), Color(0xff5120a0)]
+              : [
+                  HSLColor.fromAHSL(1, hue, .62, .63).toColor(),
+                  HSLColor.fromAHSL(1, (hue + 33) % 360, .60, .32).toColor()
+                ],
         )),
         child: LayoutBuilder(
             builder: (_, bounds) => Center(
                     child: Icon(
-                  favorite
-                      ? CupertinoIcons.star_fill
-                      : shared
-                          ? CupertinoIcons.person_2_fill
-                          : track
-                              ? LucideIcons.music2
-                              : LucideIcons.listMusic,
+                  shared
+                      ? CupertinoIcons.person_2_fill
+                      : track
+                          ? LucideIcons.music2
+                          : LucideIcons.listMusic,
                   size: (bounds.biggest.shortestSide * .41).clamp(14.0, 80.0),
                   color: const Color(0xFFFFFFFF),
                 ))),

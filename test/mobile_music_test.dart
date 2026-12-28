@@ -53,7 +53,7 @@ void main() {
 
     await build(false);
     expect(find.byType(glass.GlassTabBar), findsOneWidget);
-    await tester.tap(find.text('Radio'));
+    await tester.tap(find.text('Radio').hitTestable().first);
     expect(selected, 6);
     await build(true);
     expect(find.text('Playing'), findsOneWidget);

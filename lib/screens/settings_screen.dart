@@ -1,6 +1,7 @@
 import 'dart:ui' show ImageFilter;
 import 'package:flutter/cupertino.dart' as cu;
 import '../widgets/feature_artwork.dart';
+import '../widgets/grouped.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 import '../widgets/orchid_adaptive_controls.dart';
@@ -186,33 +187,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Widget _switchTile(
-      String title, String subtitle, bool value, ValueChanged<bool> onChanged) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 9),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title),
-                const SizedBox(height: 3),
-                Text(subtitle).small().muted(),
-              ],
-            ),
-          ),
-          const SizedBox(width: 10),
-          glass.GlassSwitch(
+          String title, String subtitle, bool value, ValueChanged<bool> onChanged) =>
+      GroupedRow(
+          title: title,
+          subtitle: subtitle,
+          trailing: glass.GlassSwitch(
             value: value,
-            activeColor: OrchidStyle.isPaper(context)
-                ? OrchidStyle.libraryAccent
-                : OrchidStyle.accent,
+            activeColor: OrchidStyle.isPhonePlatform
+                ? const Color(0xFF34C759)
+                : Theme.of(context).colorScheme.primary,
             onChanged: onChanged,
-          ),
-        ],
-      ),
-    );
-  }
+          ));
 
   Widget _sliderTile(
     String title,
@@ -224,16 +209,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
     required ValueChanged<double> onChanged,
   }) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
+      padding: const EdgeInsets.fromLTRB(16, 11, 16, 6),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
               Expanded(child: Text(title)),
-              Text(label?.call(value) ?? value.toStringAsFixed(2))
-                  .xSmall()
-                  .muted(),
+              Text(label?.call(value) ?? value.toStringAsFixed(2),
+                  style: TextStyle(
+                      fontSize: 15,
+                      color: Theme.of(context).colorScheme.mutedForeground)),
             ],
           ),
           glass.GlassSlider(
@@ -241,9 +227,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             min: min,
             max: max,
             divisions: divisions,
-            activeColor: OrchidStyle.isPaper(context)
-                ? OrchidStyle.libraryAccent
-                : OrchidStyle.accent,
+            activeColor: Theme.of(context).colorScheme.primary,
             onChanged: onChanged,
           ),
         ],
@@ -266,103 +250,40 @@ class _SettingsScreenState extends State<SettingsScreen> {
     LucideIcons.info,
   ];
 
-  Widget _category(int i) {
-    const colors = [
-      Color(0xFF7950CB),
-      Color(0xFF3678C6),
-      Color(0xFFBD4278),
-      Color(0xFF168374),
-      Color(0xFF646879)
-    ];
-    final scheme = Theme.of(context).colorScheme;
-    return cu.CupertinoButton(
-        onPressed: () => _openSection(i),
-        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
-        child: Row(children: [
-          Container(
-              width: 34,
-              height: 34,
-              decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [
-                        Color.lerp(colors[i], const Color(0xFFFFFFFF), .25)!,
-                        colors[i]
-                      ]),
-                  borderRadius: BorderRadius.circular(10)),
-              child: Icon(_icons[i], color: const Color(0xFFFFFFFF), size: 20)),
-          const SizedBox(width: 14),
-          Expanded(
-              child: Text(_categories[i],
-                  style: DefaultTextStyle.of(context).style.copyWith(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w500,
-                      color: scheme.foreground))),
-          if (i == 3 && widget.addons.isNotEmpty)
-            Text('${widget.addons.length}',
-                style: DefaultTextStyle.of(context)
-                    .style
-                    .copyWith(color: scheme.mutedForeground)),
-          const SizedBox(width: 8),
-          Icon(cu.CupertinoIcons.chevron_forward,
-              color: scheme.mutedForeground, size: 16),
-        ]));
-  }
+  static const _colors = [
+    Color(0xFF8E8E93),
+    Color(0xFF007AFF),
+    Color(0xFFFF2D55),
+    Color(0xFF34C759),
+    Color(0xFF8E8E93)
+  ];
+
+  Widget _category(int i) => GroupedRow(
+      title: _categories[i],
+      icon: _icons[i],
+      iconColor: _colors[i],
+      value: i == 3 && widget.addons.isNotEmpty
+          ? '${widget.addons.length}'
+          : null,
+      onTap: () => _openSection(i));
 
   Widget _settingsList() {
     final a = widget.account;
-    final name = a.username ?? a.email ?? 'Petal account';
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Semantics(
-          button: true,
           label: 'Account',
-          child: GestureDetector(
-              onTap: () => _openSection(0),
-              child: FeatureArtwork(FeatureArt.profile,
-                  child: Padding(
-                      padding: const EdgeInsets.all(18),
-                      child: Row(children: [
-                        ProfileAvatar(account: a, size: 62),
-                        const SizedBox(width: 14),
-                        Expanded(
-                            child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                              Text(name,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                      color: Color(0xFFFFFFFF),
-                                      fontSize: 22,
-                                      fontWeight: FontWeight.w700,
-                                      letterSpacing: -.6)),
-                              const Text('Account',
-                                  style: TextStyle(
-                                      color: Color(0xE6FFFFFF), fontSize: 15)),
-                            ])),
-                        const Icon(cu.CupertinoIcons.chevron_forward,
-                            color: Color(0xFFFFFFFF), size: 18),
-                      ]))))),
-      const SizedBox(height: 26),
-      const OrchidSectionHeader(title: 'Music', titleSize: 21),
-      OrchidGlassPanel(
-          radius: 22,
-          transparentOnDesktop: false,
-          child: Column(children: [
-            for (final i in [2, 3, 1]) ...[
-              if (i != 2)
-                Padding(
-                    padding: const EdgeInsets.only(left: 64),
-                    child: Container(
-                        height: .5,
-                        color: Theme.of(context).colorScheme.border)),
-              _category(i),
-            ]
+          child: GroupedCard(children: [
+            GroupedRow(
+                leading: ProfileAvatar(account: a, size: 58),
+                title: a.username ?? a.email ?? 'Petal account',
+                subtitle: 'Account',
+                onTap: () => _openSection(0)),
           ])),
-      const SizedBox(height: 24),
-      OrchidGlassPanel(
-          radius: 22, transparentOnDesktop: false, child: _category(4)),
+      const SizedBox(height: 28),
+      GroupedCard(
+          inset: 60, children: [for (final i in [2, 3, 1]) _category(i)]),
+      const SizedBox(height: 28),
+      GroupedCard(inset: 60, children: [_category(4)]),
     ]);
   }
 
@@ -437,7 +358,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       final content = ListView(
         padding: EdgeInsets.fromLTRB(
             desktop ? 4 : 16,
-            desktop ? 0 : 12 + MediaQuery.paddingOf(context).top,
+            desktop
+                ? 0
+                : 12 + (desktopPlayer ? MediaQuery.paddingOf(context).top : 0),
             desktop ? 18 : 16,
             desktop && !desktopPlayer
                 ? 100
@@ -471,39 +394,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   section: 'connections'),
               if (OrchidDiscordPresence.supported) ...[
                 const SizedBox(height: 16),
-                OrchidGlassPanel(
-                    child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _switchTile(
-                          'Discord Rich Presence',
-                          widget.discord.status,
-                          widget.discord.enabled,
-                          (value) {
-                            if (!_savingDiscord && widget.discord.loaded) {
-                              _saveDiscord(value);
-                            }
-                          },
-                        ),
-                        if (_discordError != null) ...[
-                          const SizedBox(height: 6),
-                          Text(_discordError!).small(),
-                        ],
-                      ]),
-                )),
+                GroupedCard(footer: _discordError, children: [
+                  _switchTile(
+                    'Discord Rich Presence',
+                    widget.discord.status,
+                    widget.discord.enabled,
+                    (value) {
+                      if (!_savingDiscord && widget.discord.loaded) {
+                        _saveDiscord(value);
+                      }
+                    },
+                  ),
+                ]),
               ],
             ],
             if (currentSection == 2) ...[
               _preview(a),
               const SizedBox(height: 20),
-              const OrchidSectionHeader(title: 'Appearance', titleSize: 21),
-              OrchidGlassPanel(
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    children: [
+              GroupedCard(header: 'Appearance', children: [
                       _switchTile(
                         'Simple Lyrics Mode',
                         'Softer fill, no glow, milder motion',
@@ -546,19 +454,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         a.bigArtworkMode,
                         (v) => a.update((x) => x.bigArtworkMode = v),
                       ),
-                    ],
-                  ),
-                ),
-              ),
+                    ]),
               const SizedBox(height: 22),
-              const OrchidSectionHeader(
-                  title: 'Timing and type', titleSize: 21),
-              OrchidGlassPanel(
-                radius: 22,
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    children: [
+              GroupedCard(header: 'Timing and Type', children: [
                       _sliderTile(
                         'Lyrics timing',
                         a.timingLeadMs.toDouble(),
@@ -610,14 +508,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         onChanged: (v) =>
                             a.update((x) => x.lineSpacingScale = v),
                       ),
-                      const SizedBox(height: 6),
-                      const Align(
-                          alignment: Alignment.centerLeft,
-                          child: Text('Weight')),
+                      Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 11, 16, 14),
+                          child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                      const Text('Weight'),
                       const SizedBox(height: 8),
-                      SizedBox(
-                          width: double.infinity,
-                          child: cu.CupertinoSlidingSegmentedControl<int>(
+                      cu.CupertinoSlidingSegmentedControl<int>(
                             groupValue: a.weightIndex,
                             children: {
                               for (final (i, label)
@@ -639,66 +537,62 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             onValueChanged: (i) {
                               if (i != null) a.update((x) => x.weightIndex = i);
                             },
-                          )),
-                    ],
-                  ),
-                ),
-              ),
+                          ),
+                      ])),
+                    ]),
             ],
             if (currentSection == 3) ...[
-              if (desktop) const Text('Sources').large().semiBold(),
-              const SizedBox(height: 8),
-              const Text('Add an Eclipse source to stream full songs.').muted(),
-              const SizedBox(height: 16),
-              OrchidGlassPanel(
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const Text('Built-in').semiBold(),
-                      const SizedBox(height: 8),
-                      const SizedBox(height: 6),
-                      _builtInRow(
-                        'iTunes',
-                        'Search and 30-second previews',
-                      ),
-                      const SizedBox(height: 6),
-                      const SizedBox(height: 6),
-                      _builtInRow(
-                        'Spicy Lyrics',
-                        'Word and line timing with attribution',
-                      ),
-                      const SizedBox(height: 6),
-                      const SizedBox(height: 6),
-                      _switchTile(
-                        'Apple Music Animated Artwork',
-                        'Play animated covers automatically in Now Playing',
-                        _animatedCovers ?? true,
-                        (enabled) {
-                          setState(() => _animatedCovers = enabled);
-                          ArtworkPreference.write(enabled);
-                        },
-                      ),
-                      const SizedBox(height: 6),
-                      const SizedBox(height: 6),
-                      _builtInRow(
-                        'LRCLIB',
-                        'Synced lyrics and manual search',
-                      ),
-                      const SizedBox(height: 6),
-                      const SizedBox(height: 6),
-                      _builtInRow(
-                        'Spotify API',
-                        'Playlist import',
-                      ),
-                    ],
+              GroupedCard(
+                header: 'Built-in',
+                children: [
+                  _builtInRow('iTunes', 'Search and 30-second previews'),
+                  _builtInRow(
+                      'Spicy Lyrics', 'Word and line timing with attribution'),
+                  _builtInRow('LRCLIB', 'Synced lyrics and manual search'),
+                  _builtInRow('Spotify API', 'Playlist import'),
+                  _switchTile(
+                    'Apple Music Animated Artwork',
+                    'Play animated covers automatically in Now Playing',
+                    _animatedCovers ?? true,
+                    (enabled) {
+                      setState(() => _animatedCovers = enabled);
+                      ArtworkPreference.write(enabled);
+                    },
                   ),
-                ),
+                ],
               ),
               const SizedBox(height: 20),
-              const Text('Your sources').semiBold(),
-              const SizedBox(height: 8),
+              GroupedCard(
+                  header: 'Your sources',
+                  footer: 'Add an Eclipse source to stream full songs.',
+                  children: [
+                    if (widget.addons.isEmpty)
+                      const GroupedRow(title: 'No sources added yet.')
+                    else
+                      for (final a in widget.addons)
+                        GroupedRow(
+                          title: a.manifest.name,
+                          subtitle: '${a.baseUrl}\n${[
+                            if (a.manifest.canSearch) 'search',
+                            if (a.manifest.canStream) 'stream',
+                          ].join(', ')} · v${a.manifest.version}',
+                          trailing: Semantics(
+                              button: true,
+                              child: GestureDetector(
+                                  behavior: HitTestBehavior.opaque,
+                                  onTap:
+                                      _adding ? null : () => _removeAddon(a),
+                                  child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                          vertical: 8),
+                                      child: Text('Remove',
+                                          style: TextStyle(
+                                              fontSize: 15,
+                                              color: OrchidStyle.destructive(
+                                                  context)))))),
+                        ),
+                  ]),
+              const SizedBox(height: 16),
               Row(
                 children: [
                   Expanded(
@@ -722,43 +616,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 const SizedBox(height: 8),
                 Text(_status!).small().muted(),
               ],
-              const SizedBox(height: 12),
-              if (widget.addons.isEmpty)
-                const Text('No sources added yet.').muted()
-              else
-                ...widget.addons.map((a) {
-                  final caps = <String>[
-                    if (a.manifest.canSearch) 'search',
-                    if (a.manifest.canStream) 'stream',
-                  ].join(', ');
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: OrchidGlassPanel(
-                      child: Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(a.manifest.name).semiBold(),
-                                  Text(
-                                    '${a.baseUrl}\n$caps · v${a.manifest.version}',
-                                  ).small().muted(),
-                                ],
-                              ),
-                            ),
-                            GhostButton(
-                              onPressed: _adding ? null : () => _removeAddon(a),
-                              child: const Text('Remove'),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  );
-                }),
             ],
           ],
         ],
@@ -766,15 +623,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (!desktop) {
         if (desktopPlayer && widget.initialSection == null) return content;
         final title = _section < 0 ? 'Settings' : _categories[_section];
-        return MobileSectionNavigation(title: title, child: content);
+        return ColoredBox(
+            color: groupedBackground(context),
+            child: MobileSectionNavigation(title: title, child: content));
       }
       return Padding(
-        padding: const EdgeInsets.fromLTRB(28, 28, 30, 0),
+        padding: const EdgeInsets.fromLTRB(26, 22, 26, 0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text('Settings', style: OrchidStyle.heading),
-            const SizedBox(height: 28),
+            const SizedBox(height: 20),
             Expanded(
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -785,18 +644,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       context,
                       desktopPlayer,
                       children: [
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(12, 0, 0, 12),
-                          child: Text('PREFERENCES',
-                              style: TextStyle(
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .mutedForeground,
-                                fontSize: 10,
-                                letterSpacing: 2,
-                                fontWeight: FontWeight.w700,
-                              )),
-                        ),
                         for (var i = 0; i < _categories.length; i++)
                           Padding(
                             padding: const EdgeInsets.only(bottom: 4),
@@ -808,38 +655,34 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 child: AnimatedContainer(
                                   duration: const Duration(milliseconds: 180),
                                   curve: Curves.easeOutCubic,
-                                  height: 42,
+                                  height: 36,
                                   padding: const EdgeInsets.symmetric(
                                       horizontal: 12),
                                   decoration: BoxDecoration(
                                     color: currentSection == i
-                                        ? OrchidStyle.accent
-                                            .withValues(alpha: 0.16)
+                                        ? Theme.of(context)
+                                            .colorScheme
+                                            .foreground
+                                            .withValues(alpha: .1)
                                         : const Color(0x00000000),
                                     borderRadius: BorderRadius.circular(8),
                                   ),
                                   child: Row(children: [
-                                    Icon(_icons[i],
-                                        size: 17,
-                                        color: currentSection == i
-                                            ? Theme.of(context)
-                                                .colorScheme
-                                                .primary
-                                            : Theme.of(context)
-                                                .colorScheme
-                                                .mutedForeground),
+                                    Container(
+                                        width: 22,
+                                        height: 22,
+                                        decoration: BoxDecoration(
+                                            color: _colors[i],
+                                            borderRadius:
+                                                BorderRadius.circular(6)),
+                                        child: Icon(_icons[i],
+                                            size: 13,
+                                            color: const Color(0xFFFFFFFF))),
                                     const SizedBox(width: 11),
                                     Expanded(
                                         child: Text(_categories[i],
                                             style: TextStyle(
-                                              color: currentSection == i
-                                                  ? Theme.of(context)
-                                                      .colorScheme
-                                                      .primary
-                                                  : Theme.of(context)
-                                                      .colorScheme
-                                                      .foreground,
-                                              fontSize: 13,
+                                              fontSize: 15,
                                               fontWeight: currentSection == i
                                                   ? FontWeight.w600
                                                   : FontWeight.w400,
@@ -857,7 +700,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     child: Align(
                       alignment: Alignment.topLeft,
                       child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 860),
+                        constraints: const BoxConstraints(maxWidth: 680),
                         child: content,
                       ),
                     ),
@@ -871,23 +714,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     });
   }
 
-  Widget _builtInRow(String title, String subtitle) {
-    return Row(
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title),
-              const SizedBox(height: 3),
-              Text(subtitle).small().muted(),
-            ],
-          ),
-        ),
-        const SizedBox(width: 12),
-        Icon(cu.CupertinoIcons.check_mark_circled_solid,
-            size: 19, color: Theme.of(context).colorScheme.primary),
-      ],
-    );
-  }
+  Widget _builtInRow(String title, String subtitle) => GroupedRow(
+      title: title,
+      subtitle: subtitle,
+      trailing: Icon(cu.CupertinoIcons.check_mark,
+          size: 17, color: Theme.of(context).colorScheme.primary));
 }

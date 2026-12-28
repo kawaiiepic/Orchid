@@ -39,7 +39,7 @@ class SpatialAudioControls extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(mode.description,
-              style: const TextStyle(fontSize: 12, color: Color(0xFFAAA5B0))),
+              style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.mutedForeground)),
         ],
       );
 }

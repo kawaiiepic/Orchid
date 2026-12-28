@@ -1,3 +1,4 @@
+import 'grouped.dart';
 import 'orchid_style.dart';
 import 'orchid_adaptive_controls.dart';
 import 'dart:typed_data';
@@ -50,9 +51,9 @@ class _AvatarCropDialogState extends State<AvatarCropDialog> {
         child: ConstrainedBox(
             constraints: BoxConstraints(
                 maxHeight: size.height * .88, maxWidth: side + 40),
-            child: OrchidGlassPanel(
-                radius: 28,
-                transparentOnDesktop: false,
+            child: MenuSurface(
+                solid: true,
+                radius: OrchidStyle.isPhonePlatform ? 30 : 18,
                 child: SingleChildScrollView(
                     padding: const EdgeInsets.all(20),
                     child: Column(mainAxisSize: MainAxisSize.min, children: [

@@ -1,4 +1,4 @@
-import 'player_glass.dart';
+import 'grouped.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb, TargetPlatform, debugPrint;
 import 'package:flutter/services.dart';
 import '../services/orchid_connect.dart';
@@ -116,12 +116,12 @@ class _AudioConnectSheetState extends State<_AudioConnectSheet> {
               ? 'Currently playing · Tap to transfer'
               : 'Tap to play here',
             onTap:connect.working?null:()=>_run(()=>connect.transferTo(device['id'] as String)),
-            trailing:const Icon(LucideIcons.chevronRight,color:Color(0xFF99999F)),
+            trailing:Icon(LucideIcons.chevronRight,color:Theme.of(context).colorScheme.mutedForeground),
           ),
         ],
         if(connect.error!=null)
           Padding(padding:const EdgeInsets.symmetric(horizontal:18,vertical:6),
-            child:Text(connect.error!,style:const TextStyle(fontSize:12,color:Color(0xFFF6B1B1)))),
+            child:Text(connect.error!,style:TextStyle(fontSize:12,color:OrchidStyle.destructive(context)))),
         if (widget.listenTogether && !connect.account.signedIn)
           _tile(LucideIcons.logIn, 'Sign in to Orchid',
             'An account is required to start or join a Jam'),
@@ -133,7 +133,7 @@ class _AudioConnectSheetState extends State<_AudioConnectSheet> {
             '${connect.jamListeners} listening · ${connect.jamHost?'Hosting':'Joined'}',
           onTap:()=>setState(()=>_jamExpanded=!_jamExpanded),
           trailing:Icon(_jamExpanded?LucideIcons.chevronDown:LucideIcons.chevronRight,
-            color:const Color(0xFF99999F))),
+            color:Theme.of(context).colorScheme.mutedForeground)),
         if(_jamExpanded)Padding(
           padding:const EdgeInsets.fromLTRB(22,4,22,16),
           child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
@@ -164,8 +164,8 @@ class _AudioConnectSheetState extends State<_AudioConnectSheet> {
   Widget _action(String title,VoidCallback onTap) => GestureDetector(
     behavior:HitTestBehavior.opaque,onTap:onTap,
     child:Padding(padding:const EdgeInsets.symmetric(vertical:10),
-      child:Text(title,style:const TextStyle(
-        color:OrchidStyle.musicAccent,fontSize:15,fontWeight:FontWeight.w600))),
+      child:Text(title,style:TextStyle(
+        color:Theme.of(context).colorScheme.primary,fontSize:15,fontWeight:FontWeight.w600))),
   );
 
   Future<void> _openSystemAudioSettings() async {
@@ -180,9 +180,9 @@ class _AudioConnectSheetState extends State<_AudioConnectSheet> {
 
   Widget _section(String label) => Padding(
     padding: const EdgeInsets.fromLTRB(22, 18, 16, 8),
-    child: Text(label, style: const TextStyle(
+    child: Text(label, style: TextStyle(
       fontSize: 13, fontWeight: FontWeight.w600,
-      color: Color(0xFFC6C6CF))),
+      color: Theme.of(context).colorScheme.mutedForeground)),
   );
 
   Widget _tile(IconData icon, String name, String description, {
@@ -192,24 +192,24 @@ class _AudioConnectSheetState extends State<_AudioConnectSheet> {
     onTap: onTap,
     child: Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
-      child: PlayerGlass(radius: 22, child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 13),
+      child: SheetCard(radius: 18, child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
         child: Row(children: [
         Container(width: 38, height: 38,
           decoration: BoxDecoration(
-            color: subtitleColor?.withValues(alpha: .18) ?? const Color(0x18FFFFFF),
+            color: subtitleColor?.withValues(alpha: .18) ?? Theme.of(context).colorScheme.foreground.withValues(alpha: .08),
             shape: BoxShape.circle),
-          child: Icon(icon, size: 21, color: subtitleColor ?? OrchidStyle.musicText)),
+          child: Icon(icon, size: 21, color: subtitleColor ?? Theme.of(context).colorScheme.foreground)),
         const SizedBox(width: 12),
         Expanded(child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(name, style: const TextStyle(
-              color: Color(0xFFF7F7F4), fontSize: 17,
-              fontWeight: FontWeight.w600)),
-            const SizedBox(height: 4),
+            Text(name, style: TextStyle(
+              color: Theme.of(context).colorScheme.foreground, fontSize: 16.5,
+              fontWeight: FontWeight.w500)),
+            const SizedBox(height: 2),
             Text(description, style: TextStyle(
-              color: subtitleColor ?? const Color(0xFFB9B9C2),
+              color: subtitleColor ?? Theme.of(context).colorScheme.mutedForeground,
               fontSize: 13)),
           ],
         )),
@@ -245,7 +245,7 @@ class _AudioConnectSheetState extends State<_AudioConnectSheet> {
               child: Row(children: [
                 Icon(LucideIcons.shuffle, size: 18,
                   color: widget.player.shuffleEnabled
-                      ? OrchidStyle.musicAccent : null),
+                      ? Theme.of(context).colorScheme.primary : null),
                 const SizedBox(width: 8),
                 Text(widget.player.shuffleEnabled
                     ? 'Shuffle on' : 'Shuffle off'),
@@ -259,7 +259,7 @@ class _AudioConnectSheetState extends State<_AudioConnectSheet> {
                     ? LucideIcons.repeat1 : LucideIcons.repeat,
                   size: 18,
                   color: widget.player.repeatMode != OrchidRepeatMode.off
-                      ? OrchidStyle.musicAccent : null),
+                      ? Theme.of(context).colorScheme.primary : null),
                 const SizedBox(width: 8),
                 Text(widget.player.repeatMode == OrchidRepeatMode.one
                     ? 'Repeat one' : widget.player.repeatMode ==
@@ -282,7 +282,7 @@ class _AudioConnectSheetState extends State<_AudioConnectSheet> {
                     fontWeight:widget.player.eqPreset==preset?
                       FontWeight.w700:FontWeight.w400,
                     color:widget.player.eqPreset==preset?
-                      OrchidStyle.musicAccent:const Color(0xFFAAAAAF)))),
+                      Theme.of(context).colorScheme.primary:Theme.of(context).colorScheme.mutedForeground))),
               ),
           ]),
           if(widget.player.eqEnabled)...[
@@ -330,19 +330,19 @@ class _AudioConnectSheetState extends State<_AudioConnectSheet> {
           ),
           const SizedBox(height: 12),
           Text('Pipeline: ${widget.player.pipelineLabel}',
-            style: const TextStyle(fontSize: 12,
-              color: Color(0xFFAAA5B0))),
+            style: TextStyle(fontSize: 12,
+              color: Theme.of(context).colorScheme.mutedForeground)),
           const SizedBox(height:4),
           Text('Source: ${widget.player.sourceLabel}',
-            style: const TextStyle(fontSize: 12,
-              color: Color(0xFFAAA5B0))),
+            style: TextStyle(fontSize: 12,
+              color: Theme.of(context).colorScheme.mutedForeground)),
           if(widget.player.qualityLabel!=null)
             Text('Stream: ${widget.player.qualityLabel}',
-              style: const TextStyle(fontSize: 12,
-                color: Color(0xFFAAA5B0))),
+              style: TextStyle(fontSize: 12,
+                color: Theme.of(context).colorScheme.mutedForeground)),
           if(widget.player.streamQualityVerified)
-            const Text('Verified from the file header, not the audio output.',
-              style: TextStyle(fontSize: 12, color: Color(0xFFAAA5B0))),
+            Text('Verified from the file header, not the audio output.',
+              style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.mutedForeground)),
         ],
       ),
     ),
@@ -361,14 +361,14 @@ class _AudioConnectSheetState extends State<_AudioConnectSheet> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(widget.listenTogether ? 'Listen Together' : 'Audio Output',
-                  style: const TextStyle(
+                  style: TextStyle(
                   fontSize: 22, letterSpacing: -.5, fontWeight: FontWeight.w700,
-                  color: Color(0xFFFFFFFF))),
+                  color: Theme.of(context).colorScheme.foreground)),
                 const SizedBox(height: 5),
                 Text(widget.listenTogether ? 'Start or join an Orchid Jam'
                     : 'Choose where Orchid plays audio',
-                  style: const TextStyle(fontSize: 14,
-                    color: Color(0xFFB9B9C2))),
+                  style: TextStyle(fontSize: 14,
+                    color: Theme.of(context).colorScheme.mutedForeground)),
               ],
             )),
             if (!widget.listenTogether && OrchidConnect.active != null)
@@ -377,15 +377,15 @@ class _AudioConnectSheetState extends State<_AudioConnectSheet> {
               onTap: _refreshDevices,
               child:Padding(padding:const EdgeInsets.all(13),
                 child:Icon(LucideIcons.refreshCw,size:19,
-                  color:_refreshing?const Color(0xFF777777):OrchidStyle.musicAccent)),
+                  color:_refreshing?Theme.of(context).colorScheme.mutedForeground:Theme.of(context).colorScheme.primary)),
             )),
             GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: widget.close,
-              child: const PlayerGlass(child: Padding(
-                padding: EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+              child: SheetCard(child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
                 child: Text('Done', style: TextStyle(
-                  color: OrchidStyle.musicAccent, fontSize: 17,
+                  color: Theme.of(context).colorScheme.primary, fontSize: 17,
                   fontWeight: FontWeight.w600)),
               )),
             ),
@@ -393,9 +393,9 @@ class _AudioConnectSheetState extends State<_AudioConnectSheet> {
         ),
         if (!widget.listenTogether) _tile(LucideIcons.smartphone, 'This device',
           widget.player.player.playing?'Currently playing':'Ready to play',
-          subtitleColor: OrchidStyle.musicAccent,
-          trailing: const Icon(LucideIcons.volume2,
-            color: OrchidStyle.musicAccent, size: 20)),
+          subtitleColor: Theme.of(context).colorScheme.primary,
+          trailing: Icon(LucideIcons.volume2,
+            color: Theme.of(context).colorScheme.primary, size: 20)),
         if(OrchidConnect.active!=null)
           _connectContent(OrchidConnect.active!)
         else _tile(LucideIcons.monitor,'Orchid Connect',
@@ -420,8 +420,8 @@ class _AudioConnectSheetState extends State<_AudioConnectSheet> {
           _tile(LucideIcons.speaker, 'Speaker & TV',
             'Open system audio & Bluetooth settings',
             onTap: _openSystemAudioSettings,
-            trailing: const Icon(LucideIcons.chevronRight,
-              color: Color(0xFF99999F))),
+            trailing: Icon(LucideIcons.chevronRight,
+              color: Theme.of(context).colorScheme.mutedForeground)),
         _section('Connected outputs'),
         _tile(LucideIcons.speaker,'Audio outputs',
           kIsWeb?'Select audio in your browser or operating system':
@@ -430,7 +430,7 @@ class _AudioConnectSheetState extends State<_AudioConnectSheet> {
             : 'Choose a connected speaker, DAC or audio output',
           onTap:()=>setState(()=>_networkExpanded=!_networkExpanded),
           trailing:Icon(_networkExpanded?LucideIcons.chevronDown:
-            LucideIcons.chevronRight,color:const Color(0xFF99999F))),
+            LucideIcons.chevronRight,color:Theme.of(context).colorScheme.mutedForeground)),
         if(_networkExpanded)Padding(
           padding:const EdgeInsets.fromLTRB(20,0,20,14),
           child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
@@ -441,8 +441,8 @@ class _AudioConnectSheetState extends State<_AudioConnectSheet> {
               _action(output.name,
                 ()=>_run(()=>_selectOutput(output))),
             if(_audioOutputs.isEmpty&&!_outputsLoading)
-              const Text('No selectable native outputs found. AirPlay/Bluetooth routes may be managed by your operating system.',
-                style:TextStyle(fontSize:12,color:Color(0xFFAAAAAF))),
+              Text('No selectable native outputs found. AirPlay/Bluetooth routes may be managed by your operating system.',
+                style:TextStyle(fontSize:12,color:Theme.of(context).colorScheme.mutedForeground)),
             _action('Refresh audio outputs',_loadOutputs),
           ]),
         ),
@@ -453,13 +453,13 @@ class _AudioConnectSheetState extends State<_AudioConnectSheet> {
           onTap: () => setState(() => _pipeline = !_pipeline),
           trailing: Icon(_pipeline ? LucideIcons.chevronDown
               : LucideIcons.chevronRight,
-              color: const Color(0xFF99999F))),
+              color: Theme.of(context).colorScheme.mutedForeground)),
         if (_pipeline) _pipelineControls(),
         ],
         if (_message != null) Padding(
           padding: const EdgeInsets.all(16),
-          child: Text(_message!, style: const TextStyle(
-            color: Color(0xFFF6B1B1), fontSize: 12)),
+          child: Text(_message!, style: TextStyle(
+            color: OrchidStyle.destructive(context), fontSize: 12)),
         ),
       ],
     ),

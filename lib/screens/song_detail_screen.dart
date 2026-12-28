@@ -1,5 +1,6 @@
 import '../widgets/browse_spotlight.dart';
 import '../widgets/mobile_catalog_header.dart';
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import '../widgets/download_status.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 import '../widgets/orchid_adaptive_controls.dart';
@@ -32,7 +33,7 @@ void showSongDetailDrawer(BuildContext context, {
   bool nowPlaying = false,
   TrackResult? track,
 }) {
-  showContentDrawer(context, musicDetail: true, paper: true, behindPlayer: true, builder: (_) => SongDetailScreen(
+  showContentDrawer(context, musicDetail: true, paper: true, immersive: true, builder: (_) => SongDetailScreen(
     player:player, addonService:addonService, addons:addons,
     library:library, title:title, artist:artist, album:album,
     artworkUrl:artworkUrl, listenedAt:listenedAt,
@@ -106,25 +107,10 @@ class _SongDetailScreenState extends State<SongDetailScreen>{
    }
  }
 
- /// Ruled section: the label sits beside its content on wide windows.
- Widget _section(String title, Widget child) {
-   final colors = Theme.of(context).colorScheme;
-   final label = Text(title, style: TextStyle(fontSize: 18,
-     fontWeight: FontWeight.w700, color: colors.mutedForeground));
-   final rule = Container(height: 1, color: colors.border);
-   if (MediaQuery.sizeOf(context).width < 1000) {
-     return Padding(padding: const EdgeInsets.only(top: 28), child: Column(
-       crossAxisAlignment: CrossAxisAlignment.stretch,
-       children: [label, const SizedBox(height: 10), rule,
-         const SizedBox(height: 14), child]));
-   }
-   return Padding(padding: const EdgeInsets.only(top: 28), child: Column(
+ Widget _section(String title, Widget child) => Padding(
+   padding: const EdgeInsets.only(top: 30), child: Column(
      crossAxisAlignment: CrossAxisAlignment.stretch,
-     children: [rule, const SizedBox(height: 14), Row(
-       crossAxisAlignment: CrossAxisAlignment.start,
-       children: [SizedBox(width: 230, child: label),
-         const SizedBox(width: 20), Expanded(child: child)])]));
- }
+     children: [OrchidSectionHeader(title: title), child]));
 
  Widget _link(String text, VoidCallback? open, {bool accent = false}) => MouseRegion(
    cursor: open == null ? MouseCursor.defer : SystemMouseCursors.click,
@@ -189,8 +175,8 @@ class _SongDetailScreenState extends State<SongDetailScreen>{
                      crossAxisAlignment: CrossAxisAlignment.start,
                      children: [
                        Text(track.title, maxLines: 1,
-                         overflow: TextOverflow.ellipsis).semiBold(),
-                       const SizedBox(height: 3),
+                         overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16)),
+                       const SizedBox(height: 2),
                        Text(track.artist, maxLines: 1,
                          overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, color: Theme.of(context).colorScheme.mutedForeground)),
                      ],
@@ -201,7 +187,8 @@ class _SongDetailScreenState extends State<SongDetailScreen>{
                    const SizedBox(width: 10),
                    IconButton.ghost(
                      onPressed: () => widget.player.addToQueue(track),
-                     icon: const Icon(LucideIcons.listPlus, size: 17),
+                     icon: Icon(LucideIcons.listPlus, size: 17, semanticLabel: 'Add ${track.title} to queue',
+                       color: Theme.of(context).colorScheme.mutedForeground),
                    ),
                  ]),
                ),
@@ -398,10 +385,8 @@ class _SongDetailScreenState extends State<SongDetailScreen>{
     showViewSong:false,
     showMenuButton:false,
     openOnTap:true,
-    child:BrowseGlass(child: SizedBox.square(dimension: 48,
-      child: Center(child: Icon(LucideIcons.ellipsis,size:22,
-        color: Theme.of(context).colorScheme.foreground)))),
-
+    child:CatalogGlassAction(CupertinoIcons.ellipsis, 'More options', null,
+      passive: true, size: MediaQuery.sizeOf(context).width < 600 ? 50 : 40),
   );
  }
 
@@ -428,7 +413,7 @@ class _SongDetailScreenState extends State<SongDetailScreen>{
      padding: MediaQuery.sizeOf(context).width < 600
        ? EdgeInsets.fromLTRB(18, MediaQuery.paddingOf(context).top + 60, 18,
            OrchidStyle.iosDockClearance(context) + 20)
-       : EdgeInsets.fromLTRB(24, 16, 30, OrchidStyle.playerClearance(context) + 28),
+       : EdgeInsets.fromLTRB(36, 66, 36, OrchidStyle.playerClearance(context) + 28),
      children:[
        OrchidDetailHeader(
          eyebrow: 'Song',
@@ -441,10 +426,6 @@ class _SongDetailScreenState extends State<SongDetailScreen>{
          ].join(' · '),
          subtitleContent: _details(mobile),
          artwork: artwork(),
-         trailing: mobile ? null : Row(mainAxisSize: MainAxisSize.min, children: [
-           DownloadStatus(widget.addonService.downloads, savedSong),
-           if (widget.library != null) _libraryActions(),
-         ]),
          actions: mobile ? Column(children: [
            Row(mainAxisAlignment: MainAxisAlignment.center, children: [
              CatalogGlassAction(LucideIcons.listPlus, 'Add to queue', busy ? null : queueFirst),
@@ -454,24 +435,16 @@ class _SongDetailScreenState extends State<SongDetailScreen>{
            ]),
            if (playing) const Text('Starting…'),
            DownloadStatus(widget.addonService.downloads, savedSong),
-         ]) : Wrap(spacing: 10, runSpacing: 10, children: [
-           OrchidAdaptiveControls.button(
-             prominent: true,
-             onPressed: busy ? null : playFirst,
-             child: Row(mainAxisSize: MainAxisSize.min, children: [
-               const Icon(LucideIcons.play, size: 17),
-               const SizedBox(width: 9),
-               Text(playing ? 'Starting…' : 'Play'),
-             ]),
-           ),
-           OrchidAdaptiveControls.button(
-             onPressed: busy ? null : queueFirst,
-             child: const Row(mainAxisSize: MainAxisSize.min, children: [
-               Icon(LucideIcons.listMusic, size: 17),
-               SizedBox(width: 8),
-               Text('Add to queue'),
-             ]),
-           ),
+         ]) : Row(children: [
+           CatalogGlassAction(LucideIcons.listPlus, 'Add to queue',
+             busy ? null : queueFirst, size: 40),
+           const SizedBox(width: 10),
+           CatalogPlayButton(play: busy ? null : playFirst),
+           if (widget.library != null) ...[const SizedBox(width: 10), _libraryActions()],
+           if (playing) const Padding(padding: EdgeInsets.only(left: 12),
+             child: Text('Starting…')),
+           const SizedBox(width: 10),
+           DownloadStatus(widget.addonService.downloads, savedSong),
          ]),
        ),
        if (widget.listenedAt != null) ...[
@@ -487,8 +460,8 @@ class _SongDetailScreenState extends State<SongDetailScreen>{
        _recommendedSection(),
        const SizedBox(height: 28),
        const OrchidSectionHeader(
-         title:'Playback sources',
-         subtitle:'Find other versions and providers for this song',
+         title:'Playback Sources',
+         subtitle:'Other versions and providers for this song',
        ),
        Align(alignment: Alignment.centerLeft, child: OrchidAdaptiveControls.button(
          onPressed:busy?null:find,
@@ -533,6 +506,6 @@ class _SongDetailScreenState extends State<SongDetailScreen>{
        ],
      ],
    );
-   return mobile ? AlbumPaper(artwork: widget.artworkUrl ?? widget.track?.artworkUrl, child: page) : page;
+   return AlbumPaper(artwork: widget.artworkUrl ?? widget.track?.artworkUrl, child: page);
  }
 }

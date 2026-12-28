@@ -1,10 +1,12 @@
 import 'package:flutter/widgets.dart' as fw;
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 import '../services/music_library.dart';
 import '../services/downloads.dart';
 import 'download_status.dart';
 import 'orchid_adaptive_controls.dart';
+import 'grouped.dart';
 import 'orchid_style.dart';
 import 'playlist_artwork.dart';
 import 'catalog_surfaces.dart';
@@ -22,9 +24,9 @@ Future<T?> showPlaylistDialog<T>(BuildContext context, Widget child) =>
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 500, maxHeight: 620),
-              child: OrchidGlassPanel(
-                radius: OrchidStyle.isIOS ? 30 : 21,
-                transparentOnDesktop: false,
+              child: MenuSurface(
+                solid: true,
+                radius: OrchidStyle.isPhonePlatform ? 30 : 16,
                 child: Padding(padding: const EdgeInsets.all(16), child: child),
               ),
             ),
@@ -55,9 +57,9 @@ Future<bool?> confirmPlaylistDeletion(BuildContext context, String name) =>
                                   child: const Text('Cancel')),
                               const SizedBox(width: 8),
                               OrchidAdaptiveControls.button(
-                                  prominent: true,
                                   onPressed: () => Navigator.pop(context, true),
-                                  child: const Text('Delete')),
+                                  child: Text('Delete', style: TextStyle(
+                                      color: OrchidStyle.destructive(context)))),
                             ]),
                       ]),
                 )));
@@ -104,7 +106,7 @@ class _PlaylistEditorState extends State<_PlaylistEditor> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                      fontSize: 15, fontWeight: FontWeight.w600)),
+                      fontSize: 15.5)),
               Text(song.artist,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -144,7 +146,8 @@ class _PlaylistEditorState extends State<_PlaylistEditor> {
               height: 56,
               child: Row(children: [
                 _row(song),
-                const Icon(LucideIcons.plus),
+                Icon(CupertinoIcons.plus_circle_fill, size: 22,
+                    color: Theme.of(context).colorScheme.primary),
               ])),
         );
       },
@@ -173,15 +176,15 @@ class _PlaylistEditorState extends State<_PlaylistEditor> {
                 label: 'Remove ${song.title}',
                 child: IconButton.ghost(
                     onPressed: () => setState(() => _songs.removeAt(index)),
-                    icon: Icon(LucideIcons.circleMinus,
-                        size: 18,
-                        color: Theme.of(context).colorScheme.destructive))),
+                    icon: Icon(CupertinoIcons.minus_circle_fill,
+                        size: 21,
+                        color: OrchidStyle.destructive(context)))),
             _row(song),
             fw.ReorderableDragStartListener(
                 index: index,
                 child: SizedBox.square(
                     dimension: 44,
-                    child: Icon(LucideIcons.gripVertical,
+                    child: Icon(CupertinoIcons.line_horizontal_3,
                         size: 19,
                         color: Theme.of(context).colorScheme.mutedForeground))),
           ]),

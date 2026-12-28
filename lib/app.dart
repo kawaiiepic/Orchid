@@ -53,12 +53,14 @@ class OrchidApp extends StatelessWidget {
         themeMode: ThemeMode.system,
         theme: ThemeData(
           colorScheme: OrchidStyle.paperScheme,
+          typography: OrchidStyle.typography,
           radius: 1,
           surfaceOpacity: 1,
           surfaceBlur: 0,
         ),
         darkTheme: ThemeData(
           colorScheme: OrchidStyle.colorScheme,
+          typography: OrchidStyle.typography,
           radius: 1,
           surfaceOpacity: 1,
           surfaceBlur: 0,

@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/cupertino.dart' as cu;
 import 'package:flutter/foundation.dart' show LicenseRegistry;
+import '../widgets/grouped.dart';
 import '../widgets/orchid_style.dart';
 import '../widgets/mobile_section_navigation.dart';
 import 'package:http/http.dart' as http;
@@ -58,27 +59,8 @@ class _AppInfoScreenState extends State<AppInfoScreen> {
   String _short(String sha) => sha.length > 7 ? sha.substring(0, 7) : sha;
 
   Widget _row(String label, IconData icon, VoidCallback action,
-      {bool external = true}) {
-    final scheme = Theme.of(context).colorScheme;
-    return cu.CupertinoButton(
-        onPressed: action,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
-        child: Row(children: [
-          Icon(icon, size: 21, color: scheme.primary),
-          const SizedBox(width: 14),
-          Expanded(
-              child: Text(label,
-                  style: DefaultTextStyle.of(context)
-                      .style
-                      .copyWith(color: scheme.foreground, fontSize: 16))),
-          Icon(
-              external
-                  ? cu.CupertinoIcons.arrow_up_right
-                  : cu.CupertinoIcons.chevron_forward,
-              size: 15,
-              color: scheme.mutedForeground),
-        ]));
-  }
+          {bool external = true}) =>
+      GroupedRow(title: label, icon: icon, onTap: action, external: external);
 
   Widget _link(String label, IconData icon, String url) =>
       _row(label, icon, () => launchUrl(Uri.parse(url)));
@@ -110,10 +92,7 @@ class _AppInfoScreenState extends State<AppInfoScreen> {
                   .muted();
             }),
         const SizedBox(height: 26),
-        OrchidGlassPanel(
-            radius: 22,
-            transparentOnDesktop: false,
-            child: Column(children: [
+        GroupedCard(inset: 51, children: [
               _link("What's New", cu.CupertinoIcons.sparkles, '$repo/releases'),
               _link('Report a Problem',
                   cu.CupertinoIcons.exclamationmark_bubble, '$repo/issues/new'),
@@ -123,24 +102,14 @@ class _AppInfoScreenState extends State<AppInfoScreen> {
               _row('Open Source Licenses', cu.CupertinoIcons.doc_text,
                   () => pushMobileSection(context, (_) => const _Licenses()),
                   external: false),
-            ])),
+            ]),
         const SizedBox(height: 24),
-        const OrchidSectionHeader(title: 'Build details', titleSize: 20),
-        OrchidGlassPanel(
-            radius: 20,
-            transparentOnDesktop: false,
-            child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 15, 16, 0),
-                      child: Text([
+        GroupedCard(header: 'Build Details', children: [
+                  GroupedRow(title: 'Version', subtitle: [
                         branch,
                         if (commit.isNotEmpty) _short(commit),
                         if (builtAt.isNotEmpty) builtAt
-                      ].join(' · '))
-                          .small()
-                          .muted()),
+                      ].join(' · ')),
                   FutureBuilder<Object?>(
                       future: _latest,
                       builder: (context, snapshot) {
@@ -162,9 +131,8 @@ class _AppInfoScreenState extends State<AppInfoScreen> {
                             LucideIcons.gitBranch,
                             '$repo/commit/$sha');
                       }),
-                ])),
+                ]),
         const SizedBox(height: 24),
-        const OrchidSectionHeader(title: 'Contributors', titleSize: 20),
         FutureBuilder<Object?>(
             future: _contributors,
             builder: (context, snapshot) {
@@ -175,17 +143,14 @@ class _AppInfoScreenState extends State<AppInfoScreen> {
                         : 'Loading contributors…')
                     .muted();
               }
-              return OrchidGlassPanel(
-                  radius: 20,
-                  transparentOnDesktop: false,
-                  child: Column(children: [
+              return GroupedCard(header: 'Contributors', inset: 51, children: [
                     for (final entry in entries.whereType<Map>())
                       if (entry['login'] is String)
                         _link(
                             '${entry['login']} (${entry['contributions'] ?? 0})',
                             cu.CupertinoIcons.person,
                             '$repo/commits?author=${Uri.encodeQueryComponent(entry['login'] as String)}'),
-                  ]));
+                  ]);
             }),
       ]);
 }

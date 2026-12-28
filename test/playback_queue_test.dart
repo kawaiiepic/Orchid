@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:orchid/models/addon.dart';
 import 'package:orchid/services/addon_service.dart';
@@ -102,7 +103,7 @@ void main() {
         ShadcnApp(home: Scaffold(child: MobilePlaybackQueue(player: player))));
     await tester.pump();
     final drag = await tester.startGesture(
-        tester.getCenter(find.byIcon(LucideIcons.gripVertical).first));
+        tester.getCenter(find.byIcon(CupertinoIcons.line_horizontal_3).first));
     await tester.pump();
     for (var step = 0; step < 12; ++step) {
       await drag.moveBy(const Offset(0, 5));

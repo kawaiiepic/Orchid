@@ -64,7 +64,7 @@ void main() {
     expect(tester.getCenter(transport), transportCenter);
     await tester.tap(find.bySemanticsLabel('Lyrics'));
     await tester.pump();
-    expect(find.byKey(const ValueKey('mobile-square-cover')), findsOneWidget);
+    expect(find.byKey(const ValueKey('mobile-cover')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -97,7 +97,7 @@ void main() {
     await open();
     expect(find.textContaining('HTTP 403'), findsOneWidget);
     expect(find.text('Retry'), findsOneWidget);
-    await tester.tap(find.text('Minimize'));
+    await tester.tap(find.bySemanticsLabel('Minimize player'));
     await tester.pumpAndSettle();
     expect(find.byType(FullPlayerScreen), findsNothing);
 
@@ -108,6 +108,8 @@ void main() {
 
     tester.view.physicalSize = const Size(390, 844);
     tester.view.padding = const FakeViewPadding(top: 59);
+    tester.view.viewPadding = const FakeViewPadding(top: 59);
+    addTearDown(tester.view.resetViewPadding);
     addTearDown(tester.view.resetPadding);
     await tester.pumpAndSettle();
     await open();
@@ -115,13 +117,16 @@ void main() {
     final bar = find.descendant(of: handle, matching: find.byType(Container));
     expect(tester.getCenter(bar).dy, inInclusiveRange(59, 73));
     expect(tester.getSize(handle).height, greaterThanOrEqualTo(44));
-    final cover = find.byKey(const ValueKey('mobile-square-cover'));
+    final cover = find.byKey(const ValueKey('mobile-cover'));
     final size = tester.getSize(cover);
-    expect(size.width, size.height);
-    expect(size.width, greaterThan(300));
-    await tester.tap(cover);
+    // The cover runs edge to edge, from the top of the screen.
+    expect(size.width, 390);
+    expect(tester.getTopLeft(cover), Offset.zero);
+    // Tapping the cover hides the controls.
+    await tester.tapAt(tester.getCenter(cover));
+    await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.byType(ShaderMask), findsWidgets);
+    expect(find.byKey(const ValueKey('clean-player')), findsOneWidget);
     await tester.tapAt(const Offset(190, 180));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));

@@ -16,6 +16,8 @@ import 'queue_sheet.dart';
 import 'content_drawer.dart';
 import 'player_artwork_fallback.dart';
 import 'audio_connect_sheet.dart';
+import 'desktop_side_panel.dart';
+import 'song_context_menu.dart';
 
 class MiniPlayerBar extends StatelessWidget {
   final PlayerService player;
@@ -90,24 +92,24 @@ class MiniPlayerBar extends StatelessWidget {
                 width: 44,
                 height: 44,
                 decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.primary,
+                  color: OrchidStyle.pill(context),
                   shape: BoxShape.circle,
                 ),
                 child: player.playbackLoading
-                  ? const Center(child: OrchidLoadingIndicator(color: OrchidStyle.ink))
+                  ? Center(child: OrchidLoadingIndicator(color: OrchidStyle.onPill(context)))
                   : nativeIOS
                   ? ios.CupertinoButton(
                       padding: EdgeInsets.zero,
                       onPressed: () => player.togglePlayPause(),
                       child: Icon(player.player.playing
                         ? ios.CupertinoIcons.pause_fill : ios.CupertinoIcons.play_fill,
-                        color: Theme.of(context).colorScheme.primaryForeground, size: 21),
+                        color: OrchidStyle.onPill(context), size: 21),
                     )
                   : IconButton.ghost(
                       onPressed: () => player.togglePlayPause(),
                       icon: Icon(player.player.playing
                         ? LucideIcons.pause : LucideIcons.play,
-                        color: Theme.of(context).colorScheme.primaryForeground, size: 20),
+                        color: OrchidStyle.onPill(context), size: 20),
                     ),
               ),
               IconButton.ghost(
@@ -336,7 +338,14 @@ class DesktopPlayerBar extends StatelessWidget {
   final MusicLibrary library;
   final List<InstalledAddon> addons;
 
+  /// The panel open beside the page, and what its buttons do. Without these
+  /// the buttons open the full player and the queue page.
+  final DesktopPanel? panel;
+  final ValueChanged<DesktopPanel>? onPanel;
+
   const DesktopPlayerBar({
+    this.panel,
+    this.onPanel,
     super.key,
     required this.player,
     required this.library,
@@ -359,7 +368,6 @@ class DesktopPlayerBar extends StatelessWidget {
         final track = player.current;
         final active = track != null;
         final scheme = Theme.of(context).colorScheme;
-        final accent = scheme.primary;
         return LayoutBuilder(builder: (context, constraints) {
           final gap = constraints.maxWidth < 620 ? 4.0 : 12.0;
           return PlayerGlass(
@@ -375,8 +383,7 @@ class DesktopPlayerBar extends StatelessWidget {
                 child: Row(children: [
                   _control(LucideIcons.shuffle,
                       active ? player.toggleShuffle : null, 'Shuffle',
-                      color: player.shuffleEnabled
-                          ? accent : scheme.mutedForeground,
+                      active: player.shuffleEnabled,
                       size: 15),
                   _control(ios.CupertinoIcons.backward_fill,
                       active ? player.playPrevious : null, 'Previous track',
@@ -399,8 +406,7 @@ class DesktopPlayerBar extends StatelessWidget {
                       player.repeatMode == OrchidRepeatMode.one
                           ? LucideIcons.repeat1 : LucideIcons.repeat,
                       active ? player.cycleRepeatMode : null, 'Repeat',
-                      color: player.repeatMode != OrchidRepeatMode.off
-                          ? accent : scheme.mutedForeground,
+                      active: player.repeatMode != OrchidRepeatMode.off,
                       size: 15),
                   SizedBox(width: gap),
                   Expanded(
@@ -417,19 +423,31 @@ class DesktopPlayerBar extends StatelessWidget {
                                 semanticLabel: 'Nothing playing')),
                   ),
                   SizedBox(width: gap),
-                  _control(LucideIcons.messageSquareQuote,
-                      active ? () => _openFull(context) : null, 'Lyrics',
-                      size: 17),
+                  if (active)
+                    SongContextMenu(
+                      track: track, player: player, library: library,
+                      addonService: player.addonService, addons: addons,
+                      openOnTap: true, showMenuButton: false,
+                      child: _control(ios.CupertinoIcons.ellipsis, null,
+                          'More options', color: scheme.foreground, size: 18),
+                    ),
+                  _control(ios.CupertinoIcons.quote_bubble,
+                      !active ? null : onPanel == null
+                          ? () => _openFull(context)
+                          : () => onPanel!(DesktopPanel.lyrics), 'Lyrics',
+                      active: panel == DesktopPanel.lyrics, size: 18),
                   _control(ios.CupertinoIcons.list_bullet,
-                      active ? () => showQueueSheet(context, player) : null,
-                      'Queue', size: 17),
+                      !active ? null : onPanel == null
+                          ? () => showQueueSheet(context, player)
+                          : () => onPanel!(DesktopPanel.queue), 'Queue',
+                      active: panel == DesktopPanel.queue, size: 18),
                   _control(LucideIcons.airplay,
                       active
                           ? () => showAudioConnectSheet(context, player)
                           : null,
                       'Audio output', size: 17),
                   _VolumeControl(player: player,
-                      expanded: constraints.maxWidth >= 640),
+                      expanded: constraints.maxWidth >= 780),
                 ]),
               ),
             ),
@@ -455,11 +473,12 @@ Widget _control(
   VoidCallback? action,
   String label, {
   Color? color,
+  bool active = false,
   double size = 17,
 }) => Builder(builder: (context) {
   final scheme = Theme.of(context).colorScheme;
   final enabled = action != null;
-  final foreground = enabled ? color ?? scheme.foreground : scheme.mutedForeground.withValues(alpha: .55);
+  final foreground = active ? scheme.primary : color ?? (enabled ? scheme.foreground : scheme.mutedForeground.withValues(alpha: .55));
   return Tooltip(
   tooltip: (_) => TooltipContainer(child: Text(label)),
   child: Semantics(button: true, enabled: enabled, label: label,
@@ -468,8 +487,10 @@ Widget _control(
   child: GestureDetector(
     behavior: HitTestBehavior.opaque,
     onTap: action,
-    child: SizedBox(
-      width: 32, height: 36,
+    child: Container(
+      width: 32, height: 32,
+      decoration: BoxDecoration(shape: BoxShape.circle,
+        color: scheme.primary.withValues(alpha: active ? .13 : 0)),
       child: Center(child: Icon(icon, size: size, color: foreground)),
     ),
   ),
@@ -477,7 +498,7 @@ Widget _control(
 });
 
 /// Artwork, track text, times and a hairline seek bar.
-class _NowPlaying extends StatelessWidget {
+class _NowPlaying extends StatefulWidget {
   const _NowPlaying({
     required this.player,
     required this.library,
@@ -493,7 +514,15 @@ class _NowPlaying extends StatelessWidget {
   final VoidCallback onOpen;
 
   @override
+  State<_NowPlaying> createState() => _NowPlayingState();
+}
+
+class _NowPlayingState extends State<_NowPlaying> {
+  bool _hovered = false;
+
+  @override
   Widget build(BuildContext context) {
+    final _NowPlaying(:player, :library, :addons, :track, :onOpen) = widget;
     final scheme = Theme.of(context).colorScheme;
     final quality = player.resolving ? null : player.qualityLabel;
     final source = player.resolving ? null : PlaybackSource.nameOf(player);
@@ -506,7 +535,10 @@ class _NowPlaying extends StatelessWidget {
           final total = duration.inMilliseconds;
           final elapsed = total > 0
               ? snapshot.data!.inMilliseconds.clamp(0, total) : 0;
-          return Stack(children: [
+          return MouseRegion(
+            onEnter: (_) => setState(() => _hovered = true),
+            onExit: (_) => setState(() => _hovered = false),
+            child: Stack(children: [
             Positioned.fill(
               bottom: 4,
               child: Row(children: [
@@ -550,7 +582,9 @@ class _NowPlaying extends StatelessWidget {
                               addonService: player.addonService,
                               addons: addons, library: library),
                           child: Text.rich(
-                              TextSpan(text: track.artist, children: [
+                              TextSpan(text: [track.artist,
+                                if (track.album?.isNotEmpty == true) track.album!,
+                              ].join(' — '), children: [
                                 if (source != null)
                                   WidgetSpan(
                                       alignment: PlaceholderAlignment.middle,
@@ -571,7 +605,7 @@ class _NowPlaying extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (total > 0)
+                if (total > 0 && _hovered)
                   Padding(
                     padding: const EdgeInsets.only(left: 6),
                     child: Text(
@@ -592,7 +626,7 @@ class _NowPlaying extends StatelessWidget {
                             : ios.CupertinoIcons.star,
                         () => library.toggleFavorite(saved),
                         liked ? 'Remove favorite' : 'Favorite',
-                        color: liked ? scheme.primary : scheme.mutedForeground,
+                        color: liked ? OrchidStyle.star : scheme.mutedForeground,
                         size: 15);
                   },
                 ),
@@ -608,7 +642,7 @@ class _NowPlaying extends StatelessWidget {
                     : null,
               ),
             ),
-          ]);
+          ]));
         },
     );
   }

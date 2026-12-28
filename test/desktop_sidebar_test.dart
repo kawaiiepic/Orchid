@@ -90,9 +90,8 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('1 saved albums'), findsOneWidget);
 
-    // The buttons above the library stay in step with the sidebar.
     await t.tap(find.descendant(
-        of: find.byType(LibraryScreen), matching: find.text('Songs')));
+        of: find.byType(DesktopSidebar), matching: find.text('Songs')));
     await t.pumpAndSettle();
     expect(section, 'Songs');
     expect(find.text('1 saved songs'), findsOneWidget);

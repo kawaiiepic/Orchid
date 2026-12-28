@@ -448,6 +448,12 @@ class PlayerService extends ChangeNotifier {
     _upcomingChanged();
   }
 
+  /// Forget the songs played this session.
+  void clearHistory() {
+    history = [];
+    notifyListeners();
+  }
+
   void clearUpcoming() {
     if (queueIndex + 1 >= queue.length) return;
     queue.removeRange(queueIndex + 1, queue.length);

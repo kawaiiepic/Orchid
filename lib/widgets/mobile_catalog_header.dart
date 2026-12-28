@@ -6,6 +6,7 @@ import 'package:shadcn_flutter/shadcn_flutter.dart';
 import 'artist_artwork.dart';
 import 'catalog_surfaces.dart';
 import 'baked_blur.dart';
+import 'glass_pill.dart';
 import 'orchid_adaptive_controls.dart';
 import 'orchid_style.dart';
 import 'orchid_hover_menu.dart';
@@ -25,7 +26,9 @@ class AlbumPaper extends StatelessWidget {
                   child: ClipRect(
                       child: ImageFiltered(
             imageFilter: ImageFilter.blur(
-                sigmaX: 42, sigmaY: 42, tileMode: TileMode.clamp),
+                sigmaX: MediaQuery.sizeOf(context).width >= 850 ? 130 : 60,
+                sigmaY: MediaQuery.sizeOf(context).width >= 850 ? 130 : 60,
+                tileMode: TileMode.clamp),
             child: Image.network(artwork!,
                 fit: BoxFit.cover,
                 errorBuilder: (_, __, ___) => const SizedBox.expand()),
@@ -53,37 +56,36 @@ class AlbumPaper extends StatelessWidget {
 
 class CatalogToolbar extends StatelessWidget {
   const CatalogToolbar(
-      {super.key, required this.child, required this.actions, this.onShare});
+      {super.key, required this.child, required this.actions, this.onShare,
+      this.shareLabel = 'Share album', this.find});
   final Widget child;
   final List<OrchidHoverAction> actions;
   final VoidCallback? onShare;
+  final String shareLabel;
+
+  /// Search field beside the buttons, for wide windows.
+  final Widget? find;
 
   @override
   Widget build(BuildContext context) {
-    final light = OrchidStyle.isPaper(context);
+    final wide = MediaQuery.sizeOf(context).width >= 850;
     final color = Theme.of(context).colorScheme.foreground;
     return Stack(fit: StackFit.expand, children: [
       child,
       Positioned(
         top: MediaQuery.paddingOf(context).top + 6,
-        right: 16,
-        child: glass.GlassContainer(
-          settings: light
-              ? OrchidStyle.libraryGlassSettings
-              : OrchidStyle.musicGlassSettings,
-          useOwnLayer: true,
-          quality: glass.GlassQuality.premium,
-          shape: const glass.LiquidRoundedSuperellipse(borderRadius: 24),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
+        right: wide ? 24 : 16,
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          GlassPill(children: [
             if (onShare != null)
               Semantics(
                   button: true,
-                  label: 'Share album',
+                  label: shareLabel,
                   child: GestureDetector(
                       behavior: HitTestBehavior.opaque,
                       onTap: onShare,
                       child: SizedBox.square(
-                          dimension: 48,
+                          dimension: 44,
                           child: Icon(CupertinoIcons.share,
                               size: 21, color: color)))),
             Semantics(
@@ -94,19 +96,26 @@ class CatalogToolbar extends StatelessWidget {
                   showHoverButton: false,
                   actions: actions,
                   child: SizedBox.square(
-                      dimension: 48,
+                      dimension: 44,
                       child: Icon(CupertinoIcons.ellipsis,
                           size: 22, color: color)),
                 )),
           ]),
-        ),
+          if (find != null) ...[const SizedBox(width: 10), find!],
+        ]),
       ),
     ]);
   }
 }
 
 class CatalogGlassAction extends StatelessWidget {
-  const CatalogGlassAction(this.icon, this.label, this.action, {super.key});
+  const CatalogGlassAction(this.icon, this.label, this.action,
+      {super.key, this.size = 50, this.passive = false});
+
+  final double size;
+
+  /// A plain face for a menu that handles the tap itself.
+  final bool passive;
 
   final IconData icon;
   final String label;
@@ -116,12 +125,12 @@ class CatalogGlassAction extends StatelessWidget {
   Widget build(BuildContext context) => Semantics(
         label: label,
         button: true,
-        enabled: action != null,
+        enabled: passive || action != null,
         child: IgnorePointer(
-          ignoring: action == null,
+          ignoring: !passive && action == null,
           child: Opacity(
-            opacity: action == null ? .45 : 1,
-            child: !OrchidStyle.liquid(context)
+            opacity: !passive && action == null ? .45 : 1,
+            child: passive || !OrchidStyle.liquid(context)
                 ? GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onTap: action,
@@ -130,21 +139,21 @@ class CatalogGlassAction extends StatelessWidget {
                           color: Theme.of(context).colorScheme.muted,
                           shape: BoxShape.circle),
                       child: SizedBox.square(
-                        dimension: 50,
+                        dimension: size,
                         child: Center(
                             child: Icon(icon,
-                                size: 21,
+                                size: size * .42,
                                 color:
                                     Theme.of(context).colorScheme.foreground)),
                       ),
                     ),
                   )
                 : glass.GlassButton(
-                    width: 50,
-                    height: 50,
+                    width: size,
+                    height: size,
                     stretch: MediaQuery.disableAnimationsOf(context) ? 0 : .18,
                     icon: Icon(icon,
-                        size: 21,
+                        size: size * .42,
                         color: Theme.of(context).colorScheme.foreground),
                     onTap: action ?? () {},
                     useOwnLayer: true,
@@ -395,24 +404,24 @@ class CatalogPlayButton extends StatelessWidget {
       width: 150,
       height: 50,
       useOwnLayer: true,
-      settings: OrchidStyle.actionGlass,
+      settings: OrchidStyle.actionGlassFor(context),
       quality: glass.GlassQuality.premium,
       shape: const glass.LiquidRoundedSuperellipse(borderRadius: 25),
       style: glass.GlassButtonStyle.filled,
       stretch: MediaQuery.disableAnimationsOf(context) ? 0 : .16,
       child: DefaultTextStyle.merge(
-          style: const TextStyle(color: Color(0xffffffff)),
+          style: TextStyle(color: OrchidStyle.onPill(context)),
           child: IconTheme.merge(
-              data: const IconThemeData(color: Color(0xffffffff)),
+              data: IconThemeData(color: OrchidStyle.onPill(context)),
               child: content)),
     );
   }
 
   Widget _round(BuildContext context) {
-    const icon = Padding(
-        padding: EdgeInsets.only(left: 3),
+    final icon = Padding(
+        padding: const EdgeInsets.only(left: 3),
         child: Icon(CupertinoIcons.play_fill,
-            size: 28, color: Color(0xffffffff)));
+            size: 28, color: OrchidStyle.onPill(context)));
     return Semantics(
       button: true,
       label: 'Play',
@@ -426,12 +435,12 @@ class CatalogPlayButton extends StatelessWidget {
                 width: 68,
                 height: 68,
                 useOwnLayer: true,
-                settings: OrchidStyle.actionGlass,
+                settings: OrchidStyle.actionGlassFor(context),
                 quality: glass.GlassQuality.premium,
                 shape: const glass.LiquidOval(),
                 style: glass.GlassButtonStyle.filled,
                 stretch: MediaQuery.disableAnimationsOf(context) ? 0 : .16,
-                child: const Center(child: icon))
+                child: Center(child: icon))
             : MouseRegion(
                 cursor: SystemMouseCursors.click,
                 child: GestureDetector(
@@ -439,9 +448,9 @@ class CatalogPlayButton extends StatelessWidget {
                   onTap: play,
                   child: DecoratedBox(
                     decoration: BoxDecoration(
-                        color: Theme.of(context).colorScheme.primary,
+                        color: OrchidStyle.pill(context),
                         shape: BoxShape.circle),
-                    child: const SizedBox.square(
+                    child: SizedBox.square(
                         dimension: 68, child: Center(child: icon)),
                   ),
                 )),

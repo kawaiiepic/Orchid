@@ -106,7 +106,7 @@ class _AllTimeTopSongsScreenState extends State<AllTimeTopSongsScreen> {
               const Text('Play a few songs to start your all-time ranking.')
                   .muted()
             else ...[
-              const OrchidSectionHeader(title: 'Most played'),
+              const OrchidSectionHeader(title: 'Most Played'),
               for (var i = 0; i < songs.length; i++)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
@@ -115,7 +115,8 @@ class _AllTimeTopSongsScreenState extends State<AllTimeTopSongsScreen> {
                     child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 6),
                       child: Row(children: [
-                        SizedBox(width: 28, child: Text('${i + 1}').semiBold()),
+                        SizedBox(width: 30, child: Text('${i + 1}', style: TextStyle(
+                            fontSize: 15, color: Theme.of(context).colorScheme.mutedForeground))),
                         DownloadCover.track(
                             widget.player.addonService.downloads, _track(songs[i]),
                             size: 46,
@@ -142,11 +143,12 @@ class _AllTimeTopSongsScreenState extends State<AllTimeTopSongsScreen> {
                                 children: [
                               Text((songs[i]['title'] ?? '').toString(),
                                       maxLines: 1,
-                                      overflow: TextOverflow.ellipsis)
-                                  .semiBold(),
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(fontSize: 16)),
                               Text((songs[i]['artist'] ?? '').toString(),
                                       maxLines: 1,
-                                      overflow: TextOverflow.ellipsis)
+                                      overflow: TextOverflow.ellipsis,
+ style: const TextStyle(fontSize: 14))
                                   .small()
                                   .muted(),
                             ])),
@@ -154,11 +156,12 @@ class _AllTimeTopSongsScreenState extends State<AllTimeTopSongsScreen> {
                         DownloadStatus.track(
                             widget.player.addonService.downloads,
                             _track(songs[i])),
-                        Text('${songs[i]['plays']} ${songs[i]['plays'].toString() == '1' ? 'play' : 'plays'}')
+                        Text('${songs[i]['plays']} ${songs[i]['plays'].toString() == '1' ? 'play' : 'plays'}',
+                            style: const TextStyle(fontSize: 14))
                             .small()
                             .muted(),
                         const SizedBox(width: 8),
-                        const Icon(LucideIcons.play, size: 16),
+                        Icon(LucideIcons.play, size: 15, color: Theme.of(context).colorScheme.mutedForeground),
                       ]),
                     ),
                   ),

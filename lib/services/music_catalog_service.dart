@@ -12,9 +12,12 @@ class MusicAlbum {
   final String? artwork;
   final int? trackCount;
   final String releaseType;
+  final int? year;
+  final String? genre;
   const MusicAlbum({
     required this.id, required this.title, required this.artist,
     this.artwork, this.trackCount, this.releaseType = 'album',
+    this.year, this.genre,
   });
 }
 
@@ -101,6 +104,8 @@ class MusicCatalogService {
       trackCount: (item['trackCount'] as num?)?.toInt(),
       releaseType: _releaseType((item['collectionName'] ?? '').toString(),
         (item['trackCount'] as num?)?.toInt()),
+      year: DateTime.tryParse('${item['releaseDate']}')?.year,
+      genre: item['primaryGenreName']?.toString(),
     );
   }
 

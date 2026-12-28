@@ -234,7 +234,8 @@ class _ReplayScreenState extends State<ReplayScreen> {
                             if (albums)
                               Text((items[i]['artist'] ?? '').toString(),
                                       maxLines: 1,
-                                      overflow: TextOverflow.ellipsis)
+                                      overflow: TextOverflow.ellipsis,
+ style: const TextStyle(fontSize: 14))
                                   .small()
                                   .muted(),
                             Text('${_format(_number(items[i]['plays']))} plays',
@@ -272,7 +273,8 @@ class _ReplayScreenState extends State<ReplayScreen> {
                         .semiBold(),
                     if (!genres)
                       Text((items[i]['artist'] ?? '').toString(),
-                              maxLines: 1, overflow: TextOverflow.ellipsis)
+                              maxLines: 1, overflow: TextOverflow.ellipsis,
+ style: const TextStyle(fontSize: 14))
                           .small()
                           .muted(),
                   ],
@@ -280,7 +282,7 @@ class _ReplayScreenState extends State<ReplayScreen> {
                 const SizedBox(width: 8),
                 if (!genres && store != null)
                   DownloadStatus(store, song(items[i])),
-                Text('${_format(_number(items[i]['plays']))} plays')
+                Text('${_format(_number(items[i]['plays']))} plays', style: const TextStyle(fontSize: 14))
                     .small()
                     .muted(),
               ]),
@@ -406,19 +408,19 @@ class _ReplayScreenState extends State<ReplayScreen> {
               ]),
             ],
             const SizedBox(height: 24),
-            _ranking('Top songs', _items('topSongs')),
+            _ranking('Top Songs', _items('topSongs')),
             if (_items('topArtists').isNotEmpty)
-              _ranking('Top artists', _items('topArtists'), artists: true),
+              _ranking('Top Artists', _items('topArtists'), artists: true),
             if (_items('topAlbums').isNotEmpty)
-              _ranking('Top albums', _items('topAlbums'), albums: true),
+              _ranking('Top Albums', _items('topAlbums'), albums: true),
             if (_items('topGenres').isEmpty) ...[
-              const Text('Top genres').large().semiBold(),
+              const Text('Top Genres').large().semiBold(),
               const SizedBox(height: 8),
               const Text(
                       'No genre metadata matched the tracks in this period yet.')
                   .muted(),
             ] else
-              _ranking('Top genres', _items('topGenres'), genres: true),
+              _ranking('Top Genres', _items('topGenres'), genres: true),
             const SizedBox(height: 20),
             Text('Hours are estimated from ${_number(stats['timedPlays'])} plays with track lengths. Offline plays count when synced. Dates use UTC.')
                 .xSmall()

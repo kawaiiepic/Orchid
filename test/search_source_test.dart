@@ -87,7 +87,7 @@ void main() {
     expect(find.text('Moon Artist'), findsOneWidget);
 
     final before = account.searches;
-    await tester.tap(find.text('Tracks').first);
+    await tester.tap(find.text('Songs').first);
     await tester.pumpAndSettle();
     songs(['aero']);
     expect(account.searches, before);

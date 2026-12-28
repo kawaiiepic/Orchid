@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../widgets/grouped.dart';
 import '../widgets/player_glass.dart';
 import '../widgets/video_cover.dart';
 import '../services/song_videos.dart';
@@ -8,7 +9,6 @@ import 'youtube_screen.dart';
 import '../widgets/download_status.dart';
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
-import 'package:flutter/material.dart' as material show showDialog;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:orchid/widgets/karaoke_lyrics.dart';
 import 'package:orchid/widgets/player_dismiss_gestures.dart';
@@ -17,7 +17,6 @@ import 'package:orchid/widgets/queue_sheet.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 import '../models/addon.dart';
-import '../services/lyrics_service.dart';
 import '../services/player_service.dart';
 import '../services/music_library.dart';
 import '../widgets/song_context_menu.dart';
@@ -41,6 +40,7 @@ class FullPlayerScreen extends StatefulWidget {
 
 class _FullPlayerScreen extends State<FullPlayerScreen> {
   bool _desktopLyrics = true;
+  bool _desktopQueue = false;
   bool _mobileLyrics = false;
   bool _mobileQueue = false;
   bool get _showingPanel => _mobileLyrics || _mobileQueue;
@@ -208,8 +208,7 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
         Positioned(
           top: top,
           right: 12,
-          child: OrchidGlassPanel(
-            radius: 16,
+          child: MenuSurface(
             child: SizedBox(
               width: 252,
               child: Padding(
@@ -269,20 +268,7 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
     return '$m:$s';
   }
 
-  Future<void> _findLyrics() async {
-    final player = widget.player;
-    final track = player.current;
-    if (track == null) return;
-    final generation = player.lyricsGeneration;
-    final result = await material.showDialog<LyricsResult>(
-      context: context,
-      builder: (_) =>
-          LyricsSearchDialog(track: track, service: player.lyricsService),
-    );
-    if (mounted && result != null) {
-      player.selectLyrics(result, generation: generation);
-    }
-  }
+  Future<void> _findLyrics() => searchLyrics(context, widget.player);
 
   Widget _inlineLyrics() => Column(children: [
     Expanded(child: _lyricsBody(showSearch: false, fontScale: 1.1)),
@@ -337,6 +323,8 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
     final track = widget.player.current;
     const foreground = Color(0xFFF9F5F8);
     const secondary = Color(0xD9F0E7EE);
+    // SafeArea clears this for its children.
+    final inset = MediaQuery.viewPaddingOf(context).top;
     return Scaffold(
       child: ClipRRect(
         borderRadius: BorderRadius.zero,
@@ -451,7 +439,15 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
                           // scrubber and transport stay under the user's fingers.
                           final stageHeight = (constraints.maxHeight - (compact ? 326 : 352))
                               .clamp(210.0, (constraints.maxWidth + 58).clamp(210.0, 630.0));
-                          return SingleChildScrollView(
+                          // The cover runs edge to edge behind the status bar
+                          // and melts into the background under the title.
+                          return Stack(clipBehavior: Clip.none, children: [
+                            if (!_showingPanel) Positioned(
+                              top: -inset, left: 0, right: 0,
+                              height: inset + 44 + stageHeight - (compact ? 34 : 26),
+                              child: _bleedCover(track),
+                            ),
+                            SingleChildScrollView(
                             physics: const ClampingScrollPhysics(),
                             padding: EdgeInsets.fromLTRB(compact ? 18 : 23, 0, compact ? 18 : 23, 20),
                             child: ConstrainedBox(
@@ -488,11 +484,7 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
                                   )),
                                   SizedBox(height: stageHeight, child: Column(children: [
                                   if (!_showingPanel) ...[
-                                    Expanded(child: LayoutBuilder(builder: (_, box) {
-                                      final side = box.maxHeight.clamp(0.0, box.maxWidth);
-                                      return _mobileSquareCover(track, side);
-                                    })),
-                                    SizedBox(height: compact ? 16 : 24),
+                                    const Spacer(),
                                   ],
                                   Row(children: [
                                     if (_showingPanel) ...[
@@ -523,7 +515,6 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
                                             style: TextStyle(
                                                 color: secondary,
                                                 fontSize: _showingPanel ? 14 : compact ? 16 : 18)),
-                                        if (!_showingPanel) PlaybackSource(widget.player),
                                       ],
                                     )),
                                     if(track!=null) DownloadStatus.track(widget.player.addonService.downloads,track),
@@ -623,7 +614,7 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
                                 ],
                               ),
                             ),
-                          );
+                          )]);
                         }),
                       ),
                     ),
@@ -634,23 +625,19 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
     );
   }
 
-  Widget _mobileBadge(IconData icon) => PlayerGlass(
-    radius: 18, child: SizedBox.square(dimension: 36,
-    child: Icon(icon, size: 17, color: icon == CupertinoIcons.star_fill
-        ? OrchidStyle.musicAccent : OrchidStyle.musicText)),
-  );
+  Widget _mobileBadge(IconData icon) => Icon(icon, size: 25,
+    color: const Color(0xFFF9F5F8));
 
-  Widget _mobileSquareCover(TrackResult? track, double size) => Align(
-    alignment: const Alignment(0, -.6),
-    child: Container(
-      key: const ValueKey('mobile-square-cover'),
-      width: size, height: size,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(19),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: _mainCover(track, efficient: true),
-    ),
+  Widget _bleedCover(TrackResult? track) => ShaderMask(
+    key: const ValueKey('mobile-cover'),
+    blendMode: BlendMode.dstIn,
+    shaderCallback: (bounds) => const LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      colors: [Color(0xFFFFFFFF), Color(0xFFFFFFFF), Color(0x00FFFFFF)],
+      stops: [0, .66, 1],
+    ).createShader(bounds),
+    child: ClipRect(child: _mainCover(track, efficient: true)),
   );
 
   /// Compact track information while the animated artwork is unobstructed.
@@ -769,16 +756,16 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
           onTap: action,
           child: SizedBox(
             height: 48,
-            child: AnimatedContainer(
+            child: Center(child: AnimatedContainer(
               duration: const Duration(milliseconds: 220),
               curve: Curves.easeOutCubic,
-              margin: const EdgeInsets.all(4),
+              width: 40, height: 40,
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(21),
-                color: active ? const Color(0xE6FFFFFF) : const Color(0x00FFFFFF),
+                shape: BoxShape.circle,
+                color: active ? const Color(0xD9FFFFFF) : const Color(0x00FFFFFF),
               ),
-              child: Icon(icon, size: 21, color: active ? OrchidStyle.ink : color),
-            ),
+              child: Icon(icon, size: 22, color: active ? OrchidStyle.ink : color),
+            )),
           ),
         ),
       ),
@@ -837,6 +824,7 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
               Text(_fmt(position),
                   style:
                       const TextStyle(color: Color(0xCCFFFFFF), fontSize: 12)),
+              Flexible(child: PlaybackSource(widget.player)),
               Text(
                   maxMs == 0 ? '–:––' : '-${_fmt(Duration(milliseconds: (maxMs - position.inMilliseconds).clamp(0, maxMs).toInt()))}',
                   style:
@@ -895,18 +883,21 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
   void _minimize() => Navigator.of(context).maybePop();
 
   Widget _desktopButton(IconData icon, String label, VoidCallback? action,
-          {double size = 20, bool selected = false, Color? color}) =>
+          {double size = 20, bool selected = false, bool filled = false}) =>
       Tooltip(
         tooltip: (context) => TooltipContainer(child: Text(label)),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 180),
           decoration: BoxDecoration(
-            color: selected ? const Color(0xEAFFFFFF) : const Color(0x00FFFFFF),
+            color: Color(selected ? 0xD9FFFFFF : filled ? 0x29FFFFFF : 0x00FFFFFF),
             shape: BoxShape.circle,
           ),
-          child: IconButton.ghost(
-            onPressed: action,
-            icon: Icon(icon, size: size, color: selected ? OrchidStyle.ink : color),
+          child: Semantics(
+            button: true, label: label, toggled: selected,
+            child: IconButton.ghost(
+              onPressed: action,
+              icon: Icon(icon, size: size, color: selected ? OrchidStyle.ink : null),
+            ),
           ),
         ),
       );
@@ -965,13 +956,15 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                          fontSize: 23, letterSpacing: -.45, fontWeight: FontWeight.w700)),
+                          fontSize: 20, letterSpacing: -.3, fontWeight: FontWeight.w700)),
                   if (track != null)
-                    Text(track.artist,
+                    Text([
+                      track.artist,
+                      if (track.album?.trim().isNotEmpty == true) track.album!,
+                    ].join(' — '),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: Color(0xCCFFFFFF), fontSize: 16)),
-                  PlaybackSource(widget.player),
+                        style: const TextStyle(color: Color(0xCCFFFFFF), fontSize: 17)),
                 ])),
             if(track!=null) DownloadStatus.track(widget.player.addonService.downloads,track),
             if (track != null && widget.library != null)
@@ -987,10 +980,25 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
                         liked ? CupertinoIcons.star_fill : CupertinoIcons.star,
                         liked ? 'Remove favorite' : 'Favorite',
                         () => widget.library!.toggleFavorite(song),
-                        color: liked ? OrchidStyle.musicAccent : null);
+                        size: 17, filled: true);
                   }),
-            _desktopButton(
-                CupertinoIcons.ellipsis, 'Artwork settings', _showOptions),
+            if (track != null && widget.library != null) ...[
+              const SizedBox(width: 9),
+              SongContextMenu(
+                track: track,
+                player: widget.player,
+                library: widget.library!,
+                openOnTap: true,
+                showMenuButton: false,
+                child: Semantics(
+                  button: true, label: 'More options',
+                  child: Container(
+                    width: 36, height: 36,
+                    decoration: const BoxDecoration(
+                      color: Color(0x29FFFFFF), shape: BoxShape.circle),
+                    child: const Icon(CupertinoIcons.ellipsis, size: 17))),
+              ),
+            ],
           ]),
           _playbackFailure(),
           const SizedBox(height: 8),
@@ -1031,9 +1039,18 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
                     size: 17,
                     selected: widget.player.repeatMode != OrchidRepeatMode.off),
               ])),
-          _mobileVolume(),
         ]),
       );
+
+  Widget _playerPill(List<Widget> children) => PlayerGlass(child: Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
+    child: Row(mainAxisSize: MainAxisSize.min, children: children)));
+
+  // Lyrics and the queue share the space beside the artwork.
+  void _showDesktop({bool lyrics = false, bool queue = false}) => setState(() {
+    _desktopLyrics = lyrics && !_desktopLyrics;
+    _desktopQueue = queue && !_desktopQueue;
+  });
 
   Widget _desktopNowPlaying() {
     final track = widget.player.current;
@@ -1047,21 +1064,10 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
           child: Row(children: [
-            PlayerGlass(child: GhostButton(
-              onPressed: _minimize,
-              child: const Row(mainAxisSize: MainAxisSize.min, children: [
-                Icon(LucideIcons.chevronDown, size: 18),
-                SizedBox(width: 6),
-                Text('Minimize'),
-              ]),
-            )),
+            _playerPill([_desktopButton(CupertinoIcons.chevron_down,
+              'Minimize player', _minimize, size: 18)]),
             const Spacer(),
-            PlayerGlass(child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-            _desktopButton(CupertinoIcons.quote_bubble, 'Lyrics',
-                () => setState(() => _desktopLyrics = !_desktopLyrics),
-                selected: _desktopLyrics),
+            _playerPill([
             _desktopButton(LucideIcons.youtube,
                 VideoCover.supported ? 'Video' : 'Watch on YouTube',
                 widget.player.current == null ? null : _toggleVideo,
@@ -1073,17 +1079,21 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
                 'Listen together',
                 () => showAudioConnectSheet(context, widget.player,
                     listenTogether: true)),
-            _desktopButton(CupertinoIcons.list_bullet, 'Queue',
-                () => showQueueSheet(context, widget.player)),
-            ]))),
+            _desktopButton(CupertinoIcons.photo, 'Artwork settings', _showOptions),
+            const SizedBox(width: 8),
+            SizedBox(width: 128, child: _mobileVolume()),
+            const SizedBox(width: 9),
+            ]),
           ]),
         ),
-        Expanded(child: LayoutBuilder(builder: (context, bounds) {
+        Expanded(child: Stack(fit: StackFit.expand, children: [
+          LayoutBuilder(builder: (context, bounds) {
+          final panel = _desktopLyrics || _desktopQueue;
           final margin = (bounds.maxWidth * .09).clamp(28.0, 140.0).toDouble();
           final gap = (bounds.maxWidth * .065).clamp(32.0, 124.0).toDouble();
           final available = bounds.maxWidth - 2 * margin;
           final coverSize =
-              ((_desktopLyrics ? (available - gap) * .43 : available)
+              ((panel ? (available - gap) * .43 : available)
                       .clamp(0.0, (bounds.maxHeight - 190).clamp(80.0, 620.0)))
                   .toDouble();
           final contentWidth = coverSize.clamp(232.0, available).toDouble();
@@ -1099,6 +1109,13 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
                   _desktopControls(track, contentWidth)
                 ],
               ))),
+              if (_desktopQueue) ...[
+                SizedBox(width: gap),
+                Expanded(child: Align(child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 480),
+                  child: QueuePanelBody(player: widget.player,
+                    library: widget.library)))),
+              ],
               if (_desktopLyrics) ...[
                 SizedBox(width: gap),
                 Expanded(
@@ -1112,7 +1129,14 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
               ],
             ]),
           );
-        })),
+        }),
+          Positioned(right: 20, bottom: 18, child: _playerPill([
+            _desktopButton(CupertinoIcons.quote_bubble, 'Lyrics',
+                () => _showDesktop(lyrics: true), selected: _desktopLyrics),
+            _desktopButton(CupertinoIcons.list_bullet, 'Queue',
+                () => _showDesktop(queue: true), selected: _desktopQueue),
+          ])),
+        ])),
       ])),
     ));
   }

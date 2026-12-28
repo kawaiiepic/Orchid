@@ -1,5 +1,5 @@
 import 'playback_source.dart';
-import 'player_glass.dart';
+import 'grouped.dart';
 import 'download_status.dart';
 import '../services/playback_failure.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
@@ -91,7 +91,8 @@ class _SongContextMenuState extends State<SongContextMenu> {
       Positioned(
         left: left, top: top,
         width: width,
-        child: ConstrainedBox(
+        // Shared with the playlist menu that opens beside this one.
+        child: TapRegion(groupId: _SongActionPanel, onTapOutside: (_) => _close(), child: ConstrainedBox(
           constraints: BoxConstraints(maxHeight: height),
           child: SingleChildScrollView(child: _SongActionPanel(
           track: widget.track,
@@ -102,7 +103,7 @@ class _SongContextMenuState extends State<SongContextMenu> {
           showViewSong: widget.showViewSong,
           playlist: widget.playlist,
           dismiss: _close,
-        ))),
+        )))),
       ),
     ]));
     overlay.insert(_entry!);
@@ -281,8 +282,10 @@ class _SongActionPanelState extends State<_SongActionPanel> {
     _closePlaylistSubmenu();
     final box = context.findRenderObject();
     if (box is! RenderBox) return;
-    final origin = box.localToGlobal(Offset.zero);
-    final screen = MediaQuery.sizeOf(context);
+    final overlay = Overlay.of(context);
+    final pane = overlay.context.findRenderObject() as RenderBox;
+    final origin = box.localToGlobal(Offset.zero, ancestor: pane);
+    final screen = pane.size;
     const width = 248.0;
     final left = origin.dx + box.size.width + width + 8 < screen.width
         ? origin.dx + box.size.width + 4
@@ -296,13 +299,13 @@ class _SongActionPanelState extends State<_SongActionPanel> {
       )),
       Positioned(
       left: left.toDouble(), top: top.toDouble(), width: width,
-      child: OrchidGlassPanel(
-        radius: 14, transparentOnDesktop: false,
+      child: TapRegion(groupId: _SongActionPanel, child: MenuSurface(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxHeight: 290),
           child: ListenableBuilder(
             listenable: widget.library,
             builder: (_, __) => SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(vertical: 5),
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 for (final playlist in widget.library.visiblePlaylists)
                   _action(
@@ -319,10 +322,10 @@ class _SongActionPanelState extends State<_SongActionPanel> {
             ),
           ),
         ),
-      ),
+      )),
       ),
     ]));
-    Overlay.of(context).insert(_playlistSubmenu!);
+    overlay.insert(_playlistSubmenu!);
   }
 
   void _watch() {
@@ -330,27 +333,13 @@ class _SongActionPanelState extends State<_SongActionPanel> {
     widget.dismiss();
   }
 
-  Widget _action(String label, IconData icon, VoidCallback callback) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: callback,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
-        child: Row(children: [
-          Icon(icon, size: 17, color: Theme.of(context).colorScheme.primary),
-          const SizedBox(width: 12),
-          Expanded(child: Text(label).small()),
-        ]),
-      ),
-    );
-  }
+  Widget _action(String label, IconData icon, VoidCallback callback) =>
+      MenuRow(label, icon, callback);
 
   @override
   Widget build(BuildContext context) => widget.mobileSheet
       ? _mobilePanelBody()
-      : OrchidGlassPanel(
-          radius: 23,
-          transparentOnDesktop: false,
+      : MenuSurface(
           child: _panelBody(),
         );
 
@@ -437,13 +426,13 @@ class _SongActionPanelState extends State<_SongActionPanel> {
 
   Widget _mobileSection(String title) => Padding(
     padding: const EdgeInsets.fromLTRB(12, 21, 12, 8),
-    child: Text(title, style: const TextStyle(
+    child: Text(title, style: TextStyle(
       fontSize: 14, fontWeight: FontWeight.w600,
-      color: OrchidStyle.musicSecondary,
+      color: Theme.of(context).colorScheme.mutedForeground,
     )),
   );
 
-  Widget _actionGroup(List<Widget> actions) => PlayerGlass(
+  Widget _actionGroup(List<Widget> actions) => SheetCard(
     radius: 22,
     child: Column(mainAxisSize: MainAxisSize.min, children: actions),
   );
@@ -457,13 +446,13 @@ class _SongActionPanelState extends State<_SongActionPanel> {
       padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 14),
       child: Row(children: [
         SizedBox(width: 28, child: Icon(icon,
-          size: 21, color: const Color(0xFFE5DDEB))),
+          size: 21, color: Theme.of(context).colorScheme.foreground)),
         const SizedBox(width: 16),
         Expanded(child: Text(label,
-          style: const TextStyle(fontSize: 16,
-            color: Color(0xFFF5EDF9)))),
-        if (trailing) const Icon(LucideIcons.chevronRight,
-          size: 18, color: Color(0xFF9F91AB)),
+          style: TextStyle(fontSize: 16,
+            color: Theme.of(context).colorScheme.foreground))),
+        if (trailing) Icon(LucideIcons.chevronRight,
+          size: 18, color: Theme.of(context).colorScheme.mutedForeground),
       ]),
     ),
   );
@@ -472,15 +461,15 @@ class _SongActionPanelState extends State<_SongActionPanel> {
       VoidCallback action) => Expanded(child: GestureDetector(
     behavior: HitTestBehavior.opaque,
     onTap: action,
-    child: PlayerGlass(radius: 21, child: SizedBox(
+    child: SheetCard(radius: 21, child: SizedBox(
       height: 78,
       child: Column(mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(icon, size: 25, color: const Color(0xFFF5EDF9)),
+          Icon(icon, size: 25, color: Theme.of(context).colorScheme.foreground),
           const SizedBox(height: 10),
-          Text(title, style: const TextStyle(
+          Text(title, style: TextStyle(
             fontSize: 14, fontWeight: FontWeight.w600,
-            color: Color(0xFFF5EDF9))),
+            color: Theme.of(context).colorScheme.foreground)),
         ]),
     )),
   ));
@@ -510,20 +499,20 @@ class _SongActionPanelState extends State<_SongActionPanel> {
               children: [
                 Text(widget.track.title, maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 20,
+                  style: TextStyle(fontSize: 20,
                     fontWeight: FontWeight.w700,
-                    color: Color(0xFFF9F3FC))),
+                    color: Theme.of(context).colorScheme.foreground)),
                 const SizedBox(height: 5),
                 Text(widget.track.artist, maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 15,
-                    color: Color(0xFFCABFCE))),
+                  style: TextStyle(fontSize: 15,
+                    color: Theme.of(context).colorScheme.mutedForeground)),
                 if (widget.track.album?.isNotEmpty == true) ...[
                   const SizedBox(height: 3),
                   Text(widget.track.album!, maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 13,
-                      color: OrchidStyle.musicSecondary)),
+                    style: TextStyle(fontSize: 13,
+                      color: Theme.of(context).colorScheme.mutedForeground)),
                 ],
                 const SizedBox(height: 7),
                 SourceIcon(widget.track.sourceLabel, size: 16),
@@ -631,8 +620,8 @@ class _SongActionPanelState extends State<_SongActionPanel> {
           if (_error != null) Padding(
             padding: const EdgeInsets.symmetric(
               horizontal: 18, vertical: 8),
-            child: Text(_error!, style: const TextStyle(
-              color: Color(0xFFFFA5A5), fontSize: 12)),
+            child: Text(_error!, style: TextStyle(
+              color: OrchidStyle.destructive(context), fontSize: 12)),
           ),
           if (_creating) Padding(
             padding: const EdgeInsets.symmetric(
@@ -656,7 +645,7 @@ class _SongActionPanelState extends State<_SongActionPanel> {
   );
 
   Widget _panelBody() => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
+      padding: const EdgeInsets.symmetric(vertical: 5),
       child: ListenableBuilder(
       listenable: widget.library,
       builder: (context, _) => Column(
@@ -675,7 +664,8 @@ class _SongActionPanelState extends State<_SongActionPanel> {
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(widget.track.title, maxLines: 1,
-                    overflow: TextOverflow.ellipsis).semiBold(),
+                    overflow: TextOverflow.ellipsis, style: const TextStyle(
+                      fontSize: 14.5, fontWeight: FontWeight.w600)),
                   Text(widget.track.artist, maxLines: 1,
                     overflow: TextOverflow.ellipsis).small().muted(),
                 ])),
@@ -742,7 +732,9 @@ class _SongActionPanelState extends State<_SongActionPanel> {
               widget.library.removeFromPlaylist(widget.playlist!, _saved);
               widget.dismiss();
             }),
-          const Divider(),
+          Padding(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
+            child: SizedBox(height: .6, child: ColoredBox(color:
+              Theme.of(context).colorScheme.foreground.withValues(alpha: .15)))),
           if (_showMobilePlaylists) ...[
             _action('Back to actions', LucideIcons.arrowLeft,
               () => setState(() => _showMobilePlaylists = false)),

@@ -2,9 +2,8 @@ import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 import '../models/addon.dart';
 import 'content_drawer.dart';
-import 'orchid_style.dart';
 import 'playback_source.dart';
-import 'player_glass.dart';
+import 'grouped.dart';
 
 /// Where search looks for songs: everywhere, in Apple Music, or in one add-on,
 /// which is known by its address.
@@ -51,6 +50,10 @@ class SearchSourceChip extends StatelessWidget {
       for (final addon in SearchSource.searchable(addons)) addon.baseUrl,
       SearchSource.apple,
     ];
+    if (MediaQuery.sizeOf(context).width >= 850) {
+      _openMenu(context, options);
+      return;
+    }
     final screen = MediaQuery.sizeOf(context).height;
     final height =
         57 * options.length + 100 + MediaQuery.viewPaddingOf(context).bottom;
@@ -60,49 +63,90 @@ class SearchSourceChip extends StatelessWidget {
       builder: (context, close) => ListView(
         padding: const EdgeInsets.fromLTRB(14, 16, 14, 12),
         children: [
-          const Padding(
-            padding: EdgeInsets.fromLTRB(12, 0, 12, 12),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
             child: Text('Search Songs In',
                 style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.w700,
-                    color: Color(0xFFFFFFFF))),
+                    color: Theme.of(context).colorScheme.foreground)),
           ),
-          PlayerGlass(
+          SheetCard(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               for (final option in options)
-                Semantics(
-                  button: true,
-                  selected: option == source,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () {
-                      close();
-                      if (option != source) onChanged(option);
-                    },
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 16),
-                      child: Row(children: [
-                        _icon(option, 21, OrchidStyle.musicText),
-                        const SizedBox(width: 16),
-                        Expanded(
-                          child: Text(SearchSource.name(option, addons),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                  fontSize: 15, color: Color(0xFFF7F0FF))),
-                        ),
-                        if (option == source)
-                          const Icon(LucideIcons.check,
-                              size: 19, color: Color(0xFFFFFFFF)),
-                      ]),
-                    ),
-                  ),
-                ),
+                _row(context, option, close, vertical: 16),
             ]),
           ),
         ],
+      ),
+    );
+  }
+
+  /// Desktop: a menu that hangs from the filter itself.
+  void _openMenu(BuildContext context, List<String> options) {
+    final overlay = Overlay.of(context);
+    final pane = overlay.context.findRenderObject() as RenderBox;
+    final chip = context.findRenderObject() as RenderBox;
+    final corner = chip.localToGlobal(Offset(0, chip.size.height + 6),
+        ancestor: pane);
+    late final OverlayEntry entry;
+    void close() {
+      if (!entry.mounted) return;
+      entry.remove();
+      entry.dispose();
+    }
+
+    entry = OverlayEntry(
+        builder: (context) => Stack(children: [
+              Positioned.fill(
+                  child: GestureDetector(
+                      behavior: HitTestBehavior.opaque, onTap: close)),
+              Positioned(
+                left: corner.dx,
+                top: corner.dy,
+                width: 232,
+                child: TapRegion(onTapOutside: (_) => close(), child: MenuSurface(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 5),
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      for (final option in options)
+                        _row(context, option, close, vertical: 7),
+                    ]),
+                  ),
+                )),
+              ),
+            ]));
+    overlay.insert(entry);
+  }
+
+  Widget _row(BuildContext context, String option, VoidCallback close,
+      {required double vertical}) {
+    final scheme = Theme.of(context).colorScheme;
+    return Semantics(
+      button: true,
+      selected: option == source,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          close();
+          if (option != source) onChanged(option);
+        },
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: 12, vertical: vertical),
+          child: Row(children: [
+            _icon(option, vertical > 10 ? 21 : 17, scheme.foreground),
+            SizedBox(width: vertical > 10 ? 16 : 10),
+            Expanded(
+              child: Text(SearchSource.name(option, addons),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 15, color: scheme.foreground)),
+            ),
+            if (option == source)
+              Icon(LucideIcons.check,
+                  size: vertical > 10 ? 19 : 16, color: scheme.primary),
+          ]),
+        ),
       ),
     );
   }

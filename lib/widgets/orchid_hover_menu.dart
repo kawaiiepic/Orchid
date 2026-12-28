@@ -1,7 +1,7 @@
-import 'player_glass.dart';
+import 'grouped.dart';
+import 'orchid_style.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 import 'content_drawer.dart';
-import 'orchid_style.dart';
 
 /// A contextual ellipsis for media cards. It stays invisible until a mouse
 /// hovers the card, while touch users can open the same menu by long-pressing.
@@ -10,7 +10,11 @@ class OrchidHoverAction {
   final IconData icon;
   final VoidCallback onSelected;
 
-  const OrchidHoverAction(this.label, this.icon, this.onSelected);
+  /// Drawn in red, for actions that remove something for good.
+  final bool destructive;
+
+  const OrchidHoverAction(this.label, this.icon, this.onSelected,
+      {this.destructive = false});
 }
 
 class OrchidHoverMenu extends StatefulWidget {
@@ -50,13 +54,17 @@ class _OrchidHoverMenuState extends State<OrchidHoverMenu> {
     _close();
     final object = context.findRenderObject();
     if (object is! RenderBox) return;
-    final origin = object.localToGlobal(Offset.zero);
-    final screen = MediaQuery.sizeOf(context);
+    // The overlay can sit beside the sidebar, so measure from its own corner.
+    final overlay = Overlay.of(context);
+    final pane = overlay.context.findRenderObject() as RenderBox;
+    final origin = object.localToGlobal(Offset.zero, ancestor: pane);
+    final screen = pane.size;
+    if (at != null) at = pane.globalToLocal(at);
     const width = 212.0;
     final left = ((at?.dx ?? (origin.dx + object.size.width)) - width)
       .clamp(8.0, (screen.width - width - 8).clamp(8.0, double.infinity))
       .toDouble();
-    final height = widget.actions.length * 43.0 + 16.0;
+    final height = widget.actions.length * 32.0 + 12.0;
     final top = (at?.dy ?? (origin.dy + 40))
       .clamp(8.0, (screen.height - height - 8).clamp(8.0, double.infinity))
       .toDouble();
@@ -65,35 +73,22 @@ class _OrchidHoverMenuState extends State<OrchidHoverMenu> {
         behavior: HitTestBehavior.opaque, onTap: _close)),
       Positioned(
         left: left, top: top, width: width,
-        child: OrchidGlassPanel(
-          radius: 14,
-          transparentOnDesktop: false,
+        // The pane's barrier does not reach the sidebar or player bar.
+        child: TapRegion(onTapOutside: (_) => _close(), child: MenuSurface(
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
+            padding: const EdgeInsets.symmetric(vertical: 5),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               for (final action in widget.actions)
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () {
-                    _close();
-                    action.onSelected();
-                  },
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14, vertical: 11),
-                    child: Row(children: [
-                      Icon(action.icon, size: 17, color: OrchidStyle.accentSoft),
-                      const SizedBox(width: 12),
-                      Expanded(child: Text(action.label).small()),
-                    ]),
-                  ),
-                ),
+                MenuRow(action.label, action.icon, () {
+                  _close();
+                  action.onSelected();
+                }, destructive: action.destructive),
             ]),
           ),
-        ),
+        )),
       ),
     ]));
-    Overlay.of(context).insert(_entry!);
+    overlay.insert(_entry!);
   }
 
   void _openMobileSheet() {
@@ -104,7 +99,7 @@ class _OrchidHoverMenuState extends State<OrchidHoverMenu> {
       builder: (drawerContext, close) => ListView(
         shrinkWrap: true,
         padding: const EdgeInsets.fromLTRB(14, 16, 14, 12),
-        children: [PlayerGlass(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        children: [SheetCard(child: Column(mainAxisSize: MainAxisSize.min, children: [
           for (final action in widget.actions)
             GestureDetector(
               behavior: HitTestBehavior.opaque,
@@ -116,11 +111,15 @@ class _OrchidHoverMenuState extends State<OrchidHoverMenu> {
                 padding: const EdgeInsets.symmetric(
                   horizontal: 12, vertical: 16),
                 child: Row(children: [
-                  Icon(action.icon, size: 21, color: OrchidStyle.musicText),
+                  Icon(action.icon, size: 21, color: action.destructive
+                      ? OrchidStyle.destructive(context)
+                      : Theme.of(context).colorScheme.foreground),
                   const SizedBox(width: 16),
                   Expanded(child: Text(action.label,
-                    style: const TextStyle(
-                      fontSize: 15, color: Color(0xFFF7F0FF)))),
+                    style: TextStyle(
+                      fontSize: 16, color: action.destructive
+                          ? OrchidStyle.destructive(context)
+                          : Theme.of(context).colorScheme.foreground))),
                 ]),
               ),
             ),
@@ -145,7 +144,9 @@ class _OrchidHoverMenuState extends State<OrchidHoverMenu> {
       onTap: widget.openOnTap ? () => _open() : null,
       onSecondaryTapDown: (details) => _open(at: details.globalPosition),
       child: Stack(children: [
-        widget.child,
+        // Keep the button's name from merging into the text beside it.
+        widget.openOnTap
+            ? Semantics(container: true, child: widget.child) : widget.child,
         if (widget.showHoverButton) Positioned(
           right: 4, top: 4,
           child: IgnorePointer(

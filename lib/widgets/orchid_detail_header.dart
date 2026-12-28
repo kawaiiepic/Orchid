@@ -11,6 +11,10 @@ class OrchidDetailHeader extends StatelessWidget {
   final Widget actions;
   final Widget? trailing;
 
+  /// Opens the artist or creator named in [subtitle].
+  final VoidCallback? onSubtitle;
+  final bool accentSubtitle;
+
   const OrchidDetailHeader({
     super.key,
     required this.eyebrow,
@@ -20,6 +24,8 @@ class OrchidDetailHeader extends StatelessWidget {
     required this.artwork,
     required this.actions,
     this.trailing,
+    this.onSubtitle,
+    this.accentSubtitle = false,
   });
 
   @override
@@ -65,24 +71,39 @@ class OrchidDetailHeader extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: Theme.of(context).colorScheme.foreground,
-                    fontSize: (constraints.maxWidth * .036).clamp(26.0, 34.0),
+                    fontSize: (constraints.maxWidth * .036).clamp(24.0, 29.0),
                     letterSpacing: -.7,
                     height: 1.12,
                     fontWeight: FontWeight.w700,
                   )),
               if (subtitleContent != null || subtitle.isNotEmpty) ...[
-                const SizedBox(height: 8),
+                const SizedBox(height: 3),
                 subtitleContent ??
-                    Text(subtitle,
-                        maxLines: 3,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.mutedForeground,
-                          fontSize: 16,
-                        )),
+                    Semantics(
+                      button: onSubtitle != null,
+                      child: MouseRegion(
+                        cursor: onSubtitle == null
+                            ? MouseCursor.defer
+                            : SystemMouseCursors.click,
+                        child: GestureDetector(
+                          onTap: onSubtitle,
+                          child: Text(subtitle,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: accentSubtitle || onSubtitle != null
+                                    ? Theme.of(context).colorScheme.primary
+                                    : Theme.of(context).colorScheme.foreground,
+                                fontSize: 21,
+                                height: 1.2,
+                                letterSpacing: -.3,
+                              )),
+                        ),
+                      ),
+                    ),
               ],
               const SizedBox(height: 6),
-              Text(eyebrow,
+              if (eyebrow.isNotEmpty) Text(eyebrow,
                   style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w500,
@@ -97,7 +118,7 @@ class OrchidDetailHeader extends StatelessWidget {
           final cover = SizedBox(
             width: artworkSize,
             height: artworkSize,
-            child: CatalogSleeve(radius: 12, child: artwork),
+            child: CatalogSleeve(radius: 10, child: artwork),
           );
           return Row(
             crossAxisAlignment: CrossAxisAlignment.end,

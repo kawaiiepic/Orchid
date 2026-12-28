@@ -73,16 +73,53 @@ abstract final class OrchidStyle {
     return dock == 0 ? 98 : dock;
   }
 
-  // A single red accent across account, navigation and playback.
-  static const accent = Color(0xFFFA4B60);
-  static const accentSoft = Color(0xFFFF8593);
+  // System blue across navigation, links and selection. Red is kept for
+  // Favorite Songs and for actions that clear or remove something.
+  static const accent = Color(0xFF0A84FF);
+  static const accentSoft = accent;
+  static const star = Color(0xFFFFCC00);
+  static const favorite = Color(0xFFFA2D48);
   static const pink = Color(0xFFF1A5DF);
   static const ink = Color(0xFF161617);
   static const panel = Color(0xFF232325);
   static const panelLight = Color(0xFF303033);
 
-  static final colorScheme = ColorSchemes.darkGray.blue.copyWith(
-    background: () => ink,
+  static bool get isPhonePlatform => !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.iOS ||
+          defaultTargetPlatform == TargetPlatform.android);
+
+  /// Phones use true black; desktop windows use the lighter window grey.
+  static Color get darkSurface =>
+      isPhonePlatform ? const Color(0xFF000000) : const Color(0xFF1E1E20);
+
+  /// The platform's system font, falling back to the bundled Geist.
+  static Typography get typography => const Typography.geist().copyWith(
+        sans: () => TextStyle(
+          fontFamily: kIsWeb
+              ? null
+              : switch (defaultTargetPlatform) {
+                  TargetPlatform.iOS => 'CupertinoSystemText',
+                  TargetPlatform.macOS => '.AppleSystemUIFont',
+                  _ => 'SF Pro',
+                },
+          fontFamilyFallback: const [
+            'SF Pro', 'SF Pro Text', 'Inter', 'packages/shadcn_flutter/GeistSans',
+          ],
+        ),
+      );
+
+  /// Play and other primary actions are a plain ink pill, white on dark.
+  static Color pill(BuildContext context) =>
+      isPaper(context) ? const Color(0xFF000000) : const Color(0xFFFFFFFF);
+  static Color onPill(BuildContext context) =>
+      isPaper(context) ? const Color(0xFFFFFFFF) : const Color(0xFF000000);
+  static glass.LiquidGlassSettings actionGlassFor(BuildContext context) =>
+      isPaper(context) ? actionGlass : artworkAction;
+  static Color destructive(BuildContext context) => isPaper(context)
+      ? const Color(0xFFFF3B30) : const Color(0xFFFF453A);
+
+  static ColorScheme get colorScheme => ColorSchemes.darkGray.blue.copyWith(
+    background: () => darkSurface,
     foreground: () => musicText,
     primary: () => accent,
     primaryForeground: () => const Color(0xFFFFFFFF),
@@ -116,21 +153,21 @@ abstract final class OrchidStyle {
   );
   static const libraryLabel = Color(0xFF111114);
   static const librarySecondary = Color(0xFF64646C);
-  static const libraryAccent = Color(0xFFE0203C);
+  static const libraryAccent = Color(0xFF007AFF);
   static bool get isIOS => !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
   static bool liquid(BuildContext context) =>
       isIOS && !MediaQuery.highContrastOf(context);
 
   // A flat tint supplies contrast without a shadow or a simulated bevel.
   static const actionGlass = glass.LiquidGlassSettings(
-    glassColor: Color(0xF1E0203C), blur: 12, thickness: 4,
+    glassColor: Color(0xF5000000), blur: 12, thickness: 4,
     lightIntensity: 0, ambientStrength: 0, ambientRim: 0, fresnelStrength: 0,
     glowIntensity: 0, rimLight: 0, rimShade: 0, shadowElevation: 0,
     chromaticAberration: 0, refractiveIndex: 1.01,
   );
 
   static final artworkAction = actionGlass.copyWith(
-    glassColor: const Color(0xEBFFFFFF),
+    glassColor: const Color(0xF5FFFFFF),
   );
 
   static const libraryGlassSettings = glass.LiquidGlassSettings(
@@ -142,7 +179,7 @@ abstract final class OrchidStyle {
 
   static const musicText = Color(0xFFFAFAFC);
   static const musicSecondary = Color(0xFFB4B4BD);
-  static const musicAccent = Color(0xFFFA4B60);
+  static const musicAccent = accent;
   static const musicDivider = Color(0x24FFFFFF);
 
   static const musicGlassSettings = glass.LiquidGlassSettings(
@@ -181,7 +218,7 @@ abstract final class OrchidStyle {
         gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xFF5A1F2A), panelLight, panel],
+          colors: [Color(0xFF1F3A5A), panelLight, panel],
         ),
         border: Border.all(color: accent.withValues(alpha: 0.26)),
       );
@@ -195,16 +232,8 @@ class OrchidMusicSurface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    // Give the floating controls a softly tinted backdrop even on empty pages.
-    return DecoratedBox(
-      decoration:BoxDecoration(
-        color:scheme.background,
-        gradient:OrchidStyle.liquid(context) ? RadialGradient(
-          center:const Alignment(.7,-1),radius:1.12,
-          colors:[Color.alphaBlend(scheme.primary.withValues(alpha:.115),scheme.background),
-            scheme.background],
-        ):null,
-      ),
+    return ColoredBox(
+      color: scheme.background,
       child: DefaultTextStyle.merge(
         style: TextStyle(color: scheme.foreground, fontSize: 16),
         child: IconTheme.merge(
@@ -238,13 +267,30 @@ class OrchidArtworkTheme extends StatelessWidget {
   );
 }
 
+/// Dialogs sit outside any page, so they set their own text and icon colours.
+class OrchidDialogText extends StatelessWidget {
+  const OrchidDialogText({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = Theme.of(context).colorScheme.foreground;
+    return DefaultTextStyle.merge(style: TextStyle(color: color),
+      child: IconTheme.merge(data: IconThemeData(color: color), child: child));
+  }
+}
+
 class OrchidSectionHeader extends StatelessWidget {
   final String title;
   final String? subtitle;
   final Widget? trailing;
   final double? titleSize;
+
+  /// Opens the full list; shows a chevron beside the title when set.
+  final VoidCallback? onOpen;
   const OrchidSectionHeader({
     super.key, required this.title, this.subtitle, this.trailing, this.titleSize,
+    this.onOpen,
   });
 
   @override
@@ -258,12 +304,30 @@ class OrchidSectionHeader extends StatelessWidget {
         Expanded(child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(title, style: TextStyle(
-              fontSize: titleSize ?? (compact ? 24 : 20.5),
-              letterSpacing: -.55,
-              fontWeight: FontWeight.w700,
-              color: Theme.of(context).colorScheme.foreground,
-            )),
+            Semantics(
+              button: onOpen != null,
+              child: MouseRegion(
+                cursor: onOpen == null
+                    ? MouseCursor.defer : SystemMouseCursors.click,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: onOpen,
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Flexible(child: Text(title, style: TextStyle(
+                      fontSize: titleSize ?? (compact ? 24 : 19),
+                      letterSpacing: compact ? -.45 : -.3,
+                      fontWeight: FontWeight.w700,
+                      color: Theme.of(context).colorScheme.foreground,
+                    ))),
+                    if (onOpen != null) Padding(
+                      padding: const EdgeInsets.only(left: 5, top: 2),
+                      child: Icon(CupertinoIcons.chevron_forward,
+                        size: compact ? 18 : 15,
+                        color: Theme.of(context).colorScheme.mutedForeground)),
+                  ]),
+                ),
+              ),
+            ),
             if (subtitle != null) ...[
               const SizedBox(height: 3),
               Text(subtitle!).small().muted(),

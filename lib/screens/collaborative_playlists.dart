@@ -7,9 +7,10 @@ import '../services/collaborative_playlists.dart';
 import '../services/music_library.dart';
 import '../services/downloads.dart';
 import '../widgets/download_status.dart';
-import '../widgets/browse_spotlight.dart';
+import '../widgets/grouped.dart';
 import '../widgets/catalog_surfaces.dart';
 import '../widgets/mobile_catalog_header.dart';
+import '../widgets/orchid_detail_header.dart';
 import '../widgets/orchid_hover_menu.dart';
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import '../services/orchid_account.dart';
@@ -306,8 +307,8 @@ class _CollaborativePlaylistsState extends State<CollaborativePlaylists> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                     Text(item.playlist.name,
-                            maxLines: 1, overflow: TextOverflow.ellipsis)
-                        .semiBold(),
+                            maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 17)),
                     const SizedBox(height: 3),
                     Text(_details(item),
                         style: TextStyle(
@@ -315,7 +316,8 @@ class _CollaborativePlaylistsState extends State<CollaborativePlaylists> {
                             color:
                                 Theme.of(context).colorScheme.mutedForeground)),
                   ])),
-              const Icon(LucideIcons.chevronRight),
+              Icon(CupertinoIcons.chevron_forward, size: 16,
+                  color: Theme.of(context).colorScheme.mutedForeground),
             ])),
       );
 
@@ -327,20 +329,6 @@ class _CollaborativePlaylistsState extends State<CollaborativePlaylists> {
   Widget _header(SharedPlaylist? current) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (current != null && widget.detail == null)
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: _saving ? null : () => setState(() => _selected = null),
-              child: const SizedBox(
-                  height: 44,
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    Icon(LucideIcons.chevronLeft, size: 17),
-                    SizedBox(width: 6),
-                    Text('All shared playlists',
-                        style: TextStyle(
-                            fontSize: 15, fontWeight: FontWeight.w500)),
-                  ])),
-            ),
           if (current == null) ...[
             Row(children: [
               Expanded(
@@ -350,9 +338,7 @@ class _CollaborativePlaylistsState extends State<CollaborativePlaylists> {
                   _loading || _saving ? null : _refresh),
             ]),
             const SizedBox(height: 13),
-            BrowseGlass(
-                radius: 24,
-                child: Padding(
+            GroupedCard(filled: true, children: [Padding(
                     padding: const EdgeInsets.all(16),
                     child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -396,70 +382,61 @@ class _CollaborativePlaylistsState extends State<CollaborativePlaylists> {
                                 runSpacing: 8,
                                 children: [create, join]);
                           }),
-                        ]))),
+                        ]))]),
           ] else ...[
             const SizedBox(height: 8),
-            Stack(alignment: Alignment.topRight, children: [
-              Center(
-                  child: SizedBox.square(
-                      dimension: (MediaQuery.sizeOf(context).width * .50)
-                          .clamp(128, 196),
-                      child: CatalogSleeve(
-                          child: PlaylistArtwork(current.playlist.songs,
-                              shared: true, downloads: widget.downloads)))),
-              if (!_saving)
-                OrchidHoverMenu(
-                    showHoverButton: false,
-                    openOnTap: true,
-                    actions: [
-                      OrchidHoverAction(
-                          'Refresh playlists', LucideIcons.refreshCw, _refresh),
-                      OrchidHoverAction(
-                          current.owner ? 'Delete' : 'Leave',
-                          current.owner
-                              ? LucideIcons.trash2
-                              : LucideIcons.logOut,
-                          () => _leave(current)),
-                    ],
-                    child: Semantics(
-                        button: true,
-                        label: 'Playlist options',
-                        child: const BrowseGlass(
-                            child: SizedBox.square(
-                                dimension: 46,
-                                child: Center(
-                                    child: Icon(CupertinoIcons.ellipsis,
-                                        size: 21)))))),
-            ]),
-            const SizedBox(height: 18),
-            Center(
-                child: Text(current.playlist.name,
-                    textAlign: TextAlign.center,
-                    style: OrchidStyle.heading
-                        .copyWith(fontSize: 27, letterSpacing: -.6))),
-            const SizedBox(height: 6),
-            Center(
-                child: Text(_details(current),
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                        fontSize: 14,
-                        color: Theme.of(context).colorScheme.mutedForeground))),
-            const SizedBox(height: 16),
-            Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-              Flexible(
-                  child: CatalogPlayButton(
-                      play: current.playlist.songs.isEmpty
-                          ? null
-                          : () => widget.play(current.playlist.songs, 0))),
-              const SizedBox(width: 8),
-              _button('Edit playlist',
-                  _saving ? null : () => _edit(existing: current)),
-              if (current.owner) ...[
-                const SizedBox(width: 8),
-                CatalogGlassAction(CupertinoIcons.person_add, 'Invite',
-                    _saving ? null : () => _invite(current)),
-              ],
-            ]),
+            OrchidDetailHeader(
+              eyebrow: '',
+              title: current.playlist.name,
+              subtitle: '',
+              subtitleContent: Text(_details(current),
+                  style: TextStyle(
+                      fontSize: 15,
+                      color: Theme.of(context).colorScheme.mutedForeground)),
+              artwork: PlaylistArtwork(current.playlist.songs,
+                  shared: true, downloads: widget.downloads),
+              actions: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  alignment: OrchidStyle.iosDockClearance(context) > 0
+                      ? WrapAlignment.center
+                      : WrapAlignment.start,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (current.owner)
+                      CatalogGlassAction(CupertinoIcons.person_add, 'Invite',
+                          _saving ? null : () => _invite(current)),
+                    CatalogPlayButton(
+                        play: current.playlist.songs.isEmpty
+                            ? null
+                            : () => widget.play(current.playlist.songs, 0)),
+                    CatalogGlassAction(CupertinoIcons.pencil, 'Edit playlist',
+                        _saving ? null : () => _edit(existing: current)),
+                    if (!_saving)
+                      OrchidHoverMenu(
+                          showHoverButton: false,
+                          openOnTap: true,
+                          actions: [
+                            OrchidHoverAction('Refresh playlists',
+                                LucideIcons.refreshCw, _refresh),
+                            OrchidHoverAction(
+                                current.owner ? 'Delete' : 'Leave',
+                                current.owner
+                                    ? LucideIcons.trash2
+                                    : LucideIcons.logOut,
+                                () => _leave(current),
+                                destructive: true),
+                          ],
+                          child: Semantics(
+                              button: true,
+                              label: 'Playlist options',
+                              child: const CatalogGlassAction(
+                                  CupertinoIcons.ellipsis,
+                                  'Playlist options',
+                                  null,
+                                  passive: true))),
+                  ]),
+            ),
           ],
           const SizedBox(height: 16),
           if (_error != null)
@@ -498,7 +475,14 @@ class _CollaborativePlaylistsState extends State<CollaborativePlaylists> {
           child: Text('This shared playlist is no longer available.'));
     }
     final songs = current?.playlist.songs;
-    return OrchidMusicSurface(
+    // Back leaves an open playlist first, then the page.
+    final nested = current != null && widget.detail == null;
+    return PopScope(
+        canPop: !nested,
+        onPopInvokedWithResult: (popped, _) {
+          if (!popped && nested && !_saving) setState(() => _selected = null);
+        },
+        child: OrchidMusicSurface(
         child: ListView.builder(
       key: ValueKey(_selected),
       padding: EdgeInsets.fromLTRB(
@@ -517,8 +501,16 @@ class _CollaborativePlaylistsState extends State<CollaborativePlaylists> {
         return GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: () => widget.play(songs, index - 1),
-          child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Container(
+              decoration: BoxDecoration(
+                  border: Border(
+                      bottom: BorderSide(
+                          width: .6,
+                          color: Theme.of(context)
+                              .colorScheme
+                              .foreground
+                              .withValues(alpha: .11)))),
+              padding: const EdgeInsets.symmetric(vertical: 7),
               child: Row(children: [
                 PlaylistThumbnail(song, size: 44, downloads: widget.downloads),
                 const SizedBox(width: 12),
@@ -527,8 +519,8 @@ class _CollaborativePlaylistsState extends State<CollaborativePlaylists> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                       Text(song.title,
-                              maxLines: 1, overflow: TextOverflow.ellipsis)
-                          .semiBold(),
+                              maxLines: 1, overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 16)),
                       const SizedBox(height: 2),
                       Text(song.artist,
                           maxLines: 1,
@@ -544,6 +536,6 @@ class _CollaborativePlaylistsState extends State<CollaborativePlaylists> {
               ])),
         );
       },
-    ));
+    )));
   }
 }

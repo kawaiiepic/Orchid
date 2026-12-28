@@ -1,6 +1,5 @@
 import 'dart:ui' show ImageFilter;
 
-import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
@@ -79,7 +78,7 @@ class BrowseGlass extends StatelessWidget {
   }
 }
 
-/// Album releases retain the full cover behind a glass caption.
+/// Editorial card: a small eyebrow, title and artist above large artwork.
 class BrowseSpotlight extends StatelessWidget {
   const BrowseSpotlight({
     super.key,
@@ -87,8 +86,10 @@ class BrowseSpotlight extends StatelessWidget {
     required this.subtitle,
     required this.cover,
     required this.onTap,
+    this.eyebrow = '',
   });
 
+  final String eyebrow;
   final String title;
   final String subtitle;
   final Widget cover;
@@ -103,68 +104,47 @@ class BrowseSpotlight extends StatelessWidget {
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: onTap,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(16),
-              child: LayoutBuilder(
-                builder: (context, box) =>
-                    Stack(fit: StackFit.expand, children: [
-                  OrchidHoverZoom(
-                      child: FittedBox(
-                          fit: BoxFit.cover,
-                          child: SizedBox.square(
-                              dimension: box.maxWidth, child: cover))),
-                  const DecoratedBox(
-                      decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              stops: [.48, 1],
-                              colors: [Color(0x00000000), Color(0x84000000)]))),
-                  Positioned(
-                    left: 10,
-                    right: 10,
-                    bottom: 10,
-                    child: BrowseGlass(
-                      overArt: true,
-                      radius: 14,
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(15, 10, 12, 10),
-                        child: Row(children: [
-                          Expanded(child: _label()),
-                          const SizedBox(width: 8),
-                          const Icon(CupertinoIcons.chevron_forward,
-                              size: 18, color: OrchidStyle.musicText),
-                        ]),
-                      ),
-                    ),
-                  ),
-                ]),
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(eyebrow.toUpperCase(),
+                    maxLines: 1,
+                    style: TextStyle(
+                        fontSize: 11.5,
+                        height: 1.3,
+                        fontWeight: FontWeight.w600,
+                        color: Theme.of(context).colorScheme.mutedForeground)),
+                Text(title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                        fontSize: 20, height: 1.25, letterSpacing: -.3)),
+                Text(subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                        fontSize: 20,
+                        height: 1.25,
+                        letterSpacing: -.3,
+                        color: Theme.of(context).colorScheme.mutedForeground)),
+                const SizedBox(height: 8),
+                Expanded(
+                    child: ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: LayoutBuilder(
+                      builder: (context, box) => OrchidHoverZoom(
+                          child: SizedBox(
+                              width: box.maxWidth,
+                              height: box.maxHeight,
+                              child: FittedBox(
+                                  fit: BoxFit.cover,
+                                  child: SizedBox.square(
+                                      dimension: box.maxWidth,
+                                      child: cover))))),
+                )),
+              ],
             ),
           ),
         ),
-      );
-
-  Widget _label() => Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                  fontSize: 19,
-                  letterSpacing: -.52,
-                  height: 1.06,
-                  fontWeight: FontWeight.w700,
-                  color: OrchidStyle.musicText,
-                  shadows: [Shadow(color: Color(0x66000000), blurRadius: 8)])),
-          const SizedBox(height: 5),
-          Text(subtitle,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                  fontSize: 15, height: 1.15, color: Color(0xEFFFFFFF))),
-        ],
       );
 }
