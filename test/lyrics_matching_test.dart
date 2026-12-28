@@ -12,9 +12,9 @@ import 'package:orchid/services/player_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 TrackResult song({String title = 'Get Lucky', String artist = 'Daft Punk',
-        int? duration = 369, String? spotify}) =>
-    TrackResult(id: title, title: title, artist: artist, duration: duration,
-        spotifyTrackId: spotify, sourceId: 'test', sourceName: 'Test');
+        int? duration = 369, String? spotify, String? id, String source = 'test'}) =>
+    TrackResult(id: id ?? title, title: title, artist: artist, duration: duration,
+        spotifyTrackId: spotify, sourceId: source, sourceName: 'Test');
 
 Map<String, Object?> row(num? duration, String text,
         {String title = 'Get Lucky', String artist = 'Daft Punk',
@@ -31,7 +31,8 @@ http.Response reply(Object body, [int status = 200]) =>
 /// LRCLIB as it behaves: with a duration it only answers within 2 seconds,
 /// without one it returns whichever version it likes (here, the first).
 MockClient provider(List<Map<String, Object?>> rows,
-        {List<Map<String, Object?>> spotify = const [],
+        {List<Map<String, Object?>> spicy = const [],
+        Set<String> missing = const {},
         List<Uri>? requests}) =>
     MockClient((request) async {
       final url = request.url;
@@ -47,10 +48,11 @@ MockClient provider(List<Map<String, Object?>> rows,
         return reply({}, 404);
       }
       if (url.path == '/api/search') return reply(rows);
-      if (url.host == 'accounts.spotify.com') return reply({'access_token': 'x'});
-      if (url.host == 'api.spotify.com') {
-        return reply({'tracks': {'items': spotify}});
+      expect(url.host, isNot(contains('spotify')));
+      if (url.path == '/v1/tracks/search') {
+        return reply({'Body': {'results': spicy}});
       }
+      if (missing.contains(url.pathSegments.last)) return reply({}, 404);
       if (url.host == 'api.spicylyrics.org') {
         return reply({'Body': {'Type': 'Line', 'Content': [
           {'Text': url.pathSegments.last, 'StartTime': 1, 'EndTime': 2},
@@ -59,10 +61,10 @@ MockClient provider(List<Map<String, Object?>> rows,
       return reply({}, 404);
     });
 
-Map<String, Object?> hit(String id, int seconds,
-        {String title = 'Get Lucky', String artist = 'Daft Punk'}) =>
-    {'id': id.padRight(22, '0'), 'name': title, 'duration_ms': seconds * 1000,
-      'artists': [{'name': artist}]};
+Map<String, Object?> hit(String id, num seconds,
+        {String title = 'Get Lucky', String tier = 'exact'}) =>
+    {'id': id, 'ids': {'apple_music': '$id-apple'}, 'title': title,
+      'artists': ['Daft Punk'], 'duration': seconds, 'tier': tier};
 
 class _Player extends OrchidAudioPlayer {
   final lengths = StreamController<Duration?>.broadcast();
@@ -149,22 +151,42 @@ void main() {
     expect(await guest.fetchFor(song(title: 'Get Lucky (Live)')), isNull);
   });
 
-  test('karaoke timing comes only from the same recording on Spotify', () async {
-    final service = LyricsService(client: provider([], spotify: [
-      hit('cover', 369, artist: 'Someone Else'),
-      hit('edit', 248),
-      hit('album', 368),
+  test('karaoke search accepts only the same recording', () async {
+    final service = LyricsService(client: provider([], spicy: [
+      hit('cover', 369, tier: 'other_artist'),
+      hit('drumless', 369, title: 'Get Lucky (Drumless Edition)', tier: 'version'),
+      hit('edit', 247.6, title: 'Get Lucky (Radio Edit) [feat. X]', tier: 'version'),
+      hit('album', 369.6),
     ]));
-    expect((await service.fetchFor(song()))?.displayText, startsWith('album'));
+    expect((await service.fetchFor(song()))?.displayText, 'album');
+    expect((await service.fetchFor(song(), audioSeconds: 248))?.displayText,
+        'edit');
     expect(await service.fetchFor(song(duration: 300)), isNull);
+  });
+
+  test('an Apple Music ID finds karaoke lyrics without a search', () async {
+    final requests = <Uri>[];
+    final service = LyricsService(client: provider([], requests: requests));
+    final track = song(id: '617154366', source: 'apple-music');
+    expect((await service.fetchFor(track))?.displayText, '617154366');
+    expect(requests.where((u) => u.path.endsWith('/tracks/search')), isEmpty);
+    // Digits from any other source are not an Apple Music ID.
+    expect(await service.fetchFor(song(id: '617154366')), isNull);
+  });
+
+  test('a release without lyrics falls back to another release', () async {
+    final service = LyricsService(client: provider([],
+        missing: {'1'}, spicy: [hit('other', 369)]));
+    expect((await service.fetchFor(song(id: '1', source: 'itunes')))
+        ?.displayText, 'other');
   });
 
   test('a supplied Spotify ID is not trusted for audio of another length',
       () async {
+    const id = '69kOkLUCkxIZYexIgSG8rq';
     final service = LyricsService(client: provider([row(248, 'Radio edit')]));
-    final track = song(spotify: 'given');
-    expect((await service.fetchFor(track, audioSeconds: 369))?.displayText,
-        'given');
+    final track = song(spotify: id);
+    expect((await service.fetchFor(track, audioSeconds: 369))?.displayText, id);
     expect((await service.fetchFor(track, audioSeconds: 248))?.displayText,
         'Radio edit');
   });

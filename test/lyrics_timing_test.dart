@@ -26,7 +26,7 @@ const track = TrackResult(
     artist: 'Artist',
     sourceId: 'orchid-download',
     sourceName: 'Downloads',
-    spotifyTrackId: 't',
+    spotifyTrackId: '69kOkLUCkxIZYexIgSG8rq',
     artworkUrl: 'https://example.invalid/art.png');
 
 class _LocalCover extends Downloads {

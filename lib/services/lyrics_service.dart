@@ -5,7 +5,6 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../models/addon.dart';
-import './spotify_service.dart';
 
 class LyricsContributor {
   final String id;
@@ -260,9 +259,6 @@ class LyricsService {
 
   LyricsService({http.Client? client}) : _client = client ?? http.Client();
 
-  // Kept between lookups so its access token is reused.
-  late final _spotify = SpotifyService(client: _client);
-
   /// Catalog length in seconds. Spotify-backed results carry milliseconds.
   static int? trackSeconds(TrackResult track) {
     final value = track.duration;
@@ -309,22 +305,39 @@ class LyricsService {
 
   Future<LyricsResult?> _fetchSpicy(TrackResult track, int? seconds) async {
     try {
-      final direct = track.spotifyTrackId;
-      if (direct != null && direct.isNotEmpty &&
-          (seconds == null || trackSeconds(track) == null ||
-              sameLength(track, seconds))) {
-        return await _fetchBySpotifyTrackId(direct);
+      // An ID names one recording, so it is only right for audio of its length.
+      final known = seconds == null || trackSeconds(track) == null ||
+              sameLength(track, seconds)
+          ? _spicyId(track) : null;
+      if (known != null) {
+        final result = await _fetchSpicyById(known);
+        if (result?.hasAny == true) return result;
       }
-      // iTunes does not normally provide Spotify IDs. Prefer a direct
-      // Spotify search without the extra iTunes network round trip.
-      final id = await _resolveViaSpotifySearch(track, seconds);
-      if (id == null) return null;
-      return await _fetchBySpotifyTrackId(id);
+      final found = await _searchSpicy(track, seconds, except: known);
+      return found == null ? null : await _fetchSpicyById(found);
     } catch (e) {
       debugPrint('[Orchid] Spicy Lyrics lookup error: $e');
       return null;
     }
   }
+
+  /// Spicy Lyrics accepts Spotify and Apple Music track IDs and ISRCs.
+  static String? _spicyId(TrackResult track) {
+    final spotify = track.spotifyTrackId ?? '';
+    if (RegExp(r'^[A-Za-z0-9]{22}$').hasMatch(spotify)) return spotify;
+    if ((track.sourceId == 'itunes' || track.sourceId == 'apple-music') &&
+        RegExp(r'^\d+$').hasMatch(track.id)) {
+      return track.id;
+    }
+    final isrc = (track.isrc ?? '').replaceAll('-', '').toUpperCase();
+    return RegExp(r'^[A-Z0-9]{12}$').hasMatch(isrc) ? isrc : null;
+  }
+
+  static const _spicyHeaders = <String, String>{
+    'User-Agent': 'Orchid/0.1 (Flutter music player)',
+    'Authorization': 'Bearer $apiKey',
+    'Accept': 'application/json',
+  };
 
   static const _lrclibHeaders = <String, String>{
     'User-Agent': 'Orchid/0.1 (https://github.com/kawaiiepic/Orchid)',
@@ -537,56 +550,56 @@ class LyricsService {
     return lines;
   }
 
-  /// The Spotify ID of this recording, or null when no result is clearly it.
-  /// Search also returns covers, live takes and edits, often listed first.
-  Future<String?> _resolveViaSpotifySearch(TrackResult track, int? seconds) async {
-    try {
-      final title = _normalizeTitle(track.title);
-      final artists = _artistNames(track.artist);
-      final results = await _spotify.searchTracksOnly(
-          '${track.artist} ${_coreTitle(track.title)}', limit: 10);
-      String? best;
-      int? bestGap;
-      for (final item in results) {
-        if (item is! Map || _normalizeTitle('${item['name']}') != title) continue;
-        final credited = item['artists'];
-        if (credited is! List ||
-            !credited.whereType<Map>().any(
-                (a) => artists.contains(_normalizeLyricName('${a['name']}')))) {
-          continue;
-        }
-        final id = _spotify.extractTrackId(item);
-        if (id == null) continue;
-        if (seconds == null) return id;
-        final length = item['duration_ms'];
-        if (length is! num) continue;
-        final gap = (length - seconds * 1000).abs().round();
-        if (gap <= _sameCut * 1000 && (bestGap == null || gap < bestGap)) {
-          best = id;
-          bestGap = gap;
-        }
+  /// The ID of this recording, or null when no result is clearly it. Covers,
+  /// live takes and edits are listed too, and their timing would not fit.
+  Future<String?> _searchSpicy(TrackResult track, int? seconds,
+      {String? except}) async {
+    final res = await _client.get(
+        Uri.https('api.spicylyrics.org', '/v1/tracks/search', {
+          'title': track.title,
+          'artist': track.artist,
+          if (track.album?.isNotEmpty == true) 'album': track.album!,
+          if (seconds != null) 'duration': '$seconds',
+        }), headers: _spicyHeaders).timeout(const Duration(seconds: 5));
+    if (res.statusCode != 200) return null;
+    final data = jsonDecode(utf8.decode(res.bodyBytes));
+    final body = data is Map ? data['Body'] : null;
+    final results = body is Map ? body['results'] : null;
+    if (results is! List) return null;
+    final title = _editTitle(track.title);
+    for (final item in results.whereType<Map>()) {
+      final id = item['id'];
+      final ids = item['ids'];
+      if (id is! String || id.isEmpty || id == except ||
+          (except != null && ids is Map && ids.containsValue(except))) {
+        continue;
       }
-      return best;
-    } catch (e) {
-      debugPrint('[Orchid] lyrics: Spotify search error: $e');
-      return null;
+      final length = item['duration'];
+      if (seconds != null &&
+          (length is! num || (length - seconds).abs() > _sameCut)) {
+        continue;
+      }
+      // Sources often leave "Radio Edit" out of a title. With the right
+      // length, such an edit is the recording that is playing.
+      if (item['tier'] == 'exact' ||
+          (seconds != null && item['tier'] == 'version' &&
+              _editTitle('${item['title']}') == title)) {
+        return id;
+      }
     }
+    return null;
   }
 
-  Future<LyricsResult?> _fetchBySpotifyTrackId(String trackId) async {
-    try {
-      final uri = Uri.parse('https://api.spicylyrics.org/v1/lyrics/$trackId');
-      final res = await _client.get(
-        uri,
-        headers: {
-          'User-Agent': 'Orchid/0.1 (Flutter music player)',
-          'Authorization': 'Bearer $apiKey',
-          'Accept': 'application/json',
-        },
-      ).timeout(const Duration(seconds: 30));
+  static String _editTitle(String value) => _normalizeTitle(value).replaceAll(
+      RegExp(r' (?:radio edit|edit|(?:single|album|original) version)$'), '');
 
+  Future<LyricsResult?> _fetchSpicyById(String id) async {
+    try {
+      final res = await _client.get(
+          Uri.https('api.spicylyrics.org', '/v1/lyrics/$id'),
+          headers: _spicyHeaders).timeout(const Duration(seconds: 30));
       if (res.statusCode != 200) return null;
-      final data = jsonDecode(res.body) as Map<String, dynamic>;
+      final data = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
       if (!data.containsKey('Body')) return null;
       final bodyData = data['Body'] as Map<String, dynamic>;
       if (bodyData.containsKey('error')) return null;
