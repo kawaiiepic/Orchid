@@ -456,6 +456,7 @@ class _ShellScreenState extends State<ShellScreen> with WidgetsBindingObserver{
       openExplore:()=>_selectTab(1),
       section:desktop ? _librarySection : null,
       sectionRequest:_libraryRequest,
+      onSectionChanged:_selectLibrarySection,
       openProfile:_openProfile,
      ) else const SizedBox.shrink(),
      if(_initializedTabs.contains(3)) DiscoverScreen(
@@ -610,7 +611,7 @@ class _ShellScreenState extends State<ShellScreen> with WidgetsBindingObserver{
             child:Center(
               heightFactor:1,
               child:ConstrainedBox(
-                constraints:const BoxConstraints(maxWidth:700),
+                constraints:const BoxConstraints(maxWidth:860),
                 child:DesktopPlayerBar(player:_player,library:_library,addons:_addons),
               ),
             ),

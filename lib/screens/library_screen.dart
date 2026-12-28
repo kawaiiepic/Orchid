@@ -53,6 +53,7 @@ class LibraryScreen extends StatefulWidget {
   /// click, so choosing the open section again leaves its detail page.
   final String? section;
   final int sectionRequest;
+  final ValueChanged<String>? onSectionChanged;
   const LibraryScreen({
     super.key,
     required this.header,
@@ -71,6 +72,7 @@ class LibraryScreen extends StatefulWidget {
     this.onPlaylistSelected,
     this.section,
     this.sectionRequest = 0,
+    this.onSectionChanged,
   });
   @override
   State<LibraryScreen> createState() => _LibraryScreenState();
@@ -980,13 +982,22 @@ class _LibraryScreenState extends State<LibraryScreen> {
           ),
         ),
       ),
-      if (!_compact && widget.section == null) ...[
+      if (!_compact) ...[
         const SizedBox(height: 14),
         Wrap(spacing: 8, runSpacing: 8, children: [
-          for (final view in const ['Songs', 'Albums', 'Artists', 'Downloaded'])
+          for (final view in [
+            if (widget.section != null) 'Recently Added',
+            'Songs', 'Albums', 'Artists', 'Downloaded'])
             OrchidAdaptiveControls.button(
               prominent: _view == view,
-              onPressed: () => setState(() => _view = view),
+              onPressed: () {
+                // Keep the sidebar selection in step when it owns the section.
+                if (widget.section != null && widget.onSectionChanged != null) {
+                  widget.onSectionChanged!(view);
+                } else {
+                  setState(() => _view = view);
+                }
+              },
               child: Text(view),
             ),
         ]),

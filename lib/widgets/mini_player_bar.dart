@@ -427,7 +427,8 @@ class DesktopPlayerBar extends StatelessWidget {
                           ? () => showAudioConnectSheet(context, player)
                           : null,
                       'Audio output', size: 17),
-                  _VolumeControl(player: player),
+                  _VolumeControl(player: player,
+                      expanded: constraints.maxWidth >= 640),
                 ]),
               ),
             ),
@@ -474,8 +475,8 @@ Widget _control(
 )));
 });
 
-/// Artwork, track text and a hairline seek bar. Hovering reveals the times.
-class _NowPlaying extends StatefulWidget {
+/// Artwork, track text, times and a hairline seek bar.
+class _NowPlaying extends StatelessWidget {
   const _NowPlaying({
     required this.player,
     required this.library,
@@ -491,21 +492,10 @@ class _NowPlaying extends StatefulWidget {
   final VoidCallback onOpen;
 
   @override
-  State<_NowPlaying> createState() => _NowPlayingState();
-}
-
-class _NowPlayingState extends State<_NowPlaying> {
-  bool _hovered = false;
-
-  @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final player = widget.player;
-    final track = widget.track;
-    return MouseRegion(
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: StreamBuilder<Duration>(
+    final quality = player.resolving ? null : player.qualityLabel;
+    return StreamBuilder<Duration>(
         stream: player.player.positionStream,
         initialData: player.player.position,
         builder: (context, snapshot) {
@@ -525,7 +515,7 @@ class _NowPlayingState extends State<_NowPlaying> {
                     cursor: SystemMouseCursors.click,
                     child: GestureDetector(
                       behavior: HitTestBehavior.opaque,
-                      onTap: widget.onOpen,
+                      onTap: onOpen,
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(5),
                         child: SizedBox.square(dimension: 38,
@@ -543,7 +533,7 @@ class _NowPlayingState extends State<_NowPlaying> {
                     children: [
                       GestureDetector(
                         behavior: HitTestBehavior.opaque,
-                        onTap: widget.onOpen,
+                        onTap: onOpen,
                         child: Text(track.title,
                             maxLines: 1, overflow: TextOverflow.ellipsis,
                             style: TextStyle(color: scheme.foreground,
@@ -556,8 +546,13 @@ class _NowPlayingState extends State<_NowPlaying> {
                           onTap: () => openArtistPage(context,
                               artist: track.artist, player: player,
                               addonService: player.addonService,
-                              addons: widget.addons, library: widget.library),
-                          child: Text(track.artist,
+                              addons: addons, library: library),
+                          child: Text.rich(
+                              TextSpan(text: track.artist, children: [
+                                if (quality?.isNotEmpty == true)
+                                  TextSpan(text: '  ·  $quality',
+                                      style: const TextStyle(fontSize: 11)),
+                              ]),
                               maxLines: 1, overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                   color: scheme.mutedForeground,
@@ -567,7 +562,7 @@ class _NowPlayingState extends State<_NowPlaying> {
                     ],
                   ),
                 ),
-                if (_hovered && total > 0)
+                if (total > 0)
                   Padding(
                     padding: const EdgeInsets.only(left: 6),
                     child: Text(
@@ -577,16 +572,16 @@ class _NowPlayingState extends State<_NowPlaying> {
                   ),
                 DownloadStatus.track(player.addonService.downloads, track),
                 ListenableBuilder(
-                  listenable: widget.library,
+                  listenable: library,
                   builder: (context, _) {
                     final saved = SavedSong(track.title, track.artist,
                         album: track.album, artwork: track.artworkUrl,
                         duration: track.duration);
-                    final liked = widget.library.isFavorite(saved);
+                    final liked = library.isFavorite(saved);
                     return _control(
                         liked ? ios.CupertinoIcons.star_fill
                             : ios.CupertinoIcons.star,
-                        () => widget.library.toggleFavorite(saved),
+                        () => library.toggleFavorite(saved),
                         liked ? 'Remove favorite' : 'Favorite',
                         color: liked ? scheme.primary : scheme.mutedForeground,
                         size: 15);
@@ -606,15 +601,15 @@ class _NowPlayingState extends State<_NowPlaying> {
             ),
           ]);
         },
-      ),
     );
   }
 }
 
-/// Speaker button that opens into a slider on hover or click.
+/// Volume slider, folded behind its speaker button when space is short.
 class _VolumeControl extends StatefulWidget {
-  const _VolumeControl({required this.player});
+  const _VolumeControl({required this.player, required this.expanded});
   final PlayerService player;
+  final bool expanded;
 
   @override
   State<_VolumeControl> createState() => _VolumeControlState();
@@ -635,7 +630,7 @@ class _VolumeControlState extends State<_VolumeControl> {
               ? Duration.zero : const Duration(milliseconds: 180),
           curve: Curves.easeOutCubic,
           alignment: Alignment.centerRight,
-          child: _open
+          child: _open || widget.expanded
               ? Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 6),
                   child: _ThinPlayerSlider(width: 76, value: volume,

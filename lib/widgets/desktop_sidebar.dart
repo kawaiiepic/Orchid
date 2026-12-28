@@ -112,6 +112,15 @@ class DesktopSidebar extends StatelessWidget {
                             tinted: false,
                             selected: selectedTab == 4 &&
                                 selectedPlaylistId == playlist.id),
+                      if (library.visiblePlaylists.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 20, vertical: 8),
+                          child: Text('Your playlists will appear here',
+                              style: TextStyle(
+                                  fontSize: 12,
+                                  color: scheme.mutedForeground)),
+                        ),
                     ]),
                   ),
                 ],
@@ -156,6 +165,8 @@ class DesktopSidebar extends StatelessWidget {
                               style: TextStyle(
                                   fontSize: 14, color: scheme.foreground)),
                         ),
+                        Icon(CupertinoIcons.gear,
+                            size: 19, color: scheme.mutedForeground),
                       ]),
                     ),
                   ),

@@ -62,6 +62,10 @@ void main() {
                 openExplore: () {},
                 section: section,
                 sectionRequest: request,
+                onSectionChanged: (value) => setState(() {
+                  section = value;
+                  request++;
+                }),
               ),
             ),
           ]),
@@ -86,7 +90,16 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('1 saved albums'), findsOneWidget);
 
-    await t.tap(find.text('Recently Added'));
+    // The buttons above the library stay in step with the sidebar.
+    await t.tap(find.descendant(
+        of: find.byType(LibraryScreen), matching: find.text('Songs')));
+    await t.pumpAndSettle();
+    expect(section, 'Songs');
+    expect(find.text('1 saved songs'), findsOneWidget);
+
+    await t.tap(find.descendant(
+        of: find.byType(DesktopSidebar),
+        matching: find.text('Recently Added')));
     await t.pumpAndSettle();
     expect(find.text('Tides'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
