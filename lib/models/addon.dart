@@ -173,6 +173,8 @@ class StreamInfo {
   final String? codec;
   final int? bitDepth;
   final int? sampleRate;
+  /// The YouTube video this audio belongs to, when the add-on names one.
+  final String? videoId;
 
   const StreamInfo({
     required this.url,
@@ -182,9 +184,11 @@ class StreamInfo {
     this.codec,
     this.bitDepth,
     this.sampleRate,
+    this.videoId,
   });
 
-  factory StreamInfo.fromJson(Map<String, dynamic> json, {String? via}) {
+  factory StreamInfo.fromJson(Map<String, dynamic> json,
+      {String? via, String? videoId}) {
     return StreamInfo(
       url: json['url'] as String,
       format: json['format'] as String?,
@@ -193,6 +197,7 @@ class StreamInfo {
       codec: json['codec'] is String ? json['codec'] as String : null,
       bitDepth: _wholeNumber(json['bitDepth'] ?? json['bit_depth'], 1, 64),
       sampleRate: _wholeNumber(json['sampleRate'] ?? json['sample_rate'], 1000, 768000),
+      videoId: json['videoId'] is String ? json['videoId'] as String : videoId,
     );
   }
 

@@ -361,7 +361,7 @@ class AddonService {
         track.addonBaseUrl!.isNotEmpty) {
       _log('step1: direct stream from ${track.sourceName}');
       try {
-        return await _streamFromAddon(track.addonBaseUrl!, track.id);
+        return await _streamFromAddon(track.addonBaseUrl!, track.id, track.videoId);
       } catch (e) {
         failure = PlaybackFailure.source(track.sourceName, e);
         _log('step1 FAILED: $failure');
@@ -386,7 +386,7 @@ class AddonService {
           continue;
         }
         _log('step2 ${addon.manifest.name}: matched track → stream');
-        return await _streamFromAddon(addon.baseUrl, matched);
+        return await _streamFromAddon(addon.baseUrl, matched.$1, matched.$2);
       } catch (e) {
         final cause = PlaybackFailure.source(addon.manifest.name, e);
         failure ??= cause;
@@ -493,7 +493,8 @@ class AddonService {
     throw StateError('Source request retry exhausted');
   }
 
-  Future<String?> _matchOnAddon(
+  /// The add-on's ID for the best match, and its YouTube video if it has one.
+  Future<(String, String?)?> _matchOnAddon(
     InstalledAddon addon,
     TrackResult target,
     String query,
@@ -510,6 +511,7 @@ class AddonService {
     _log('  candidates=${tracks.length}');
 
     String? bestId;
+    String? bestVideo;
     var bestScore = -1;
     String? bestLabel;
     for (final m in tracks) {
@@ -518,11 +520,12 @@ class AddonService {
       if (score > bestScore) {
         bestScore = score;
         bestId = '${m['id']}';
+        bestVideo = m['videoId'] is String ? m['videoId'] as String : null;
         bestLabel = label;
       }
     }
     _log('  best score=$bestScore id=$bestId ($bestLabel) need>=2');
-    if (bestScore >= 2 && bestId != null) return bestId;
+    if (bestScore >= 2 && bestId != null) return (bestId, bestVideo);
     return null;
   }
 
@@ -561,19 +564,19 @@ class AddonService {
 
   // A tap can race next-track prefetch. Share the in-flight request only;
   // signed stream URLs may expire or be single-use.
-  Future<StreamInfo> _streamFromAddon(String baseUrl, String id) {
+  Future<StreamInfo> _streamFromAddon(String baseUrl, String id, String? videoId) {
     final key = (baseUrl, id);
     final epoch = _searchEpoch;
     return _pendingStreams.putIfAbsent(key, () async {
       try {
-        return await _fetchStream(baseUrl, id);
+        return await _fetchStream(baseUrl, id, videoId);
       } finally {
         if (epoch == _searchEpoch) _pendingStreams.remove(key);
       }
     });
   }
 
-  Future<StreamInfo> _fetchStream(String baseUrl, String id) async {
+  Future<StreamInfo> _fetchStream(String baseUrl, String id, String? videoId) async {
     final uri = Uri.parse('$baseUrl/stream/${Uri.encodeComponent(id)}');
     final res = await _getWithRetry(uri);
     _log('  stream HTTP ${res.statusCode}');
@@ -585,6 +588,6 @@ class AddonService {
     if (url is! String || url.trim().isEmpty) {
       throw const PlaybackFailure('The add-on didn’t provide a playable audio link. Try another source.');
     }
-    return StreamInfo.fromJson(body, via: baseUrl);
+    return StreamInfo.fromJson(body, via: baseUrl, videoId: videoId);
   }
 }

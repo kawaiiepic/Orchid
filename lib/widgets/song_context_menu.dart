@@ -7,6 +7,7 @@ import 'content_drawer.dart';
 import '../models/addon.dart';
 import '../services/addon_service.dart';
 import '../screens/song_detail_screen.dart';
+import '../screens/youtube_screen.dart';
 import '../screens/music_detail_pages.dart';
 import '../services/music_catalog_service.dart';
 import 'apple_cover.dart';
@@ -323,6 +324,11 @@ class _SongActionPanelState extends State<_SongActionPanel> {
     Overlay.of(context).insert(_playlistSubmenu!);
   }
 
+  void _watch() {
+    openYouTube(context, widget.player, widget.track);
+    widget.dismiss();
+  }
+
   Widget _action(String label, IconData icon, VoidCallback callback) {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -601,6 +607,7 @@ class _SongActionPanelState extends State<_SongActionPanel> {
             _actionGroup([
             _mobileRow('View Song & Lyrics', LucideIcons.music2,
               _openSongDetails, trailing: true),
+            _mobileRow('Watch on YouTube', LucideIcons.youtube, _watch),
             _mobileRow('Find Playback Sources', LucideIcons.search,
               _openSongDetails, trailing: true),
             ]),
@@ -713,6 +720,7 @@ class _SongActionPanelState extends State<_SongActionPanel> {
             widget.dismiss();
           }),
           _downloadAction(),
+          _action('Watch on YouTube', LucideIcons.youtube, _watch),
           _action('Share Song', LucideIcons.share, () {
             final track = widget.track;
             widget.dismiss();

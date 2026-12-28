@@ -10,6 +10,7 @@ import 'addon_service.dart';
 import 'lyrics_appearance.dart';
 import 'lyrics_service.dart';
 import 'playback_failure.dart';
+import 'youtube_link.dart';
 import 'stream_quality.dart';
 import 'spatial_audio.dart';
 import 'flac_playback_source.dart';
@@ -603,7 +604,21 @@ class PlayerService extends ChangeNotifier {
     _verifiedFlac = stream == null ? null : _activeSource?.info;
   }
 
+  /// The YouTube video that [track] is playing from, if it is.
+  String? videoIdFor(TrackResult track) =>
+      current?.id == track.id && current?.sourceId == track.sourceId
+          ? _activeStream?.videoId : null;
+
   String _sourceName(String? via, StreamInfo stream, TrackResult track) {
+    final name = _providerName(via, stream, track);
+    // An add-on can fetch from YouTube under a name of its own.
+    final host = Uri.tryParse(stream.url)?.host.toLowerCase() ?? '';
+    return YouTubeLink.isYouTubeHost(host) &&
+            !name.toLowerCase().contains('youtube')
+        ? 'YouTube · $name' : name;
+  }
+
+  String _providerName(String? via, StreamInfo stream, TrackResult track) {
     final raw = (via ?? '').trim();
     if (raw.isEmpty) return track.sourceName.isNotEmpty ? track.sourceName : 'Stream';
     for (final addon in _addons) {

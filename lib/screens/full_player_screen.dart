@@ -1,4 +1,8 @@
+import 'dart:async';
+
 import '../widgets/player_glass.dart';
+import '../widgets/playback_source.dart';
+import 'youtube_screen.dart';
 import '../widgets/download_status.dart';
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
@@ -448,7 +452,7 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
                                             style: TextStyle(
                                                 color: secondary,
                                                 fontSize: _showingPanel ? 14 : compact ? 16 : 18)),
-                                        if (!_showingPanel) _streamQuality(),
+                                        if (!_showingPanel) PlaybackSource(widget.player),
                                       ],
                                     )),
                                     if(track!=null) DownloadStatus.track(widget.player.addonService.downloads,track),
@@ -662,6 +666,11 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
     );
   }
 
+  void _watch() {
+    final track = widget.player.current;
+    if (track != null) unawaited(openYouTube(context, widget.player, track));
+  }
+
   Widget _playerActions() => Row(children: [
     _playerAction(CupertinoIcons.quote_bubble, 'Lyrics', () => setState(() {
       _mobileLyrics = !_mobileLyrics;
@@ -670,6 +679,7 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
     // Audio Output also contains Listen Together and its session controls.
     _playerAction(LucideIcons.airplay, 'Audio Output',
         () => showAudioConnectSheet(context, widget.player)),
+    _playerAction(LucideIcons.youtube, 'Watch on YouTube', _watch),
     _playerAction(CupertinoIcons.list_bullet, 'Queue', () => setState(() {
       _mobileQueue = !_mobileQueue;
       _mobileLyrics = false;
@@ -848,17 +858,6 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
     );
   }
 
-  Widget _streamQuality() {
-    final label = widget.player.qualityLabel;
-    if (label == null) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.only(top: 4),
-      child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis)
-          .xSmall()
-          .muted(),
-    );
-  }
-
   Widget _playbackFailure() {
     final failure = widget.player.error;
     if (failure == null) return const SizedBox.shrink();
@@ -905,7 +904,7 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(color: Color(0xCCFFFFFF), fontSize: 16)),
-                  _streamQuality(),
+                  PlaybackSource(widget.player),
                 ])),
             if(track!=null) DownloadStatus.track(widget.player.addonService.downloads,track),
             if (track != null && widget.library != null)
@@ -996,6 +995,8 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
             _desktopButton(CupertinoIcons.quote_bubble, 'Lyrics',
                 () => setState(() => _desktopLyrics = !_desktopLyrics),
                 selected: _desktopLyrics),
+            _desktopButton(LucideIcons.youtube, 'Watch on YouTube',
+                widget.player.current == null ? null : _watch),
             _desktopButton(LucideIcons.airplay, 'Audio output',
                 () => showAudioConnectSheet(context, widget.player)),
             _desktopButton(

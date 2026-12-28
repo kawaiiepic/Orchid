@@ -1,3 +1,4 @@
+import 'playback_source.dart';
 import 'player_glass.dart';
 import 'download_status.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
@@ -494,7 +495,7 @@ class _NowPlaying extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final quality = player.resolving ? null : player.qualityLabel;
+    final quality = player.resolving ? null : PlaybackSource.label(player);
     return StreamBuilder<Duration>(
         stream: player.player.progressStream,
         initialData: player.player.position,
