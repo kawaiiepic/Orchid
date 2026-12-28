@@ -27,6 +27,13 @@ class SavedSong {
   );
 }
 
+class PlaylistImport {
+  final String name;
+  final String creator;
+  final List<SavedSong> songs;
+  const PlaylistImport(this.name, this.songs, {required this.creator});
+}
+
 class PlaylistFolder {
   final String id;
   String name;

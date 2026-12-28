@@ -11,13 +11,6 @@ import 'music_library.dart';
 /// - Authenticates with Spotify's client credentials
 /// - Searches for tracks by title+artist
 /// - Returns Spotify track ID (22 base62 chars) for lyrics lookup
-class SpotifyPlaylistImport {
-  final String name;
-  final String creator;
-  final List<SavedSong> songs;
-  const SpotifyPlaylistImport(this.name, this.songs, {this.creator = 'Spotify'});
-}
-
 class SpotifyService {
   final http.Client _client;
 
@@ -78,7 +71,7 @@ class SpotifyService {
   }
 
   /// Import playlist metadata from a Spotify link.
-  Future<SpotifyPlaylistImport> importPublicPlaylist(String link) async {
+  Future<PlaylistImport> importPublicPlaylist(String link) async {
     final parsed = Uri.tryParse(link.trim());
     if (parsed == null ||
         !(parsed.host == 'open.spotify.com' ||
@@ -150,7 +143,7 @@ class SpotifyService {
     final creator = owner is Map
         ? (owner['display_name'] ?? owner['id'] ?? 'Spotify').toString()
         : 'Spotify';
-    return SpotifyPlaylistImport(name, songs, creator: creator);
+    return PlaylistImport(name, songs, creator: creator);
   }
 
   /// Search for tracks on Spotify

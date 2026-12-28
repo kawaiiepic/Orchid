@@ -5,6 +5,7 @@ import '../widgets/download_status.dart';
 import 'dart:async';
 import 'package:flutter/widgets.dart' as fw;
 import '../services/spotify_service.dart';
+import '../services/youtube_playlist.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 import '../widgets/orchid_hover_zoom.dart';
 import '../widgets/orchid_adaptive_controls.dart';
@@ -409,7 +410,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
   String _playlistSize = 'M';
   String? _playlistFolderId;
   bool _reorderingPlaylists = false;
-  bool _importingPlaylist = false;
+  String? _importingPlaylist;
   OverlayEntry? _mobilePlaylistAddMenu;
 
   void _closeMobilePlaylistAddMenu() {
@@ -427,9 +428,12 @@ class _LibraryScreenState extends State<LibraryScreen> {
     final actions = <OrchidHoverAction>[
       OrchidHoverAction('New playlist', LucideIcons.listMusic, _newPlaylist),
       OrchidHoverAction('New folder', LucideIcons.folderPlus, _newFolder),
-      if (!_importingPlaylist)
+      if (_importingPlaylist == null) ...[
         OrchidHoverAction('Import Spotify playlist',
           LucideIcons.download, _spotifyImport),
+        OrchidHoverAction('Import YouTube playlist',
+          LucideIcons.listVideo, _youtubeImport),
+      ],
     ];
     _mobilePlaylistAddMenu = OverlayEntry(builder: (context) => Stack(
       children: [
@@ -438,7 +442,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
           onTap: _closeMobilePlaylistAddMenu,
         )),
         Positioned(
-          top: top.clamp(8.0, screen.height - 174.0).toDouble(),
+          top: top.clamp(8.0, screen.height - 218.0).toDouble(),
           right: right,
           width: menuWidth,
           child: OrchidGlassPanel(
@@ -653,22 +657,31 @@ class _LibraryScreenState extends State<LibraryScreen> {
     }
   }
 
-  Future<void> _spotifyImport() async {
-    final link = await _askName('Import Spotify playlist',
-      hint: 'https://open.spotify.com/playlist/...');
-    if (link == null || !mounted) return;
-    setState(() => _importingPlaylist = true);
+  Future<void> _spotifyImport() => _importPlaylist('Spotify',
+    'https://open.spotify.com/playlist/...',
+    (link) => SpotifyService().importPublicPlaylist(link));
+
+  Future<void> _youtubeImport() => _importPlaylist('YouTube',
+    'https://www.youtube.com/playlist?list=...',
+    YouTubePlaylistService().importPublicPlaylist);
+
+  Future<void> _importPlaylist(String source, String hint,
+      Future<PlaylistImport> Function(String) load) async {
+    final folderId = _playlistFolderId;
+    final link = await _askName('Import $source playlist', hint: hint);
+    if (link == null || !mounted || _importingPlaylist != null) return;
+    setState(() => _importingPlaylist = source);
     try {
-      final imported = await SpotifyService().importPublicPlaylist(link);
+      final imported = await load(link);
       if (!mounted) return;
       await widget.library.importPlaylist(
         imported.name, imported.songs,
-        creator: imported.creator, folderId: _playlistFolderId);
+        creator: imported.creator, folderId: folderId);
     } catch (error) {
       if (!mounted) return;
-      await _showPlaylistError(error);
+      await _showPlaylistError(error, title: '$source import unavailable');
     } finally {
-      if (mounted) setState(() => _importingPlaylist = false);
+      if (mounted) setState(() => _importingPlaylist = null);
     }
   }
 
@@ -1739,8 +1752,12 @@ class _LibraryScreenState extends State<LibraryScreen> {
               'Size: $_playlistSize'),
           ),
           OrchidAdaptiveControls.button(
-            onPressed: _importingPlaylist ? null : _spotifyImport,
-            child: Text(_importingPlaylist ? 'Importing…' : 'Import'),
+            onPressed: _importingPlaylist == null ? _spotifyImport : null,
+            child: Text(_importingPlaylist == 'Spotify' ? 'Importing…' : 'Import Spotify'),
+          ),
+          OrchidAdaptiveControls.button(
+            onPressed: _importingPlaylist == null ? _youtubeImport : null,
+            child: Text(_importingPlaylist == 'YouTube' ? 'Importing…' : 'Import YouTube playlist'),
           ),
           if (_playlistFolderId == null)
             OrchidAdaptiveControls.button(
