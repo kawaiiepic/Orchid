@@ -616,9 +616,10 @@ class PlayerService extends ChangeNotifier {
     final name = _providerName(via, stream, track);
     // An add-on can fetch from YouTube under a name of its own.
     final host = Uri.tryParse(stream.url)?.host.toLowerCase() ?? '';
-    return YouTubeLink.isYouTubeHost(host) &&
-            !name.toLowerCase().contains('youtube')
-        ? 'YouTube · $name' : name;
+    final service = YouTubeLink.isYouTubeHost(host) ? 'YouTube' : stream.service;
+    return service != null &&
+            !name.toLowerCase().contains(service.toLowerCase())
+        ? '$service · $name' : name;
   }
 
   String _providerName(String? via, StreamInfo stream, TrackResult track) {

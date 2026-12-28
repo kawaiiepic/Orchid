@@ -22,6 +22,7 @@ import '../widgets/artist_artwork.dart';
 import '../widgets/orchid_style.dart';
 import '../widgets/music_category_grid.dart';
 import '../widgets/mobile_catalog_header.dart';
+import '../widgets/playback_source.dart';
 import '../widgets/playlist_artwork.dart';
 import '../widgets/song_context_menu.dart';
 import '../widgets/track_duration.dart';
@@ -349,7 +350,8 @@ class _SearchScreenState extends State<SearchScreen> {
 
   // Search tracks use an open, comfortable list rather than glass cards.
   // Keep artist and album on separate lines for quick scanning.
-  Widget _trackTile(TrackResult t, {List<TrackResult>? queue}) => SongContextMenu(
+  Widget _trackTile(TrackResult t,
+      {List<TrackResult>? queue, bool showSource = true}) => SongContextMenu(
     track: t,
     player: widget.player,
     library: widget.library,
@@ -385,8 +387,15 @@ class _SearchScreenState extends State<SearchScreen> {
               Text(t.title, maxLines: 1, overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500)),
               const SizedBox(height: 4),
-              Text(t.artist, maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 14, color: Theme.of(context).colorScheme.mutedForeground)),
+              Row(children: [
+                Flexible(flex: 3, child: Text(t.artist,
+                  maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 14, color: Theme.of(context).colorScheme.mutedForeground))),
+                if (showSource && t.sourceLabel.isNotEmpty) ...[
+                  const SizedBox(width: 8),
+                  Flexible(flex: 2, child: ResultSource(t.sourceLabel)),
+                ],
+              ]),
               if (!_mobileSearch && t.album?.trim().isNotEmpty == true) ...[
                 const SizedBox(height: 3),
                 Text(t.album!, maxLines: 1,
@@ -651,7 +660,7 @@ class _SearchScreenState extends State<SearchScreen> {
                     onPressed: () => play(), child:const Text('Play all')),
                   const SizedBox(height:12),
                   for(final song in songs)
-                    _trackTile(song, queue: songs),
+                    _trackTile(song, queue: songs, showSource: false),
                 ],
               ],
           );

@@ -7,9 +7,12 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:orchid/models/addon.dart';
 import 'package:orchid/screens/full_player_screen.dart';
+import 'package:orchid/screens/search_screen.dart';
 import 'package:orchid/screens/youtube_screen.dart';
 import 'package:orchid/services/addon_service.dart';
 import 'package:orchid/services/lyrics_service.dart';
+import 'package:orchid/services/music_library.dart';
+import 'package:orchid/services/orchid_account.dart';
 import 'package:orchid/services/orchid_audio_player.dart';
 import 'package:orchid/services/player_service.dart';
 import 'package:orchid/services/youtube_link.dart';
@@ -330,4 +333,49 @@ void main() {
     expect(await find('Song'), _video);
     expect(await find('Another'), isNull);
   });
+
+  test('an add-on song is named after the service behind it', () {
+    String label(Map<String, dynamic> json) => TrackResult.fromAddonJson(
+        {'id': 'abc', 'title': 'Song', 'artist': 'Artist', ...json},
+        addonBaseUrl: 'https://addon.test', addonName: 'Aero',
+        canStream: true).sourceLabel;
+    expect(label({}), 'Aero');
+    expect(label({'source': 'Aero'}), 'Aero');
+    expect(label({'provider': 'youtube_music'}), 'YouTube');
+    expect(label({'source': 'spotify', 'videoId': _video}), 'Spotify');
+    expect(label({'videoId': _video, 'spotifyTrackId': 'x'}), 'YouTube');
+    expect(label({'spotifyTrackId': 'x'}), 'Spotify');
+    expect(label({'id': 'spotify:track:1'}), 'Spotify');
+    expect(label({'id': 'yt:$_video'}), 'YouTube');
+    expect(label({'url': 'https://open.spotify.com/track/1'}), 'Spotify');
+    expect(label({'externalUrl': 'https://youtu.be/$_video'}), 'YouTube');
+    expect(label({'url': 'https://spotify.evil.test/1'}), 'Aero');
+    expect(label({'id': 12, 'url': 'not a url'}), 'Aero');
+  });
+
+  for (final width in [390.0, 1100.0]) {
+    testWidgets('search results show their source at width $width',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      addTearDown(tester.view.reset);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = Size(width, 844);
+      final library = MusicLibrary()..favorites.add(SavedSong(
+          'Moon', 'An artist with a very long name indeed ' * 3));
+      final service = PlayerService(addonService: AddonService());
+      addTearDown(service.dispose);
+      await tester.pumpWidget(ShadcnApp(home: SearchScreen(
+          header: const SizedBox.shrink(), account: OrchidAccount(),
+          player: service, library: library, addons: const [],
+          addonService: service.addonService)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Your Library'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(EditableText), 'Moon');
+      await tester.pumpAndSettle();
+      expect(find.descendant(of: find.byType(ResultSource),
+          matching: find.text('Library')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
 }

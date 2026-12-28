@@ -531,7 +531,7 @@ class _SongActionPanelState extends State<_SongActionPanel> {
                   decoration: BoxDecoration(
                     color: const Color(0x554F4258),
                     borderRadius: BorderRadius.circular(12)),
-                  child: Text(widget.track.sourceName,
+                  child: Text(widget.track.sourceLabel,
                     maxLines: 1, overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontSize: 11,
                       color: Color(0xFFCFC4D3))),

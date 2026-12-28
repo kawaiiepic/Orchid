@@ -28,6 +28,7 @@ class PlaybackSource extends StatelessWidget {
     final name = source?.toLowerCase() ?? '';
     if (name.contains('youtube')) return LucideIcons.youtube;
     if (name == 'downloaded') return LucideIcons.circleArrowDown;
+    if (name == 'library') return LucideIcons.library;
     return LucideIcons.audioLines;
   }
 
@@ -50,6 +51,39 @@ class PlaybackSource extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(color: _color, fontSize: 13))),
         ]),
+      ),
+    );
+  }
+}
+
+/// The service or add-on that found a search result.
+class ResultSource extends StatelessWidget {
+  const ResultSource(this.name, {super.key});
+
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = Theme.of(context).colorScheme.mutedForeground;
+    return Semantics(
+      label: 'From $name',
+      excludeSemantics: true,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+            border: Border.all(color: color.withValues(alpha: .35), width: .7),
+            borderRadius: BorderRadius.circular(9)),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(PlaybackSource.icon(name), size: 11, color: color),
+            const SizedBox(width: 4),
+            Flexible(
+                child: Text(name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: color, fontSize: 11))),
+          ]),
+        ),
       ),
     );
   }
