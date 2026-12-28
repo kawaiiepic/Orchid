@@ -10,6 +10,7 @@ import 'lyrics_service.dart';
 import 'orchid_account.dart';
 
 import '../models/addon.dart';
+import 'same_song.dart';
 import 'search_ranker.dart';
 import 'playback_failure.dart';
 import 'youtube_link.dart';
@@ -297,28 +298,27 @@ class AddonService {
       return 3;
     }
 
-    String normalize(String value) => value
-        .toLowerCase()
-        .replaceAll(RegExp(r'[^a-z0-9]+'), ' ')
-        .trim()
-        .replaceAll(RegExp(r'\\s+'), ' ');
+    // List.sort may reorder equals, so put each group in place by hand.
+    final ranked = [
+      for (var level = 0; level < 4; level++)
+        ...input.where((track) => priority(track) == level),
+    ];
 
-    final ranked = List<TrackResult>.from(input)
-      ..sort((a, b) => priority(a).compareTo(priority(b)));
-
-    final seen = <String>{};
+    final songs = <String, List<SongIdentity>>{};
+    final ids = <String>{};
     final result = <TrackResult>[];
     for (final track in ranked) {
       // Do not use ISRC as the primary key: the same song can have several
       // ISRCs, while many other hits have no ISRC at all.
-      final title = normalize(track.title);
-      final artist = normalize(track.artist);
-      final identity = title.isNotEmpty && artist.isNotEmpty
-          ? 'song:$artist|$title'
-          : 'id:${track.sourceId}|${track.id}';
-      if (seen.add(identity)) {
-        result.add(track);
+      final song = SongIdentity(track);
+      final group = songs.putIfAbsent(song.base, () => []);
+      final listed = track.id.isNotEmpty &&
+          !ids.add('${track.sourceId}|${track.id}');
+      if (listed || group.any(song.matches)) {
+        continue;
       }
+      group.add(song);
+      result.add(track);
     }
     _log('collapsed ${input.length - result.length} duplicate songs');
     return result;
