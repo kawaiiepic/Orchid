@@ -12,6 +12,7 @@ import '../models/addon.dart';
 import '../services/addon_service.dart';
 import '../services/music_catalog_service.dart';
 import '../services/orchid_account.dart';
+import '../services/playback_failure.dart';
 import '../widgets/apple_cover.dart';
 import '../widgets/download_status.dart';
 import '../widgets/content_drawer.dart';
@@ -24,6 +25,7 @@ import '../widgets/music_category_grid.dart';
 import '../widgets/mobile_catalog_header.dart';
 import '../widgets/playback_source.dart';
 import '../widgets/playlist_artwork.dart';
+import '../widgets/search_source_picker.dart';
 import '../widgets/song_context_menu.dart';
 import '../widgets/track_duration.dart';
 import '../widgets/youtube_results.dart';
@@ -52,6 +54,11 @@ class _SearchScreenState extends State<SearchScreen> {
       ? '' : '_${widget.account.downloadAccount}';
   String get _catalogKey => 'orchid_recent_searches_v1$_userSuffix';
   String get _libraryKey => 'orchid_library_searches_v1$_userSuffix';
+  static const _sourceKey = 'orchid_search_source_v1';
+  String _savedSource = SearchSource.all;
+  String get _source => SearchSource.current(_savedSource, widget.addons);
+  InstalledAddon? get _onlyAddon => widget.addons
+      .where((addon) => addon.baseUrl == _source).firstOrNull;
   bool _inLibrary = false;
   String get _recentKey => _inLibrary ? _libraryKey : _catalogKey;
   final _history = <String, List<String>>{};
@@ -73,6 +80,7 @@ class _SearchScreenState extends State<SearchScreen> {
       final preferences = await SharedPreferences.getInstance();
       if (!mounted) return;
       setState(() {
+        _savedSource = preferences.getString(_sourceKey) ?? _savedSource;
         for (final key in [_catalogKey, _libraryKey]) {
           _history[key] ??= preferences.getStringList(key) ?? [];
         }
@@ -202,6 +210,13 @@ class _SearchScreenState extends State<SearchScreen> {
       return;
     }
     if (_youTubeOn) return _searchYouTube(query, generation);
+    final songsElsewhere = _tracksOn && _onlyAddon != null;
+    if (songsElsewhere && _category == SearchCategory.tracks) {
+      // Nothing here comes from Apple Music.
+      setState(() { _tracks=[]; _albums=[]; _artists=[]; _applePlaylists=[];
+        _searching=true; _status='Searching…'; });
+      return _finishTrackSearch(query, generation, []);
+    }
     setState(() { _searching=true; _status='Searching…'; });
     try {
       final data=await widget.account.searchAppleCatalog(query);
@@ -252,7 +267,7 @@ class _SearchScreenState extends State<SearchScreen> {
           .toList();
       final playlists=rows('playlists');
       setState(() {
-        _tracks=_tracksOn?tracks:[];
+        _tracks=_tracksOn && !songsElsewhere?tracks:[];
         _albums=_albumsOn?albums:[];
         _artists=_artistsOn?artists:[];
         _applePlaylists=_playlistsOn?playlists:[];
@@ -269,7 +284,7 @@ class _SearchScreenState extends State<SearchScreen> {
         try {
           final catalog=MusicCatalogService.instance;
           final fallback=await Future.wait<dynamic>([
-            _tracksOn?catalog.searchTracks(query):Future.value(<TrackResult>[]),
+            _tracksOn && !songsElsewhere?catalog.searchTracks(query):Future.value(<TrackResult>[]),
             _albumsOn?catalog.searchAlbums(query):Future.value(<MusicAlbum>[]),
             _artistsOn?catalog.searchArtists(query):Future.value(<String>[]),
           ]);
@@ -391,22 +406,46 @@ class _SearchScreenState extends State<SearchScreen> {
       List<TrackResult> catalog, {bool catalogFailed = false}) async {
     List<TrackResult> tracks = catalog;
     final rateLimited = <String>{};
+    final only = _onlyAddon;
+    String? failed;
     try {
-      tracks = await widget.addonService.searchCatalogSongs(query, widget.addons, catalog,
-        onRateLimited: rateLimited.add);
+      tracks = only != null
+          ? await widget.addonService.searchOneAddon(only, query)
+          : await widget.addonService.searchCatalogSongs(query,
+              _source == SearchSource.apple ? const [] : widget.addons, catalog,
+              onRateLimited: rateLimited.add);
     } catch (error) {
+      if (only != null) {
+        tracks = [];
+        if (error is AddonRequestFailure && error.status == 429) {
+          rateLimited.add(only.manifest.name);
+        } else {
+          failed = '${only.manifest.name} could not search. Try another source.';
+        }
+      }
       debugPrint('[Orchid Search] Additional sources unavailable (${error.runtimeType})');
     }
     if (!mounted || generation != _generation) return;
     setState(() {
       _tracks = tracks;
       _searching = false;
-      final results = catalogFailed && tracks.isEmpty
+      final results = failed ?? (catalogFailed && tracks.isEmpty && only == null
           ? 'Music search is temporarily unavailable. Try again.'
-          : _resultStatus();
+          : _resultStatus());
       _status = rateLimited.isEmpty ? results
           : [if (results != null) results, "${rateLimited.join(', ')} temporarily rate limited"].join(' · ');
     });
+  }
+
+  Future<void> _setSource(String source) async {
+    setState(() => _savedSource = source);
+    unawaited(_search());
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      await preferences.setString(_sourceKey, source);
+    } catch (error) {
+      debugPrint('[Orchid Search] Could not remember the source: $error');
+    }
   }
 
   void _choose(SearchCategory category) {
@@ -984,6 +1023,13 @@ class _SearchScreenState extends State<SearchScreen> {
       scrollDirection: Axis.horizontal,
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
       children: [
+        if (!_inLibrary && !_youTubeOn &&
+            SearchSource.searchable(widget.addons).isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(right: 6),
+            child: SearchSourceChip(source: _source, addons: widget.addons,
+              onChanged: _setSource),
+          ),
         for (final category in SearchCategory.values.where((c) =>
             !_inLibrary || c != SearchCategory.youtube))
           Padding(

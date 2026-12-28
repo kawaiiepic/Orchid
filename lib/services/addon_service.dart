@@ -140,6 +140,19 @@ class AddonService {
     return SearchRanker.rank(q, deduped);
   }
 
+  /// Songs from one add-on alone. Unlike the combined search, this throws when
+  /// the add-on fails, since there is nothing else to show.
+  Future<List<TrackResult>> searchOneAddon(
+      InstalledAddon addon, String query) async {
+    final rows = await _addonSearch(addon.baseUrl, query)
+        .timeout(const Duration(seconds: 15));
+    return SearchRanker.rank(query, _dedupe([
+      for (final row in rows)
+        TrackResult.fromAddonJson(row, addonBaseUrl: addon.baseUrl,
+            addonName: addon.manifest.name, canStream: addon.manifest.canStream),
+    ]));
+  }
+
   /// Supplement the main catalog without letting slow add-ons block its UI.
   Future<List<TrackResult>> searchCatalogSongs(
     String query,
