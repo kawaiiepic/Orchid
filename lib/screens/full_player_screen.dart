@@ -663,14 +663,14 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
   }
 
   Widget _playerActions() => Row(children: [
-    _playerAction(LucideIcons.messageSquareQuote, 'Lyrics', () => setState(() {
+    _playerAction(CupertinoIcons.quote_bubble, 'Lyrics', () => setState(() {
       _mobileLyrics = !_mobileLyrics;
       _mobileQueue = false;
     }), selected: _mobileLyrics),
     // Audio Output also contains Listen Together and its session controls.
     _playerAction(LucideIcons.airplay, 'Audio Output',
         () => showAudioConnectSheet(context, widget.player)),
-    _playerAction(LucideIcons.listMusic, 'Queue', () => setState(() {
+    _playerAction(CupertinoIcons.list_bullet, 'Queue', () => setState(() {
       _mobileQueue = !_mobileQueue;
       _mobileLyrics = false;
     }), selected: _mobileQueue),
@@ -739,7 +739,7 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
                                 alignment: Alignment.centerLeft,
                                 children: [
                                   Container(
-                                      height: 4,
+                                      height: 6,
                                       decoration: BoxDecoration(
                                           color: const Color(0x4CFFFFFF),
                                           borderRadius:
@@ -747,7 +747,7 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
                                   FractionallySizedBox(
                                       widthFactor: fraction,
                                       child: Container(
-                                          height: 4,
+                                          height: 6,
                                           decoration: BoxDecoration(
                                               color: const Color(0xCFFFFFFF),
                                               borderRadius:
@@ -776,7 +776,7 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
   }
 
   Widget _mobileVolume() => Row(children: [
-        const Icon(LucideIcons.volume1, size: 18, color: Color(0xBFFFFFFF)),
+        const Icon(CupertinoIcons.speaker_fill, size: 15, color: Color(0xBFFFFFFF)),
         const SizedBox(width: 12),
         Expanded(
             child: LayoutBuilder(
@@ -791,14 +791,14 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
               child: Center(
                   child: Stack(children: [
                 Container(
-                    height: 4,
+                    height: 6,
                     decoration: BoxDecoration(
                         color: const Color(0x4CFFFFFF),
                         borderRadius: BorderRadius.circular(8))),
                 FractionallySizedBox(
                     widthFactor: widget.player.volume.clamp(0.0, 1.0),
                     child: Container(
-                        height: 4,
+                        height: 6,
                         decoration: BoxDecoration(
                             color: const Color(0xCFFFFFFF),
                             borderRadius: BorderRadius.circular(8)))),
@@ -807,7 +807,7 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
           ),
         )),
         const SizedBox(width: 12),
-        const Icon(LucideIcons.volume2, size: 20, color: Color(0xBFFFFFFF)),
+        const Icon(CupertinoIcons.speaker_3_fill, size: 19, color: Color(0xBFFFFFFF)),
       ]);
 
   void _mobileSetVolume(double x, double width) {
@@ -818,7 +818,7 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
   void _minimize() => Navigator.of(context).maybePop();
 
   Widget _desktopButton(IconData icon, String label, VoidCallback? action,
-          {double size = 20, bool selected = false}) =>
+          {double size = 20, bool selected = false, Color? color}) =>
       Tooltip(
         tooltip: (context) => TooltipContainer(child: Text(label)),
         child: AnimatedContainer(
@@ -829,7 +829,7 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
           ),
           child: IconButton.ghost(
             onPressed: action,
-            icon: Icon(icon, size: size, color: selected ? OrchidStyle.ink : null),
+            icon: Icon(icon, size: size, color: selected ? OrchidStyle.ink : color),
           ),
         ),
       );
@@ -866,16 +866,17 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
       padding: const EdgeInsets.only(top: 10),
       child: Semantics(
         liveRegion: true,
-        child: Card(
+        child: PlayerGlass(
+            radius: 18,
             child: Padding(
-          padding: const EdgeInsets.all(10),
+          padding: const EdgeInsets.all(14),
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const Text('Could not play this song').semiBold(),
             const SizedBox(height: 4),
             Text(failure).small(),
             const SizedBox(height: 8),
-            OutlineButton(
+            PrimaryButton(
                 onPressed: widget.player.togglePlayPause,
                 child: const Text('Retry')),
           ]),
@@ -917,13 +918,13 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
                         duration: track.duration);
                     final liked = widget.library!.isFavorite(song);
                     return _desktopButton(
-                        LucideIcons.star,
+                        liked ? CupertinoIcons.star_fill : CupertinoIcons.star,
                         liked ? 'Remove favorite' : 'Favorite',
                         () => widget.library!.toggleFavorite(song),
-                        selected: liked);
+                        color: liked ? OrchidStyle.musicAccent : null);
                   }),
             _desktopButton(
-                LucideIcons.ellipsis, 'Artwork settings', _showOptions),
+                CupertinoIcons.ellipsis, 'Artwork settings', _showOptions),
           ]),
           _playbackFailure(),
           const SizedBox(height: 8),
@@ -931,7 +932,7 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
           Center(
               child: Wrap(
                   alignment: WrapAlignment.center,
-                  spacing: 3,
+                  spacing: 12,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                 _desktopButton(
@@ -939,23 +940,22 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
                     size: 17, selected: widget.player.shuffleEnabled),
                 _desktopButton(CupertinoIcons.backward_fill, 'Previous track',
                     widget.player.playPrevious,
-                    size: 23),
+                    size: 28),
                 if (widget.player.playbackLoading)
                   const SizedBox.square(
                       dimension: 44,
                       child: Center(child: OrchidLoadingIndicator()))
                 else
-                  PlayerGlass(
-                    child: _desktopButton(
+                  _desktopButton(
                       widget.player.player.playing
                           ? CupertinoIcons.pause_fill
                           : CupertinoIcons.play_fill,
                       widget.player.player.playing ? 'Pause' : 'Play',
                       widget.player.togglePlayPause,
-                      size: 29)),
+                      size: 40),
                 _desktopButton(CupertinoIcons.forward_fill, 'Next track',
                     widget.player.hasNext ? widget.player.playNext : null,
-                    size: 23),
+                    size: 28),
                 _desktopButton(
                     widget.player.repeatMode == OrchidRepeatMode.one
                         ? LucideIcons.repeat1
@@ -993,7 +993,7 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
             PlayerGlass(child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
-            _desktopButton(LucideIcons.messageSquareQuote, 'Lyrics',
+            _desktopButton(CupertinoIcons.quote_bubble, 'Lyrics',
                 () => setState(() => _desktopLyrics = !_desktopLyrics),
                 selected: _desktopLyrics),
             _desktopButton(LucideIcons.airplay, 'Audio output',
@@ -1003,7 +1003,7 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
                 'Listen together',
                 () => showAudioConnectSheet(context, widget.player,
                     listenTogether: true)),
-            _desktopButton(LucideIcons.listMusic, 'Queue',
+            _desktopButton(CupertinoIcons.list_bullet, 'Queue',
                 () => showQueueSheet(context, widget.player)),
             ]))),
           ]),

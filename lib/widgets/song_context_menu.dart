@@ -330,7 +330,7 @@ class _SongActionPanelState extends State<_SongActionPanel> {
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
         child: Row(children: [
-          Icon(icon, size: 17, color: OrchidStyle.accentSoft),
+          Icon(icon, size: 17, color: Theme.of(context).colorScheme.primary),
           const SizedBox(width: 12),
           Expanded(child: Text(label).small()),
         ]),
@@ -577,7 +577,7 @@ class _SongActionPanelState extends State<_SongActionPanel> {
             }),
             _mobileRow(widget.library.isFavorite(_saved)
                 ? 'Remove from Favorites' : 'Add to Favorites',
-              LucideIcons.heart, () {
+              LucideIcons.star, () {
                 widget.library.toggleFavorite(_saved);
                 widget.dismiss();
               }),
@@ -734,7 +734,7 @@ class _SongActionPanelState extends State<_SongActionPanel> {
               }),
           _action(widget.library.isFavorite(_saved)
               ? 'Remove from Favorites' : 'Add to Favorites',
-              LucideIcons.heart, () {
+              LucideIcons.star, () {
                 widget.library.toggleFavorite(_saved);
                 widget.dismiss();
               }),

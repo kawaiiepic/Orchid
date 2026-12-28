@@ -33,7 +33,7 @@ void openArtistPage(BuildContext context, {
   required List<InstalledAddon> addons,
   required MusicLibrary library,
 }) {
-  showContentDrawer(context, musicDetail: true, builder: (_) => ArtistDetailPage(
+  showContentDrawer(context, musicDetail: true, immersive: true, builder: (_) => ArtistDetailPage(
     artist:artist, artwork:artwork, account:account, player:player,
     addonService:addonService, addons:addons, library:library,
   ));
@@ -49,7 +49,7 @@ void openAlbumPage(BuildContext context, {
   required List<InstalledAddon> addons,
   required MusicLibrary library,
 }) {
-  showContentDrawer(context, musicDetail: true, paper: true, builder: (_) => AlbumDetailPage(
+  showContentDrawer(context, musicDetail: true, paper: true, behindPlayer: true, builder: (_) => AlbumDetailPage(
     artist:artist, album:album, artwork:artwork,
     collectionId:collectionId, player:player,
     addonService:addonService, addons:addons, library:library,
@@ -123,6 +123,9 @@ class _HoverMusicVideoArtworkState extends State<_HoverMusicVideoArtwork> {
   );
 }
 
+String _grouped(int value) => value.toString()
+    .replaceAllMapped(RegExp(r'\B(?=(\d{3})+$)'), (_) => ',');
+
 String _catalogDuration(List<TrackResult> tracks) {
   final available=tracks.where((t)=>(t.duration??0)>0).toList();
   if(available.isEmpty)return '';
@@ -150,9 +153,10 @@ Widget _musicHeader(BuildContext context, {
 Widget _trackTile(BuildContext context, TrackResult song, {
   required PlayerService player, required AddonService addonService,
   required List<InstalledAddon> addons, required MusicLibrary library,
-  int? number, List<TrackResult>? albumTracks,
+  int? number, List<TrackResult>? albumTracks, bool showAlbum = false,
 }) => _CatalogTrackTile(
   albumTracks: albumTracks,
+  showAlbum: showAlbum,
   song: song,
   player: player,
   addonService: addonService,
@@ -172,6 +176,7 @@ class _CatalogTrackTile extends StatefulWidget {
   final MusicLibrary library;
   final int? number;
   final List<TrackResult>? albumTracks;
+  final bool showAlbum;
 
   const _CatalogTrackTile({
     required this.song,
@@ -181,6 +186,7 @@ class _CatalogTrackTile extends StatefulWidget {
     required this.library,
     this.number,
     this.albumTracks,
+    this.showAlbum = false,
   });
 
   @override
@@ -236,8 +242,8 @@ class _CatalogTrackTileState extends State<_CatalogTrackTile> {
                     width: 24,
                     child: Center(
                       child: _hovered
-                          ? const Icon(LucideIcons.play,
-                              size: 12, color: OrchidStyle.accentSoft)
+                          ? Icon(LucideIcons.play,
+                              size: 12, color: Theme.of(context).colorScheme.primary)
                           : Text('${widget.number}',
                               textAlign: TextAlign.center).muted(),
                     ),
@@ -257,7 +263,8 @@ class _CatalogTrackTileState extends State<_CatalogTrackTile> {
                         fontSize: 16,
                         fontWeight: albumRow ? FontWeight.w500 : FontWeight.w600)),
                     if (!albumRow)
-                      Text(widget.song.artist, maxLines: 1,
+                      Text(widget.showAlbum && widget.song.album?.isNotEmpty == true
+                          ? widget.song.album! : widget.song.artist, maxLines: 1,
                         overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, color: Theme.of(context).colorScheme.mutedForeground)),
                   ],
                 )),
@@ -304,6 +311,8 @@ class ArtistDetailPage extends StatefulWidget {
 
 class _ArtistDetailPageState extends State<ArtistDetailPage> {
   late Future<ArtistCatalog> _catalog;
+  // Release sections opened from a shelf into the full grid.
+  final _expanded = <String>{};
 
   @override
   void initState() {
@@ -312,9 +321,15 @@ class _ArtistDetailPageState extends State<ArtistDetailPage> {
   }
 
   void _refreshArtist({bool refresh = false}) {
-    _catalog = widget.account == null
-        ? MusicCatalogService.instance.artist(widget.artist, refresh: refresh)
-        : MusicCatalogService.instance.appleArtist(widget.account!, widget.artist);
+    final catalog = MusicCatalogService.instance;
+    final signedIn = widget.library.account;
+    if (widget.account != null) {
+      _catalog = catalog.appleArtist(widget.account!, widget.artist);
+    } else if (signedIn != null && signedIn.signedIn) {
+      _catalog = catalog.enrichedArtist(signedIn, widget.artist, refresh: refresh);
+    } else {
+      _catalog = catalog.artist(widget.artist, refresh: refresh);
+    }
   }
 
   void _playArtist(List<TrackResult> tracks) {
@@ -359,45 +374,100 @@ class _ArtistDetailPageState extends State<ArtistDetailPage> {
     );
   }
 
-  Widget _releaseCards(List<MusicAlbum> items) {
-    if (items.isEmpty) return const Text('No releases available.').muted();
-    return LayoutBuilder(builder: (_, bounds) {
-      final side = bounds.maxWidth < 540 ? (bounds.maxWidth - 13) / 2 : 148.0;
-      return Wrap(
-      spacing: 13,
-      runSpacing: 20,
-      children: [
-        for (final album in items)
-          SizedBox(
-            width: side,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => openAlbumPage(context,
-                artist: album.artist, album: album.title,
-                artwork: album.artwork, collectionId: album.id,
-                player: widget.player, addonService: widget.addonService,
-                addons: widget.addons, library: widget.library),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _cover(context, album.artwork, size: side, artist: album.artist, title: album.title, zoomOnHover: true),
-                  const SizedBox(height: 9),
-                  Text(album.title, maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 15,
-                      color: Theme.of(context).colorScheme.foreground, fontWeight: FontWeight.w600)),
-                  const SizedBox(height: 3),
-                  Text(album.releaseType == 'single' ? 'Single' :
-                       album.releaseType == 'ep' ? 'EP' : 'Album')
-                    .small().muted(),
-                ],
-              ),
-            ),
+  Widget _releases(String title, List<MusicAlbum> items) {
+    final open = _expanded.contains(title);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      OrchidSectionHeader(title: title,
+        trailing: items.length <= 3 ? null : GhostButton(
+          onPressed: () => setState(() =>
+            open ? _expanded.remove(title) : _expanded.add(title)),
+          child: Text(open ? 'Show Less' : 'See All (${items.length})',
+            style: TextStyle(fontSize: 14,
+              color: Theme.of(context).colorScheme.primary)))),
+      LayoutBuilder(builder: (context, bounds) {
+        final compact = bounds.maxWidth < 540;
+        final gap = compact ? 13.0 : 20.0;
+        final columns = compact ? 2 : (bounds.maxWidth / 210).floor();
+        final side = open ? (bounds.maxWidth - gap * (columns - 1)) / columns
+            : compact ? 164.0 : 186.0;
+        if (open) {
+          return Wrap(spacing: gap, runSpacing: 20, children: [
+            for (final album in items) _releaseCard(album, side),
+          ]);
+        }
+        return SizedBox(
+          height: side + 58,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            clipBehavior: Clip.none,
+            itemCount: items.length,
+            separatorBuilder: (_, __) => SizedBox(width: gap),
+            itemBuilder: (_, index) => _releaseCard(items[index], side),
           ),
-      ],
-    );
-    });
+        );
+      }),
+    ]);
   }
+
+  void _openAlbum(MusicAlbum album) => openAlbumPage(context,
+    artist: album.artist, album: album.title,
+    artwork: album.artwork, collectionId: album.id,
+    player: widget.player, addonService: widget.addonService,
+    addons: widget.addons, library: widget.library);
+
+  Widget _releaseCard(MusicAlbum album, double side) => SizedBox(
+    width: side,
+    child: MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => _openAlbum(album),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _cover(context, album.artwork, size: side, artist: album.artist, title: album.title, zoomOnHover: true),
+            const SizedBox(height: 8),
+            Text(album.title, maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 15,
+                color: Theme.of(context).colorScheme.foreground)),
+            Text(album.releaseType == 'single' ? 'Single' :
+                 album.releaseType == 'ep' ? 'EP' : 'Album',
+              style: TextStyle(fontSize: 14,
+                color: Theme.of(context).colorScheme.mutedForeground)),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  /// Newest release beside the top songs, as on Apple Music's desktop page.
+  Widget _featuredAlbum(MusicAlbum album) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      OrchidSectionHeader(title: 'Featured ${album.releaseType == 'ep'
+          ? 'EP' : album.releaseType == 'single' ? 'Single' : 'Album'}'),
+      MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => _openAlbum(album),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            _cover(context, album.artwork, size: 214, artist: album.artist,
+              title: album.title, zoomOnHover: true),
+            const SizedBox(height: 10),
+            Text(album.title, maxLines: 1, overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+            if (album.trackCount != null)
+              Text('${album.trackCount} ${album.trackCount == 1 ? 'song' : 'songs'}',
+                style: TextStyle(fontSize: 14,
+                  color: Theme.of(context).colorScheme.mutedForeground)),
+          ]),
+        ),
+      ),
+    ],
+  );
 
   Widget _popularTracks(List<TrackResult> songs) {
     if (songs.isEmpty) {
@@ -406,10 +476,11 @@ class _ArtistDetailPageState extends State<ArtistDetailPage> {
     final popular = songs.take(10).toList();
     return LayoutBuilder(builder: (context, bounds) {
       Widget tile(int index) => _trackTile(context, popular[index],
+        showAlbum: true,
         number: MediaQuery.sizeOf(context).width < 600 ? null : index + 1,
         player: widget.player, addonService: widget.addonService,
         addons: widget.addons, library: widget.library);
-      if (bounds.maxWidth < 680) {
+      if (bounds.maxWidth < 560) {
         return Column(children: [
           for (var i = 0; i < popular.length; i++) tile(i),
         ]);
@@ -427,36 +498,36 @@ class _ArtistDetailPageState extends State<ArtistDetailPage> {
     });
   }
 
-  Widget _similarArtists(List<String> artists) {
-    if (artists.isEmpty) {
-      return const Text('Related artists are not available yet.').muted();
-    }
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(children: [
+  Widget _similarArtists(List<String> artists) => SingleChildScrollView(
+    scrollDirection: Axis.horizontal,
+    clipBehavior: Clip.none,
+    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
       for (final artist in artists)
-        SizedBox(
-          width: 132,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => openArtistPage(context,
-              artist: artist, account: widget.account,
-              player: widget.player, addonService: widget.addonService,
-              addons: widget.addons, library: widget.library),
-            child: Column(children: [
-              ArtistArtwork(artist: artist, size: 122, radius: 61),
-              const SizedBox(height: 9),
-              Text(artist, textAlign: TextAlign.center,
-                maxLines: 2, overflow: TextOverflow.ellipsis).semiBold(),
-              const SizedBox(height: 2),
-              const Text('Artist').small().muted(),
-            ]),
+        Padding(
+          padding: const EdgeInsets.only(right: 20),
+          child: SizedBox(
+            width: 132,
+            child: MouseRegion(
+              cursor: SystemMouseCursors.click,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => openArtistPage(context,
+                  artist: artist, account: widget.account,
+                  player: widget.player, addonService: widget.addonService,
+                  addons: widget.addons, library: widget.library),
+                child: Column(children: [
+                  ArtistArtwork(artist: artist, size: 132, radius: 66),
+                  const SizedBox(height: 9),
+                  Text(artist, textAlign: TextAlign.center,
+                    maxLines: 2, overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 15)),
+                ]),
+              ),
+            ),
           ),
         ),
-        const SizedBox(width: 20),
-      ]),
-    );
-  }
+    ]),
+  );
 
   Widget _musicVideos(List<ArtistMusicVideo> videos) {
     if (videos.isEmpty) {
@@ -464,6 +535,7 @@ class _ArtistDetailPageState extends State<ArtistDetailPage> {
     }
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
+      clipBehavior: Clip.none,
       child: Row(children: [
       for (final video in videos)
         Padding(
@@ -514,10 +586,14 @@ class _ArtistDetailPageState extends State<ArtistDetailPage> {
       final content = ListView(
         padding: mobile
             ? EdgeInsets.fromLTRB(18, 0, 18, OrchidStyle.iosDockClearance(context) + 16)
-            : const EdgeInsets.fromLTRB(24, 16, 30, 28),
+            : EdgeInsets.fromLTRB(28, 0, 28, OrchidStyle.playerClearance(context) + 28),
         children: [
-          if (mobile) ...[
             MobileArtistHeader(
+              bleed: mobile ? 18 : 28,
+              caption: [
+                if (genres.isNotEmpty) genres.take(3).join(' · '),
+                if (catalog?.monthlyListeners != null) '${_grouped(catalog!.monthlyListeners!)} monthly listeners',
+              ].join('  •  '),
               artist: widget.artist, artwork: widget.artwork,
               play: tracks.isEmpty ? null : () => _playArtist(tracks),
               radio: catalog == null || tracks.isEmpty ? null : () => _playArtistRadio(catalog),
@@ -530,7 +606,7 @@ class _ArtistDetailPageState extends State<ArtistDetailPage> {
                 );
               }),
             ),
-            if (featured != null) ...[
+            if (mobile && featured != null) ...[
               const SizedBox(height: 24),
               Semantics(button: true, child: GestureDetector(
                 onTap: () => openAlbumPage(context, artist: featured.artist,
@@ -554,46 +630,6 @@ class _ArtistDetailPageState extends State<ArtistDetailPage> {
                 )),
               )),
             ],
-          ] else _musicHeader(context,
-            eyebrow: 'Artist',
-            title: widget.artist,
-            subtitle: [
-              if (genres.isNotEmpty) genres.take(3).join(' · '),
-              if (catalog?.monthlyListeners != null) '${catalog!.monthlyListeners} monthly listeners',
-            ].join('  •  '),
-            artwork: Center(child: ArtistArtwork(
-              artist: widget.artist, fallbackUrl: widget.artwork,
-              size: 232, radius: 116, zoomOnHover: false)),
-            actions: Wrap(spacing: 9, runSpacing: 9, children: [
-              OrchidAdaptiveControls.button(
-                prominent: true,
-                onPressed: tracks.isEmpty ? null : () => _playArtist(tracks),
-                child: const Row(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(LucideIcons.play, size: 17),
-                  SizedBox(width: 7),
-                  Text('Play'),
-                ]),
-              ),
-              OrchidAdaptiveControls.button(
-                onPressed: catalog == null || tracks.isEmpty ? null :
-                  () => _playArtistRadio(catalog),
-                child: const Row(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(LucideIcons.radio, size: 17),
-                  SizedBox(width: 7),
-                  Text('Play Radio'),
-                ]),
-              ),
-              ListenableBuilder(
-                listenable: widget.library,
-                builder: (context, _) => OrchidAdaptiveControls.button(
-                  onPressed: () => widget.library.toggleArtistSaved(
-                    widget.artist, artwork: widget.artwork),
-                  child: Text(widget.library.isArtistSaved(widget.artist)
-                    ? 'Following' : 'Follow'),
-                ),
-              ),
-            ]),
-          ),
           const SizedBox(height: 28),
           if (snapshot.connectionState != ConnectionState.done)
             const Center(child: OrchidLoadingIndicator())
@@ -605,30 +641,43 @@ class _ArtistDetailPageState extends State<ArtistDetailPage> {
               child: const Text('Retry')),
           ] else if (catalog != null) ...[
             if (tracks.isNotEmpty) ...[
-              if (mobile)
-                const Text('Top Songs', style: TextStyle(fontSize: 23,
-                  color: OrchidStyle.musicText, fontWeight: FontWeight.w700))
-              else const OrchidSectionHeader(title: 'Popular tracks'),
-              const SizedBox(height: 8),
-              _popularTracks(tracks),
+              LayoutBuilder(builder: (context, bounds) {
+                final songs = Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const OrchidSectionHeader(title: 'Top Songs'),
+                    _popularTracks(tracks),
+                  ]);
+                if (bounds.maxWidth < 760 || featured == null) return songs;
+                return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  SizedBox(width: 214, child: _featuredAlbum(featured)),
+                  const SizedBox(width: 32),
+                  Expanded(child: songs),
+                ]);
+              }),
               const SizedBox(height: 28),
             ],
-            if (catalog.similarArtists.isNotEmpty) ...[
-              const OrchidSectionHeader(title: 'Fans also like'),
-              const SizedBox(height: 12),
-              _similarArtists(catalog.similarArtists),
+            if (albums.isNotEmpty) ...[
+              _releases('Albums', albums),
+              const SizedBox(height: 28),
+            ],
+            if (singlesAndEps.isNotEmpty) ...[
+              _releases('Singles & EPs', singlesAndEps),
               const SizedBox(height: 28),
             ],
             if (catalog.musicVideos.isNotEmpty) ...[
-              const OrchidSectionHeader(title: 'Music videos'),
-              const SizedBox(height: 12),
+              const OrchidSectionHeader(title: 'Music Videos'),
               _musicVideos(catalog.musicVideos),
+              const SizedBox(height: 28),
+            ],
+            if (catalog.similarArtists.isNotEmpty) ...[
+              const OrchidSectionHeader(title: 'Similar Artists'),
+              _similarArtists(catalog.similarArtists),
               const SizedBox(height: 28),
             ],
             if (catalog.biography?.trim().isNotEmpty == true ||
                 catalog.genres.isNotEmpty) ...[
-              const OrchidSectionHeader(title: 'About'),
-              const SizedBox(height: 12),
+              OrchidSectionHeader(title: 'About ${widget.artist}'),
               if (catalog.biography?.trim().isNotEmpty == true) ...[
                 Text(catalog.biography!, style: TextStyle(
                   fontSize: 16, height: 1.55,
@@ -646,33 +695,19 @@ class _ArtistDetailPageState extends State<ArtistDetailPage> {
                         padding: const EdgeInsets.symmetric(
                           horizontal: 12, vertical: 7),
                         decoration: BoxDecoration(
-                          color: OrchidStyle.panelLight,
+                          color: Theme.of(context).colorScheme.muted,
                           borderRadius: BorderRadius.circular(16),
                         ),
-                        child: Text(genre, style: const TextStyle(
-                          fontSize: 12, color: OrchidStyle.accentSoft)),
+                        child: Text(genre, style: TextStyle(
+                          fontSize: 13, color: Theme.of(context).colorScheme.foreground)),
                       ),
                   ],
                 ),
               const SizedBox(height: 28),
             ],
-            if (albums.isNotEmpty) ...[
-              OrchidSectionHeader(title: 'Albums',
-                subtitle: '${albums.length} ${albums.length == 1 ? 'release' : 'releases'}'),
-              const SizedBox(height: 12),
-              _releaseCards(albums),
-              if (singlesAndEps.isNotEmpty) const SizedBox(height: 28),
-            ],
-            if (singlesAndEps.isNotEmpty) ...[
-              OrchidSectionHeader(title: 'Singles & EPs',
-                subtitle: '${singlesAndEps.length} ${singlesAndEps.length == 1 ? 'release' : 'releases'}'),
-              const SizedBox(height: 12),
-              _releaseCards(singlesAndEps),
-            ],
           ],
         ],
       );
-      if (!mobile) return content;
       return CatalogToolbar(
         actions: [
           OrchidHoverAction('Share artist', CupertinoIcons.share,
@@ -680,7 +715,7 @@ class _ArtistDetailPageState extends State<ArtistDetailPage> {
           if (tracks.isNotEmpty) OrchidHoverAction('Add top songs to queue',
             LucideIcons.listPlus, () => tracks.take(10).forEach(widget.player.addToQueue)),
         ],
-        child: FutureBuilder<String?>(
+        child: !mobile ? content : FutureBuilder<String?>(
           future: ArtistImageService.instance.imageFor(widget.artist),
           builder: (_, portrait) => LiquidArtworkBackground(
             imageUrl: portrait.data ?? widget.artwork ?? featured?.artwork,
@@ -824,7 +859,8 @@ class _AlbumDetailPageState extends State<AlbumDetailPage> {
         }
         final content = ListView(
           padding: mobile ? EdgeInsets.fromLTRB(18, MediaQuery.paddingOf(context).top + 60,
-            18, OrchidStyle.iosDockClearance(context) + 16) : const EdgeInsets.all(24),
+            18, OrchidStyle.iosDockClearance(context) + 16)
+            : EdgeInsets.fromLTRB(24, 24, 24, OrchidStyle.playerClearance(context) + 28),
           children: [
             if (mobile) MobileAlbumHeader(
               cover: albumCover(width * .68),

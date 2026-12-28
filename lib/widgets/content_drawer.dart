@@ -25,10 +25,18 @@ void showContentDrawer(
   bool fullWidth = true,
   bool musicDetail = false,
   bool paper = false,
+  // Pages that pad their own scroll view so content passes under the player.
+  bool behindPlayer = false,
+  // Full-bleed header with the back button floating over it at any width.
+  bool immersive = false,
 }) {
-  (orchidContentNavigatorKey.currentState ?? Navigator.of(context))
-      .push(_orchidPageRoute((pageContext) {
-    if (musicDetail && MediaQuery.sizeOf(pageContext).width < 600) {
+  final navigator =
+      orchidContentNavigatorKey.currentState ?? Navigator.of(context);
+  // The page opens inside the shell, which the expanded player covers.
+  _closeFullScreenPlayer();
+  navigator.push(_orchidPageRoute((pageContext) {
+    final compact = MediaQuery.sizeOf(pageContext).width < 600;
+    if (musicDetail && (compact || immersive)) {
       final page = Stack(children: [
           Positioned.fill(child: Builder(builder: builder)),
           Positioned(
@@ -40,13 +48,15 @@ void showContentDrawer(
             ),
           ),
         ]);
+      if (!compact) return OrchidMusicSurface(child: page);
       return paper ? OrchidMusicSurface(child: page)
           : OrchidArtworkTheme(child: ColoredBox(color: OrchidStyle.ink, child: page));
     }
-    return SafeArea(
+    return OrchidMusicSurface(child: SafeArea(
       bottom: false,
       child: Padding(
-        padding: EdgeInsets.only(bottom: _detailBottomPadding(pageContext)),
+        padding: EdgeInsets.only(
+            bottom: behindPlayer ? 0 : _detailBottomPadding(pageContext)),
         child: Column(children: [
           Align(
             alignment: Alignment.centerLeft,
@@ -61,7 +71,7 @@ void showContentDrawer(
           Expanded(child: Builder(builder: builder)),
         ]),
       ),
-    );
+    ));
   }, RouteSettings(name: paper ? orchidAlbumRoute : musicDetail ? orchidMusicDetailRoute : null)));
 }
 
@@ -76,17 +86,32 @@ void dismissContentDrawer(BuildContext context) {
 }
 
 
+Route<void>? _playerRoute;
+
+void _closeFullScreenPlayer() {
+  final route = _playerRoute;
+  if (route == null || !route.isActive) return;
+  if (route.isCurrent) {
+    route.navigator?.pop();
+  } else {
+    // A song menu is still open above the player and dismisses itself.
+    route.navigator?.removeRoute(route);
+  }
+}
+
 /// The expanded music player is deliberately above the entire app shell.
 void showFullScreenPlayer(BuildContext context, WidgetBuilder builder) {
   Widget player(BuildContext _) => OrchidArtworkTheme(child: Builder(builder: builder));
   final navigator = Navigator.of(context, rootNavigator: true);
   if (MediaQuery.sizeOf(context).shortestSide >= 600) {
-    navigator.push(ShadcnPageRoute<void>(builder: player));
+    final route = ShadcnPageRoute<void>(builder: player);
+    _playerRoute = route;
+    navigator.push(route);
     return;
   }
   // Keep the previous route painted so the home screen is revealed as the
   // fullscreen player follows the finger.
-  navigator.push(PageRouteBuilder<void>(
+  final route = PageRouteBuilder<void>(
     opaque: false,
     pageBuilder: (context, animation, secondaryAnimation) => player(context),
     transitionsBuilder: (context, animation, secondaryAnimation, child) =>
@@ -96,7 +121,9 @@ void showFullScreenPlayer(BuildContext context, WidgetBuilder builder) {
           .animate(animation),
       child: child,
     ),
-  ));
+  );
+  _playerRoute = route;
+  navigator.push(route);
 }
 
 /// Native Liquid Glass mobile action drawer, using the package's modal
