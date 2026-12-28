@@ -17,7 +17,7 @@ import 'flac_playback_source.dart';
 enum OrchidRepeatMode { off, all, one }
 
 class PlayerService extends ChangeNotifier {
-  final OrchidAudioPlayer player=OrchidAudioPlayer();
+  final OrchidAudioPlayer player;
   bool eqEnabled=false;
   bool normalizationEnabled=false;
   static const _spatialKey = 'orchid_spatial_stereo';
@@ -328,17 +328,27 @@ class PlayerService extends ChangeNotifier {
 
   /// Bumps when the loaded track identity changes — drives lyric crossfades.
   int lyricsGeneration = 0;
+  StreamSubscription<Duration?>? _durationSubscription;
+  int? _lyricsReadyGeneration;
+  // The length the current lyrics were chosen for, once the audio's is known.
+  int? _lyricsAudioSeconds;
+  bool _playingPreview = false;
   int? _manualLyricsGeneration;
 
   PlayerService({
     required this.addonService,
     LyricsService? lyricsService,
-  }) : lyricsService = lyricsService ?? LyricsService() {
+    OrchidAudioPlayer? player,
+  })  : lyricsService = lyricsService ?? LyricsService(),
+        player = player ?? OrchidAudioPlayer() {
     unawaited(_restoreLastTrack());
     unawaited(_restoreKeepPlaying());
     unawaited(_restoreAudioPipeline());
-    _trackTransitionSubscription=player.trackTransitions.listen(_handleEngineTransition);
-    _stateSubscription = player.playerStateStream.listen((state) {
+    _trackTransitionSubscription=this.player.trackTransitions.listen(_handleEngineTransition);
+    _durationSubscription = this.player.durationStream.listen((_) {
+      if (current != null && !resolving) unawaited(_matchLyricsToAudio());
+    });
+    _stateSubscription = this.player.playerStateStream.listen((state) {
       if (_disposed) return;
       notifyListeners();
       if (state.processingState == OrchidProcessingState.completed &&
@@ -759,6 +769,7 @@ class PlayerService extends ChangeNotifier {
       playingVia = _sourceName(stream.via ?? stream.quality, stream, track);
       // Start both providers while opening audio. Auto-skip still waits for
       // successful playback and the final provider decision.
+      _playingPreview = _isPreview(stream);
       final lyricsRequest = _requestLyrics(track, generation);
       lyricsRequest.ignore(); // The open may fail or be superseded.
       final source = pending = await FlacPlaybackSource.prepare(stream,
@@ -899,6 +910,7 @@ class PlayerService extends ChangeNotifier {
     final generation=++lyricsGeneration;
     _setStreamQuality(stream);
     notifyListeners();
+    _playingPreview = _isPreview(stream);
     unawaited(_loadLyricsFor(track,generation));
     unawaited(_schedulePrefetch());
     if(radioNextBatch!=null&&queue.length-queueIndex<=3){
@@ -917,11 +929,54 @@ class PlayerService extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<LyricsResult?> _requestLyrics(TrackResult track, int generation) {
+  // A preview is a clip from somewhere inside the song, so no timing fits it.
+  bool _isPreview(StreamInfo? stream) =>
+      stream?.quality?.toLowerCase() == 'preview';
+
+  /// The catalog length can belong to another version than the source plays.
+  /// Once the real length is known, choose lyrics timed for that audio.
+  Future<void> _matchLyricsToAudio() async {
+    final track = current;
+    final audio = player.duration;
+    final generation = lyricsGeneration;
+    if (_disposed || track == null || audio == null || _playingPreview ||
+        generation != _lyricsReadyGeneration ||
+        generation == _manualLyricsGeneration) {
+      return;
+    }
+    final seconds = (audio.inMilliseconds / 1000).round();
+    final chosenFor = _lyricsAudioSeconds;
+    if (seconds <= 0 || (chosenFor == null
+        ? LyricsService.sameLength(track, seconds) : chosenFor == seconds)) {
+      return;
+    }
+    _lyricsAudioSeconds = seconds;
+    try {
+      final result = await _requestLyrics(track, generation, audioSeconds: seconds);
+      if (_disposed || generation != lyricsGeneration ||
+          generation == _manualLyricsGeneration || _lyricsAudioSeconds != seconds) {
+        return;
+      }
+      lyrics = result ?? lyrics?.untimed;
+      notifyListeners();
+    } catch (e) {
+      debugPrint('[Orchid] Lyrics for this version unavailable: $e');
+      if (_disposed || generation != lyricsGeneration ||
+          generation == _manualLyricsGeneration) {
+        return;
+      }
+      lyrics = lyrics?.untimed;
+      notifyListeners();
+    }
+  }
+
+  Future<LyricsResult?> _requestLyrics(TrackResult track, int generation,
+      {int? audioSeconds}) {
     if (track.sourceId == 'orchid-download' && !addonService.online) {
       return Future.value();
     }
-    return lyricsService.fetchFor(track, onSynced: (result) {
+    return lyricsService.fetchFor(track, audioSeconds: audioSeconds,
+        timed: !_playingPreview, onSynced: (result) {
       if (_disposed || generation != lyricsGeneration ||
           generation == _manualLyricsGeneration || error != null) {
         return;
@@ -939,9 +994,14 @@ class PlayerService extends ChangeNotifier {
       if (_disposed || generation != lyricsGeneration || generation == _manualLyricsGeneration) return;
       lyrics = result;
       lyricsLoading = false;
+      _lyricsReadyGeneration = generation;
+      _lyricsAudioSeconds = null;
       notifyListeners();
-      if (playingVia != 'Downloaded' && LyricsAppearance.instance.skipUnsynced &&
-          (result == null || !result.hasSync) && hasNext) {
+      await _matchLyricsToAudio();
+      if (_disposed || generation != lyricsGeneration || generation == _manualLyricsGeneration) return;
+      if (playingVia != 'Downloaded' && !_playingPreview &&
+          LyricsAppearance.instance.skipUnsynced &&
+          lyrics?.hasSync != true && hasNext) {
         await playNext();
       }
     } catch (e) {
@@ -1025,6 +1085,7 @@ class PlayerService extends ChangeNotifier {
     radioNextBatch = null;
     ++_recommendationToken;
     _stateSubscription?.cancel();
+    unawaited(_durationSubscription?.cancel());
     _trackTransitionSubscription?.cancel();
     unawaited(player.dispose());
     unawaited(_activeSource?.dispose());
