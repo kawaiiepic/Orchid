@@ -8,6 +8,7 @@ import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 
 import '../models/addon.dart';
 import '../services/player_service.dart';
+import '../services/song_videos.dart';
 import '../services/youtube_link.dart';
 import '../widgets/orchid_style.dart';
 
@@ -28,7 +29,13 @@ Future<void> openYouTube(
   if (!navigator.mounted) return;
   await navigator.push(material.MaterialPageRoute<void>(
       fullscreenDialog: true,
-      builder: (_) => YouTubeScreen(url: url, title: track.title)));
+      builder: (_) => YouTubeScreen(
+          url: url,
+          title: track.title,
+          onUseAsCover: (id) async {
+            await SongVideos.instance.choose(track, id);
+            await SongVideos.instance.setEnabled(true);
+          })));
   if (paused && identical(player.current, playing) && !player.player.playing) {
     await player.togglePlayPause();
   }
@@ -44,10 +51,18 @@ Future<void> _openOutside(Uri url) async {
 
 /// YouTube's own mobile page, because labels often block embedded players.
 class YouTubeScreen extends StatefulWidget {
-  const YouTubeScreen({super.key, required this.url, required this.title});
+  const YouTubeScreen({
+    super.key,
+    required this.url,
+    required this.title,
+    this.onUseAsCover,
+  });
 
   final Uri url;
   final String title;
+
+  /// Keeps the video on screen as the song's moving cover.
+  final Future<void> Function(String videoId)? onUseAsCover;
 
   @override
   State<YouTubeScreen> createState() => _YouTubeScreenState();
@@ -57,6 +72,12 @@ class _YouTubeScreenState extends State<YouTubeScreen> {
   late final WebViewController _web;
   bool _loading = true;
   bool _failed = false;
+  late String? _video = YouTubeLink.idFromUrl('${widget.url}');
+
+  Future<void> _useAsCover(String id) async {
+    await widget.onUseAsCover!(id);
+    if (mounted) Navigator.of(context).pop();
+  }
 
   @override
   void initState() {
@@ -75,6 +96,11 @@ class _YouTubeScreenState extends State<YouTubeScreen> {
       await _web.setJavaScriptMode(JavaScriptMode.unrestricted);
       await _web.setNavigationDelegate(NavigationDelegate(
         onNavigationRequest: _navigate,
+        // YouTube moves between videos without loading a new page.
+        onUrlChange: (change) {
+          final id = YouTubeLink.idFromUrl(change.url);
+          if (mounted && id != _video) setState(() => _video = id);
+        },
         onPageFinished: (_) {
           if (mounted) setState(() => _loading = false);
         },
@@ -149,6 +175,12 @@ class _YouTubeScreenState extends State<YouTubeScreen> {
                     child: Text(widget.title,
                             maxLines: 1, overflow: TextOverflow.ellipsis)
                         .semiBold()),
+                if (widget.onUseAsCover != null && _video != null)
+                  OutlineButton(
+                    size: ButtonSize.small,
+                    onPressed: () => _useAsCover(_video!),
+                    child: const Text('Use as cover'),
+                  ),
                 Semantics(
                   button: true,
                   label: 'Open in YouTube or browser',

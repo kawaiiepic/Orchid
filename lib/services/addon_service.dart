@@ -12,6 +12,7 @@ import 'orchid_account.dart';
 import '../models/addon.dart';
 import 'search_ranker.dart';
 import 'playback_failure.dart';
+import 'youtube_link.dart';
 
 class AddonService {
   final Downloads downloads;
@@ -491,6 +492,32 @@ class AddonService {
       await Future<void>.delayed(Duration(milliseconds: 450 * (attempt + 1)));
     }
     throw StateError('Source request retry exhausted');
+  }
+
+  /// A YouTube video that an add-on lists for exactly this song.
+  Future<String?> findVideo(
+      TrackResult track, List<InstalledAddon> addons) async {
+    if (!online) return null;
+    for (final addon in addons.where((a) => a.manifest.canSearch)) {
+      try {
+        String? best;
+        var bestScore = 4; // Title and artist must both agree.
+        for (final row in await _addonSearch(
+            addon.baseUrl, '${track.artist} ${track.title}')) {
+          final id = row['videoId'];
+          final score = _matchScore(track, row);
+          if (id is String && YouTubeLink.validId(id) != null &&
+              score > bestScore) {
+            best = id;
+            bestScore = score;
+          }
+        }
+        if (best != null) return best;
+      } catch (error) {
+        _log('video lookup on ${addon.manifest.name} failed: $error');
+      }
+    }
+    return null;
   }
 
   /// The add-on's ID for the best match, and its YouTube video if it has one.

@@ -609,6 +609,9 @@ class PlayerService extends ChangeNotifier {
       current?.id == track.id && current?.sourceId == track.sourceId
           ? _activeStream?.videoId : null;
 
+  Future<String?> findVideo(TrackResult track) =>
+      addonService.findVideo(track, _addons);
+
   String _sourceName(String? via, StreamInfo stream, TrackResult track) {
     final name = _providerName(via, stream, track);
     // An add-on can fetch from YouTube under a name of its own.

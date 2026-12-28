@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:orchid/models/addon.dart';
+import 'package:orchid/screens/full_player_screen.dart';
 import 'package:orchid/screens/youtube_screen.dart';
 import 'package:orchid/services/addon_service.dart';
 import 'package:orchid/services/lyrics_service.dart';
@@ -14,6 +15,7 @@ import 'package:orchid/services/player_service.dart';
 import 'package:orchid/services/youtube_link.dart';
 import 'package:orchid/widgets/orchid_style.dart';
 import 'package:orchid/widgets/playback_source.dart';
+import 'package:orchid/widgets/video_cover.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:webview_flutter_platform_interface/webview_flutter_platform_interface.dart';
@@ -36,6 +38,13 @@ class _Player extends OrchidAudioPlayer {
   Future<void> pause() async => running = false;
   @override
   Future<void> setVolume(double v) async {}
+  final progress = StreamController<Duration>.broadcast(sync: true);
+  Duration at = Duration.zero;
+  @override
+  Duration get position => at;
+  @override
+  Stream<Duration> get progressStream => progress.stream;
+  void moveTo(Duration to) => progress.add(at = to);
 }
 
 class _Source extends AddonService {
@@ -48,6 +57,9 @@ class _Source extends AddonService {
 
 class _Web extends WebViewPlatform {
   final loaded = <String>[];
+  final scripts = <String>[];
+  late void Function(JavaScriptMessage) say;
+  UrlChangeCallback? urlChanged;
   late NavigationRequestCallback navigate;
   @override
   PlatformWebViewController createPlatformWebViewController(
@@ -71,6 +83,15 @@ class _Controller extends PlatformWebViewController {
   Future<void> setPlatformNavigationDelegate(
       PlatformNavigationDelegate handler) async {}
   @override
+  Future<void> addJavaScriptChannel(JavaScriptChannelParams params) async =>
+      web.say = params.onMessageReceived;
+  @override
+  Future<void> loadHtmlString(String html, {String? baseUrl}) async =>
+      web.loaded.add('page:$baseUrl');
+  @override
+  Future<void> runJavaScript(String javaScript) async =>
+      web.scripts.add(javaScript);
+  @override
   Future<void> loadRequest(LoadRequestParams params) async =>
       web.loaded.add('${params.uri}');
 }
@@ -81,6 +102,9 @@ class _Delegate extends PlatformNavigationDelegate {
   @override
   Future<void> setOnNavigationRequest(NavigationRequestCallback cb) async =>
       web.navigate = cb;
+  @override
+  Future<void> setOnUrlChange(UrlChangeCallback cb) async =>
+      web.urlChanged = cb;
   @override
   Future<void> setOnPageFinished(PageEventCallback cb) async => cb('');
   @override
@@ -213,5 +237,97 @@ void main() {
     expect(find.byType(YouTubeScreen), findsNothing);
     expect(web.loaded.last, 'about:blank');
     expect(audio.running, isTrue);
+  });
+
+  testWidgets('the video follows the song silently in place of the cover',
+      (tester) async {
+    final web = _Web();
+    WebViewPlatform.instance = web;
+    final audio = _Player()..running = true;
+    addTearDown(audio.dispose);
+    var failed = 0;
+    await tester.pumpWidget(ShadcnApp(home: SizedBox.square(dimension: 300,
+        child: VideoCover(videoId: _video, player: audio,
+            fallback: const Text('cover'), onFailure: () => failed++))));
+    double cover() => tester.widget<AnimatedOpacity>(find.ancestor(
+        of: find.text('cover'), matching: find.byType(AnimatedOpacity)))
+        .opacity;
+    expect(web.loaded, ['page:https://dev.blossomvale.orchid']);
+    expect(cover(), 1);
+    audio.at = const Duration(seconds: 30);
+    web.say(const JavaScriptMessage(message: 'ready'));
+    expect(web.scripts, ['follow(30.0,true)']);
+    web.say(const JavaScriptMessage(message: 'playing'));
+    await tester.pumpAndSettle();
+    expect(cover(), 0);
+    // Ordinary progress says nothing; a seek and a pause do.
+    audio.moveTo(const Duration(milliseconds: 30500));
+    expect(web.scripts, hasLength(1));
+    audio.moveTo(const Duration(seconds: 90));
+    audio.running = false;
+    audio.moveTo(const Duration(seconds: 90));
+    expect(web.scripts.skip(1), ['follow(90.0,true)', 'follow(90.0,false)']);
+    web.say(const JavaScriptMessage(message: 'error'));
+    await tester.pumpAndSettle();
+    expect(cover(), 1);
+    expect(failed, 1);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the video button swaps the cover and a choice is remembered',
+      (tester) async {
+    addTearDown(tester.view.reset);
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    final web = _Web();
+    WebViewPlatform.instance = web;
+    final service = (await tester.runAsync(
+        () => play(const StreamInfo(url: 'https://a.test/x'))))!;
+    addTearDown(service.dispose);
+    await tester.pumpWidget(ShadcnApp(home: FullPlayerScreen(player: service)));
+    await tester.pump();
+    final button = find.bySemanticsLabel('Video');
+    expect(find.byType(VideoCover), findsNothing);
+
+    // No known video: YouTube opens to choose one.
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(web.loaded.single, contains('/results?'));
+    expect(find.text('Use as cover'), findsNothing);
+    web.urlChanged!(const UrlChange(
+        url: 'https://m.youtube.com/watch?v=$_video'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Use as cover'));
+    await tester.pumpAndSettle();
+    expect(find.byType(YouTubeScreen), findsNothing);
+    expect(tester.widget<VideoCover>(find.byType(VideoCover)).videoId, _video);
+
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(find.byType(VideoCover), findsNothing);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(find.byType(VideoCover), findsOneWidget);
+
+    // A blocked video gives the cover back.
+    web.say(const JavaScriptMessage(message: 'error'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(VideoCover), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 10));
+  });
+
+  test('only an exact add-on match supplies a video', () async {
+    const addon = InstalledAddon(baseUrl: 'https://addon.test',
+        manifest: AddonManifest(id: 'a', name: 'Aero', version: '1',
+            resources: ['search']));
+    Future<String?> find(String title) => AddonService(client: MockClient(
+        (_) async => http.Response(jsonEncode({'tracks': [
+          {'id': 7, 'title': title, 'artist': 'Artist & Co', 'videoId': _video}
+        ]}), 200))).findVideo(_song(), [addon]);
+    expect(await find('Song'), _video);
+    expect(await find('Another'), isNull);
   });
 }

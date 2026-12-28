@@ -13,7 +13,7 @@ abstract final class YouTubeLink {
   static String? validId(String? value) =>
       value != null && _id.hasMatch(value) ? value : null;
 
-  static String? _fromUrl(String? value) {
+  static String? idFromUrl(String? value) {
     final uri = Uri.tryParse(value?.trim() ?? '');
     if (uri == null) return null;
     if (uri.host == 'youtu.be') {
@@ -23,11 +23,13 @@ abstract final class YouTubeLink {
         ? validId(uri.queryParameters['v']) : null;
   }
 
+  static String? idFor(TrackResult track, {String? videoId}) =>
+      validId(videoId) ?? validId(track.videoId) ?? idFromUrl(track.shareUrl);
+
   /// The song's own video when one is known, otherwise a search for it.
   /// [videoId] is the video that the song is playing from.
   static Uri forTrack(TrackResult track, {String? videoId}) {
-    final id = validId(videoId) ?? validId(track.videoId) ??
-        _fromUrl(track.shareUrl);
+    final id = idFor(track, videoId: videoId);
     return id != null
         ? Uri.https('m.youtube.com', '/watch', {'v': id})
         : Uri.https('m.youtube.com', '/results',
