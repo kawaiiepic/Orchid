@@ -10,9 +10,10 @@ import 'lyrics_service.dart';
 import 'orchid_account.dart';
 
 import '../models/addon.dart';
-import './internal_addons/spotify_addon_service.dart';
+import 'same_song.dart';
 import 'search_ranker.dart';
 import 'playback_failure.dart';
+import 'youtube_link.dart';
 
 class AddonService {
   final Downloads downloads;
@@ -127,18 +128,29 @@ class AddonService {
     final buckets = await Future.wait([
       _searchItunes(q),
       _searchAddons(addons, q),
-      _searchSpotifyAddon(q),
     ]);
 
     final merged = [
       ...buckets[0],  // iTunes results
       ...buckets[1],  // User addon results
-      ...buckets[2],  // Spotify addon results (fallback)
     ];
-    _log('raw hits: itunes=${buckets[0].length} addons=${buckets[1].length} spotify=${buckets[2].length}');
+    _log('raw hits: itunes=${buckets[0].length} addons=${buckets[1].length}');
     final deduped = _dedupe(merged);
     _log('after dedupe: ${deduped.length}');
     return SearchRanker.rank(q, deduped);
+  }
+
+  /// Songs from one add-on alone. Unlike the combined search, this throws when
+  /// the add-on fails, since there is nothing else to show.
+  Future<List<TrackResult>> searchOneAddon(
+      InstalledAddon addon, String query) async {
+    final rows = await _addonSearch(addon.baseUrl, query)
+        .timeout(const Duration(seconds: 15));
+    return SearchRanker.rank(query, _dedupe([
+      for (final row in rows)
+        TrackResult.fromAddonJson(row, addonBaseUrl: addon.baseUrl,
+            addonName: addon.manifest.name, canStream: addon.manifest.canStream),
+    ]));
   }
 
   /// Supplement the main catalog without letting slow add-ons block its UI.
@@ -288,21 +300,6 @@ class AddonService {
     return results;
   }
 
-  Future<List<TrackResult>> _searchSpotifyAddon(String q) async {
-    try {
-      final spotify = SpotifyAddonService();
-      final results = await spotify.searchTracks(q, limit: 25);
-      
-      if (results.isNotEmpty) {
-        _log('spotify addon found ${results.length} tracks');
-      }
-      return results;
-    } catch (e) {
-      _log('spotify addon search error: $e');
-      return [];
-    }
-  }
-
   /// Collapse duplicate recordings even when providers attach different ISRCs,
   /// IDs or albums to the same title/artist. Explicit version titles remain
   /// separate (for example: live, acoustic or remastered).
@@ -314,28 +311,27 @@ class AddonService {
       return 3;
     }
 
-    String normalize(String value) => value
-        .toLowerCase()
-        .replaceAll(RegExp(r'[^a-z0-9]+'), ' ')
-        .trim()
-        .replaceAll(RegExp(r'\\s+'), ' ');
+    // List.sort may reorder equals, so put each group in place by hand.
+    final ranked = [
+      for (var level = 0; level < 4; level++)
+        ...input.where((track) => priority(track) == level),
+    ];
 
-    final ranked = List<TrackResult>.from(input)
-      ..sort((a, b) => priority(a).compareTo(priority(b)));
-
-    final seen = <String>{};
+    final songs = <String, List<SongIdentity>>{};
+    final ids = <String>{};
     final result = <TrackResult>[];
     for (final track in ranked) {
       // Do not use ISRC as the primary key: the same song can have several
       // ISRCs, while many other hits have no ISRC at all.
-      final title = normalize(track.title);
-      final artist = normalize(track.artist);
-      final identity = title.isNotEmpty && artist.isNotEmpty
-          ? 'song:$artist|$title'
-          : 'id:${track.sourceId}|${track.id}';
-      if (seen.add(identity)) {
-        result.add(track);
+      final song = SongIdentity(track);
+      final group = songs.putIfAbsent(song.base, () => []);
+      final listed = track.id.isNotEmpty &&
+          !ids.add('${track.sourceId}|${track.id}');
+      if (listed || group.any(song.matches)) {
+        continue;
       }
+      group.add(song);
+      result.add(track);
     }
     _log('collapsed ${input.length - result.length} duplicate songs');
     return result;
@@ -379,7 +375,7 @@ class AddonService {
         track.addonBaseUrl!.isNotEmpty) {
       _log('step1: direct stream from ${track.sourceName}');
       try {
-        return await _streamFromAddon(track.addonBaseUrl!, track.id);
+        return await _streamFromAddon(track.addonBaseUrl!, track.id, track.videoId, track.service);
       } catch (e) {
         failure = PlaybackFailure.source(track.sourceName, e);
         _log('step1 FAILED: $failure');
@@ -404,7 +400,7 @@ class AddonService {
           continue;
         }
         _log('step2 ${addon.manifest.name}: matched track → stream');
-        return await _streamFromAddon(addon.baseUrl, matched);
+        return await _streamFromAddon(addon.baseUrl, matched.$1, matched.$2, matched.$3);
       } catch (e) {
         final cause = PlaybackFailure.source(addon.manifest.name, e);
         failure ??= cause;
@@ -511,7 +507,34 @@ class AddonService {
     throw StateError('Source request retry exhausted');
   }
 
-  Future<String?> _matchOnAddon(
+  /// A YouTube video that an add-on lists for exactly this song.
+  Future<String?> findVideo(
+      TrackResult track, List<InstalledAddon> addons) async {
+    if (!online) return null;
+    for (final addon in addons.where((a) => a.manifest.canSearch)) {
+      try {
+        String? best;
+        var bestScore = 4; // Title and artist must both agree.
+        for (final row in await _addonSearch(
+            addon.baseUrl, '${track.artist} ${track.title}')) {
+          final id = row['videoId'];
+          final score = _matchScore(track, row);
+          if (id is String && YouTubeLink.validId(id) != null &&
+              score > bestScore) {
+            best = id;
+            bestScore = score;
+          }
+        }
+        if (best != null) return best;
+      } catch (error) {
+        _log('video lookup on ${addon.manifest.name} failed: $error');
+      }
+    }
+    return null;
+  }
+
+  /// The add-on's ID for the best match, its YouTube video and its service.
+  Future<(String, String?, String?)?> _matchOnAddon(
     InstalledAddon addon,
     TrackResult target,
     String query,
@@ -528,6 +551,8 @@ class AddonService {
     _log('  candidates=${tracks.length}');
 
     String? bestId;
+    String? bestVideo;
+    String? bestService;
     var bestScore = -1;
     String? bestLabel;
     for (final m in tracks) {
@@ -536,11 +561,13 @@ class AddonService {
       if (score > bestScore) {
         bestScore = score;
         bestId = '${m['id']}';
+        bestVideo = m['videoId'] is String ? m['videoId'] as String : null;
+        bestService = musicServiceOf(m);
         bestLabel = label;
       }
     }
     _log('  best score=$bestScore id=$bestId ($bestLabel) need>=2');
-    if (bestScore >= 2 && bestId != null) return bestId;
+    if (bestScore >= 2 && bestId != null) return (bestId, bestVideo, bestService);
     return null;
   }
 
@@ -579,19 +606,21 @@ class AddonService {
 
   // A tap can race next-track prefetch. Share the in-flight request only;
   // signed stream URLs may expire or be single-use.
-  Future<StreamInfo> _streamFromAddon(String baseUrl, String id) {
+  Future<StreamInfo> _streamFromAddon(
+      String baseUrl, String id, String? videoId, String? service) {
     final key = (baseUrl, id);
     final epoch = _searchEpoch;
     return _pendingStreams.putIfAbsent(key, () async {
       try {
-        return await _fetchStream(baseUrl, id);
+        return await _fetchStream(baseUrl, id, videoId, service);
       } finally {
         if (epoch == _searchEpoch) _pendingStreams.remove(key);
       }
     });
   }
 
-  Future<StreamInfo> _fetchStream(String baseUrl, String id) async {
+  Future<StreamInfo> _fetchStream(
+      String baseUrl, String id, String? videoId, String? service) async {
     final uri = Uri.parse('$baseUrl/stream/${Uri.encodeComponent(id)}');
     final res = await _getWithRetry(uri);
     _log('  stream HTTP ${res.statusCode}');
@@ -603,6 +632,6 @@ class AddonService {
     if (url is! String || url.trim().isEmpty) {
       throw const PlaybackFailure('The add-on didn’t provide a playable audio link. Try another source.');
     }
-    return StreamInfo.fromJson(body, via: baseUrl);
+    return StreamInfo.fromJson(body, via: baseUrl, videoId: videoId, service: service);
   }
 }

@@ -5,6 +5,7 @@ import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 import 'artist_artwork.dart';
 import 'catalog_surfaces.dart';
+import 'baked_blur.dart';
 import 'orchid_adaptive_controls.dart';
 import 'orchid_style.dart';
 import 'orchid_hover_menu.dart';
@@ -20,7 +21,7 @@ class AlbumPaper extends StatelessWidget {
         if (!MediaQuery.highContrastOf(context) &&
             artwork?.startsWith('https://') == true)
           IgnorePointer(
-              child: RepaintBoundary(
+              child: BakedBlur(
                   child: ClipRect(
                       child: ImageFiltered(
             imageFilter: ImageFilter.blur(
@@ -167,7 +168,9 @@ class MobileArtistHeader extends StatelessWidget {
       required this.follow,
       required this.play,
       required this.radio,
-      this.discography});
+      this.discography,
+      this.caption = '',
+      this.bleed = 18});
 
   final String artist;
   final String? artwork;
@@ -176,33 +179,48 @@ class MobileArtistHeader extends StatelessWidget {
   final VoidCallback? radio;
   final VoidCallback? discography;
 
+  /// Genres and listener count shown beneath the name.
+  final String caption;
+
+  /// Horizontal page padding the photo extends across.
+  final double bleed;
+
   @override
   Widget build(BuildContext context) {
-    final size = MediaQuery.sizeOf(context);
-    final height = (size.width * .94).clamp(245.0, 440.0);
+    final wide = MediaQuery.sizeOf(context).width >= 600;
+    return LayoutBuilder(
+        builder: (context, bounds) =>
+            _content(context, bounds.maxWidth + bleed * 2, wide));
+  }
+
+  Widget _content(BuildContext context, double width, bool wide) {
+    final height = wide
+        ? (width * .46).clamp(300.0, 470.0)
+        : (width * .94).clamp(245.0, 440.0);
     return Column(children: [
       SizedBox(
         height: height,
         child: OverflowBox(
-          minWidth: size.width,
-          maxWidth: size.width,
+          minWidth: width,
+          maxWidth: width,
           child: Stack(fit: StackFit.expand, children: [
             ShaderMask(
               blendMode: BlendMode.dstIn,
-              shaderCallback: (bounds) => const LinearGradient(
+              shaderCallback: (bounds) => LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                colors: [
+                colors: const [
                   Color(0xFFFFFFFF),
                   Color(0xFFFFFFFF),
                   Color(0x00FFFFFF)
                 ],
-                stops: [0, .56, 1],
+                stops: [0, wide ? .46 : .56, wide ? .9 : 1],
               ).createShader(bounds),
               child: ArtistArtwork(
                   artist: artist,
-                  size: size.width,
+                  size: width,
                   radius: 0,
+                  alignment: const Alignment(0, -.45),
                   fallbackUrl: artwork),
             ),
             const DecoratedBox(
@@ -230,7 +248,7 @@ class MobileArtistHeader extends StatelessWidget {
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                          fontSize: 35,
+                          fontSize: wide ? 46 : 35,
                           height: 1.05,
                           fontWeight: FontWeight.w700,
                           shadows: OrchidStyle.isPaper(context)
@@ -245,12 +263,18 @@ class MobileArtistHeader extends StatelessWidget {
           ]),
         ),
       ),
-      const SizedBox(height: 10),
+      if (caption.isNotEmpty)
+        Text(caption,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+                fontSize: 14,
+                color: Theme.of(context).colorScheme.mutedForeground)),
+      const SizedBox(height: 14),
       Row(mainAxisAlignment: MainAxisAlignment.center, children: [
         follow,
-        const SizedBox(width: 14),
-        Flexible(child: CatalogPlayButton(play: play)),
-        const SizedBox(width: 14),
+        const SizedBox(width: 20),
+        CatalogPlayButton(play: play, round: true),
+        const SizedBox(width: 20),
         if (discography != null)
           CatalogGlassAction(
               CupertinoIcons.music_albums, 'View full discography', discography)
@@ -341,11 +365,15 @@ class MobileAlbumHeader extends StatelessWidget {
 
 /// Reuse one responsive play target for album, playlist and artist pages.
 class CatalogPlayButton extends StatelessWidget {
-  const CatalogPlayButton({super.key, required this.play});
+  const CatalogPlayButton({super.key, required this.play, this.round = false});
   final VoidCallback? play;
+
+  /// Large circular button used beneath an artist's photo.
+  final bool round;
 
   @override
   Widget build(BuildContext context) {
+    if (round) return _round(context);
     const content = Row(
         mainAxisSize: MainAxisSize.min,
         mainAxisAlignment: MainAxisAlignment.center,
@@ -377,6 +405,47 @@ class CatalogPlayButton extends StatelessWidget {
           child: IconTheme.merge(
               data: const IconThemeData(color: Color(0xffffffff)),
               child: content)),
+    );
+  }
+
+  Widget _round(BuildContext context) {
+    const icon = Padding(
+        padding: EdgeInsets.only(left: 3),
+        child: Icon(CupertinoIcons.play_fill,
+            size: 28, color: Color(0xffffffff)));
+    return Semantics(
+      button: true,
+      label: 'Play',
+      enabled: play != null,
+      child: Opacity(
+        opacity: play == null ? .45 : 1,
+        child: OrchidStyle.liquid(context)
+            ? glass.GlassButton.custom(
+                onTap: play ?? () {},
+                enabled: play != null,
+                width: 68,
+                height: 68,
+                useOwnLayer: true,
+                settings: OrchidStyle.actionGlass,
+                quality: glass.GlassQuality.premium,
+                shape: const glass.LiquidOval(),
+                style: glass.GlassButtonStyle.filled,
+                stretch: MediaQuery.disableAnimationsOf(context) ? 0 : .16,
+                child: const Center(child: icon))
+            : MouseRegion(
+                cursor: SystemMouseCursors.click,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: play,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                        color: Theme.of(context).colorScheme.primary,
+                        shape: BoxShape.circle),
+                    child: const SizedBox.square(
+                        dimension: 68, child: Center(child: icon)),
+                  ),
+                )),
+      ),
     );
   }
 }

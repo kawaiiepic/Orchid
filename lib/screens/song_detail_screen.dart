@@ -32,7 +32,7 @@ void showSongDetailDrawer(BuildContext context, {
   bool nowPlaying = false,
   TrackResult? track,
 }) {
-  showContentDrawer(context, musicDetail: true, paper: true, builder: (_) => SongDetailScreen(
+  showContentDrawer(context, musicDetail: true, paper: true, behindPlayer: true, builder: (_) => SongDetailScreen(
     player:player, addonService:addonService, addons:addons,
     library:library, title:title, artist:artist, album:album,
     artworkUrl:artworkUrl, listenedAt:listenedAt,
@@ -106,6 +106,60 @@ class _SongDetailScreenState extends State<SongDetailScreen>{
    }
  }
 
+ /// Ruled section: the label sits beside its content on wide windows.
+ Widget _section(String title, Widget child) {
+   final colors = Theme.of(context).colorScheme;
+   final label = Text(title, style: TextStyle(fontSize: 18,
+     fontWeight: FontWeight.w700, color: colors.mutedForeground));
+   final rule = Container(height: 1, color: colors.border);
+   if (MediaQuery.sizeOf(context).width < 1000) {
+     return Padding(padding: const EdgeInsets.only(top: 28), child: Column(
+       crossAxisAlignment: CrossAxisAlignment.stretch,
+       children: [label, const SizedBox(height: 10), rule,
+         const SizedBox(height: 14), child]));
+   }
+   return Padding(padding: const EdgeInsets.only(top: 28), child: Column(
+     crossAxisAlignment: CrossAxisAlignment.stretch,
+     children: [rule, const SizedBox(height: 14), Row(
+       crossAxisAlignment: CrossAxisAlignment.start,
+       children: [SizedBox(width: 230, child: label),
+         const SizedBox(width: 20), Expanded(child: child)])]));
+ }
+
+ Widget _link(String text, VoidCallback? open, {bool accent = false}) => MouseRegion(
+   cursor: open == null ? MouseCursor.defer : SystemMouseCursors.click,
+   child: GestureDetector(
+     behavior: HitTestBehavior.opaque,
+     onTap: open,
+     child: Text(text, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500,
+       color: accent && open != null ? Theme.of(context).colorScheme.primary
+           : Theme.of(context).colorScheme.mutedForeground))));
+
+ /// Artist and album open their pages, followed by the song's details.
+ Widget _details(bool centered) {
+   final library = widget.library;
+   final album = widget.album?.trim() ?? '';
+   return Wrap(
+     alignment: centered ? WrapAlignment.center : WrapAlignment.start,
+     spacing: 6, runSpacing: 3,
+     children: [
+       _link(widget.artist, library == null ? null : () => openArtistPage(context,
+         artist: widget.artist, player: widget.player,
+         addonService: widget.addonService, addons: widget.addons,
+         library: library), accent: true),
+       if (album.isNotEmpty) ...[
+         _link('·', null),
+         _link(album, library == null ? null : () => openAlbumPage(context,
+           artist: widget.artist, album: album,
+           artwork: widget.artworkUrl ?? widget.track?.artworkUrl,
+           player: widget.player, addonService: widget.addonService,
+           addons: widget.addons, library: library)),
+       ],
+       if (displayedDuration != null) _link('· ${displayedDuration!}', null),
+       if (widget.nowPlaying) _link('· Now playing', null),
+     ]);
+ }
+
  Widget _trackRows(List<TrackResult> tracks) => Column(
    children: [
      for (final track in tracks)
@@ -177,15 +231,10 @@ class _SongDetailScreenState extends State<SongDetailScreen>{
        crossAxisAlignment: CrossAxisAlignment.start,
        children: [
          if (popular.isNotEmpty) ...[
-           const SizedBox(height: 28),
-           OrchidSectionHeader(title: 'Popular tracks by ${widget.artist}'),
-           _trackRows(popular),
+           _section('More By ${widget.artist}', _trackRows(popular)),
          ],
          if (related.isNotEmpty) ...[
-           const SizedBox(height: 28),
-           const OrchidSectionHeader(title: 'Fans also like'),
-           const SizedBox(height: 12),
-           SingleChildScrollView(
+           _section('Similar Artists', SingleChildScrollView(
              scrollDirection: Axis.horizontal,
              child: Row(
                crossAxisAlignment: CrossAxisAlignment.start,
@@ -220,7 +269,7 @@ class _SongDetailScreenState extends State<SongDetailScreen>{
                    ),
                ],
              ),
-           ),
+           )),
          ],
        ],
      );
@@ -234,14 +283,7 @@ class _SongDetailScreenState extends State<SongDetailScreen>{
          .where((song) => norm(song.title) != norm(widget.title))
          .toList();
      if (songs.isEmpty) return const SizedBox.shrink();
-     return Column(
-       crossAxisAlignment: CrossAxisAlignment.start,
-       children: [
-         const SizedBox(height: 28),
-         OrchidSectionHeader(title: 'Songs from ${widget.album}'),
-         _trackRows(songs),
-       ],
-     );
+     return _section('Songs From ${widget.album}', _trackRows(songs));
    },
  );
 
@@ -250,14 +292,7 @@ class _SongDetailScreenState extends State<SongDetailScreen>{
    builder: (context, snapshot) {
      final songs = snapshot.data ?? <TrackResult>[];
      if (songs.isEmpty) return const SizedBox.shrink();
-     return Column(
-       crossAxisAlignment: CrossAxisAlignment.start,
-       children: [
-         const SizedBox(height: 28),
-         const OrchidSectionHeader(title: 'Recommended'),
-         _trackRows(songs),
-       ],
-     );
+     return _section('You Might Also Like', _trackRows(songs));
    },
  );
 
@@ -269,23 +304,20 @@ class _SongDetailScreenState extends State<SongDetailScreen>{
      final lines = result.displayText.trim().split('\n')
          .where((line) => line.trim().isNotEmpty).take(6).toList();
      if (lines.isEmpty) return const SizedBox.shrink();
-     return Padding(padding: const EdgeInsets.only(top: 28),
-       child: BrowseGlass(radius: 23, child: Padding(padding: const EdgeInsets.all(19),
-       child: Column(
+     return _section('Lyrics', Column(
        crossAxisAlignment: CrossAxisAlignment.start,
        children: [
-         const OrchidSectionHeader(title: 'Lyrics'),
-         const SizedBox(height: 12),
          for (final line in lines)
            Padding(
              padding: const EdgeInsets.only(bottom: 7),
              child: Text(line, style: const TextStyle(
-               fontSize: 18, fontWeight: FontWeight.w500, height: 1.35)),
+               fontSize: 23, letterSpacing: -.4,
+               fontWeight: FontWeight.w700, height: 1.25)),
            ),
          const SizedBox(height: 4),
          Text('Via ${result.providerLabel}').small().muted(),
        ],
-     ))));
+     ));
    },
  );
  String norm(String s) => s.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{M}\p{N}]+', unicode: true), ' ').trim();
@@ -366,8 +398,9 @@ class _SongDetailScreenState extends State<SongDetailScreen>{
     showViewSong:false,
     showMenuButton:false,
     openOnTap:true,
-    child:const BrowseGlass(child: SizedBox.square(dimension: 48,
-      child: Center(child: Icon(LucideIcons.ellipsis,size:22)))),
+    child:BrowseGlass(child: SizedBox.square(dimension: 48,
+      child: Center(child: Icon(LucideIcons.ellipsis,size:22,
+        color: Theme.of(context).colorScheme.foreground)))),
 
   );
  }
@@ -395,7 +428,7 @@ class _SongDetailScreenState extends State<SongDetailScreen>{
      padding: MediaQuery.sizeOf(context).width < 600
        ? EdgeInsets.fromLTRB(18, MediaQuery.paddingOf(context).top + 60, 18,
            OrchidStyle.iosDockClearance(context) + 20)
-       : const EdgeInsets.fromLTRB(24, 16, 30, 28),
+       : EdgeInsets.fromLTRB(24, 16, 30, OrchidStyle.playerClearance(context) + 28),
      children:[
        OrchidDetailHeader(
          eyebrow: 'Song',
@@ -406,6 +439,7 @@ class _SongDetailScreenState extends State<SongDetailScreen>{
            if (displayedDuration != null) displayedDuration!,
            if (widget.nowPlaying) 'Now playing',
          ].join(' · '),
+         subtitleContent: _details(mobile),
          artwork: artwork(),
          trailing: mobile ? null : Row(mainAxisSize: MainAxisSize.min, children: [
            DownloadStatus(widget.addonService.downloads, savedSong),
@@ -420,7 +454,7 @@ class _SongDetailScreenState extends State<SongDetailScreen>{
            ]),
            if (playing) const Text('Starting…'),
            DownloadStatus(widget.addonService.downloads, savedSong),
-         ]) : Wrap(alignment: WrapAlignment.center, spacing: 10, runSpacing: 10, children: [
+         ]) : Wrap(spacing: 10, runSpacing: 10, children: [
            OrchidAdaptiveControls.button(
              prominent: true,
              onPressed: busy ? null : playFirst,
@@ -441,17 +475,16 @@ class _SongDetailScreenState extends State<SongDetailScreen>{
          ]),
        ),
        if (widget.listenedAt != null) ...[
-         const SizedBox(height: 28),
-         const OrchidSectionHeader(title: 'About this song'),
-         const SizedBox(height: 12),
-         const Text('Last listened').small().muted(),
-         const SizedBox(height: 5),
-         Text(_listenedLabel(widget.listenedAt!.toLocal())).semiBold(),
+         _section('About', Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+           const Text('Last listened').small().muted(),
+           const SizedBox(height: 5),
+           Text(_listenedLabel(widget.listenedAt!.toLocal())).semiBold(),
+         ])),
        ],
        _lyricsSection(),
-       _recommendedSection(),
-       _artistDiscovery(),
        _albumDiscovery(),
+       _artistDiscovery(),
+       _recommendedSection(),
        const SizedBox(height: 28),
        const OrchidSectionHeader(
          title:'Playback sources',

@@ -98,4 +98,23 @@ void main() {
         .searchCatalogSongs('dont get too far', [addon], [catalog]);
     expect(found.single.id, 'playable');
   });
+
+  test('one song from the catalog and an add-on is listed once', () async {
+    final client = MockClient((request) async => response({
+          'tracks': [
+            {'id': 'a', 'title': 'cryin too much', 'artist': 'sadeyes',
+              'duration': 151},
+            {'id': 'b', 'title': 'Cryin Too Much (Slowed)', 'artist': 'sadeyes'},
+          ]
+        }));
+    addTearDown(client.close);
+    final found = await AddonService(client: client)
+        .searchCatalogSongs('cryin too much', [addon], const [
+      TrackResult(
+          id: '1', title: 'Cryin Too Much (feat. Koi & LiL Xtra)',
+          artist: 'sadeyes', duration: 152,
+          sourceId: 'apple-music', sourceName: 'Apple Music'),
+    ]);
+    expect(found.map((track) => track.id), ['a', 'b']);
+  });
 }

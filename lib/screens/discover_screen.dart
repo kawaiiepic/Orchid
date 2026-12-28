@@ -260,7 +260,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     children: [
       widget.header,
       _pageInset(Row(children: [
-        Expanded(child: Text(MediaQuery.sizeOf(context).width < 850 ? 'New' : 'Discover',
+        Expanded(child: Text('New',
           style: OrchidStyle.heading.copyWith(
             fontSize: MediaQuery.sizeOf(context).width < 850 ? 37 : 32))),
         if (!OrchidStyle.isIOS && loading && home != null)

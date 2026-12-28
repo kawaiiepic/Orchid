@@ -1,5 +1,4 @@
 import 'package:shadcn_flutter/shadcn_flutter.dart';
-import 'orchid_style.dart';
 import 'catalog_surfaces.dart';
 
 /// Shared, responsive header for album, artist, and song detail pages.
@@ -56,32 +55,18 @@ class OrchidDetailHeader extends StatelessWidget {
                   children: [actions, if (trailing != null) trailing!]),
             ]);
           }
-          final artworkSize = (constraints.maxWidth * .24).clamp(160.0, 232.0);
+          final artworkSize = (constraints.maxWidth * .28).clamp(170.0, 270.0);
           final details = Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Row(children: [
-                Expanded(
-                    child: Text(eyebrow.toUpperCase(),
-                        style: TextStyle(
-                          fontSize: 12,
-                          letterSpacing: 1.35,
-                          fontWeight: FontWeight.w700,
-                          color: OrchidStyle.isPaper(context)
-                              ? OrchidStyle.libraryAccent
-                              : OrchidStyle.violet,
-                        ))),
-                if (trailing != null) trailing!,
-              ]),
-              const SizedBox(height: 5),
               Text(title,
                   maxLines: 3,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: Theme.of(context).colorScheme.foreground,
-                    fontSize: (constraints.maxWidth * .05).clamp(32.0, 48.0),
-                    letterSpacing: -1.1,
+                    fontSize: (constraints.maxWidth * .036).clamp(26.0, 34.0),
+                    letterSpacing: -.7,
                     height: 1.12,
                     fontWeight: FontWeight.w700,
                   )),
@@ -96,14 +81,23 @@ class OrchidDetailHeader extends StatelessWidget {
                           fontSize: 16,
                         )),
               ],
+              const SizedBox(height: 6),
+              Text(eyebrow,
+                  style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                      color: Theme.of(context).colorScheme.mutedForeground)),
               const SizedBox(height: 20),
-              actions,
+              Row(children: [
+                Expanded(child: actions),
+                if (trailing != null) trailing!,
+              ]),
             ],
           );
           final cover = SizedBox(
             width: artworkSize,
             height: artworkSize,
-            child: artwork,
+            child: CatalogSleeve(radius: 12, child: artwork),
           );
           return Row(
             crossAxisAlignment: CrossAxisAlignment.end,

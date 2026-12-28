@@ -224,18 +224,23 @@ void main() {
               openTopSongs: () {},
               openMixBuilder: () {},
               openProfile: () {}));
-      expect(find.text('Made For You'), findsOneWidget);
       expect(find.text('Favorites Mix'), findsOneWidget);
       expect(find.text('Something different'), findsNothing);
-      if (width == 320) {
-        scroll.jumpTo(230);
-        await tester.pumpAndSettle();
+      // Lower shelves are built lazily, so bring each one into range.
+      Future<void> reveal(Finder target) async {
+        while (target.evaluate().isEmpty &&
+            scroll.offset < scroll.position.maxScrollExtent) {
+          scroll.jumpTo((scroll.offset + 200)
+              .clamp(0.0, scroll.position.maxScrollExtent));
+          await tester.pumpAndSettle();
+        }
+        expect(target, findsOneWidget);
       }
-      expect(find.byIcon(LucideIcons.circleArrowDown), findsOneWidget);
-      if (width == 320) {
-        scroll.jumpTo(0);
-        await tester.pumpAndSettle();
-      }
+
+      await reveal(find.text('Made For You'));
+      await reveal(find.byIcon(LucideIcons.circleArrowDown));
+      scroll.jumpTo(0);
+      await tester.pumpAndSettle();
       if (ios) {
         expect(find.byType(CupertinoSliverRefreshControl, skipOffstage: false),
             findsOneWidget);

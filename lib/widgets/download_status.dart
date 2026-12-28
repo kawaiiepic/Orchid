@@ -26,7 +26,7 @@ class DownloadStatus extends StatelessWidget {
                     size: 16,
                     color: OrchidStyle.isPaper(context)
                         ? OrchidStyle.libraryAccent
-                        : OrchidStyle.violet,
+                        : OrchidStyle.accent,
                     semanticLabel: 'Downloaded')
                 : Semantics(
                     label: 'Downloading',

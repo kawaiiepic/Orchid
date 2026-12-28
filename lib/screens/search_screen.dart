@@ -12,6 +12,7 @@ import '../models/addon.dart';
 import '../services/addon_service.dart';
 import '../services/music_catalog_service.dart';
 import '../services/orchid_account.dart';
+import '../services/playback_failure.dart';
 import '../widgets/apple_cover.dart';
 import '../widgets/download_status.dart';
 import '../widgets/content_drawer.dart';
@@ -22,12 +23,16 @@ import '../widgets/artist_artwork.dart';
 import '../widgets/orchid_style.dart';
 import '../widgets/music_category_grid.dart';
 import '../widgets/mobile_catalog_header.dart';
+import '../widgets/playback_source.dart';
 import '../widgets/playlist_artwork.dart';
+import '../widgets/search_source_picker.dart';
 import '../widgets/song_context_menu.dart';
 import '../widgets/track_duration.dart';
+import '../widgets/youtube_results.dart';
 import 'music_detail_pages.dart';
+import 'youtube_screen.dart';
 
-enum SearchCategory { all, artists, tracks, albums, playlists }
+enum SearchCategory { all, artists, tracks, youtube, albums, playlists }
 
 class SearchScreen extends StatefulWidget {
   final Widget header;
@@ -49,6 +54,11 @@ class _SearchScreenState extends State<SearchScreen> {
       ? '' : '_${widget.account.downloadAccount}';
   String get _catalogKey => 'orchid_recent_searches_v1$_userSuffix';
   String get _libraryKey => 'orchid_library_searches_v1$_userSuffix';
+  static const _sourceKey = 'orchid_search_source_v1';
+  String _savedSource = SearchSource.all;
+  String get _source => SearchSource.current(_savedSource, widget.addons);
+  InstalledAddon? get _onlyAddon => widget.addons
+      .where((addon) => addon.baseUrl == _source).firstOrNull;
   bool _inLibrary = false;
   String get _recentKey => _inLibrary ? _libraryKey : _catalogKey;
   final _history = <String, List<String>>{};
@@ -70,6 +80,7 @@ class _SearchScreenState extends State<SearchScreen> {
       final preferences = await SharedPreferences.getInstance();
       if (!mounted) return;
       setState(() {
+        _savedSource = preferences.getString(_sourceKey) ?? _savedSource;
         for (final key in [_catalogKey, _libraryKey]) {
           _history[key] ??= preferences.getStringList(key) ?? [];
         }
@@ -144,6 +155,9 @@ class _SearchScreenState extends State<SearchScreen> {
       _category == SearchCategory.artists;
   bool get _playlistsOn => _category == SearchCategory.all ||
       _category == SearchCategory.playlists;
+  bool get _youTubeOn => _category == SearchCategory.youtube;
+  bool _youTubeMusic = true;
+  List<TrackResult> _videos = [];
   String _norm(String s) => LibrarySearch.normalize(s);
 
   List<MusicPlaylist> get _playlists {
@@ -170,6 +184,13 @@ class _SearchScreenState extends State<SearchScreen> {
     ++_generation;
     if (_inLibrary || value.trim().isEmpty) {
       _search();
+    } else if (_youTubeOn) {
+      // The server's few daily searches are not spent on half-typed words.
+      setState(() {
+        _videos = [];
+        _searching = false;
+        _status = 'Press Search to look on YouTube';
+      });
     } else {
       _searchDebounce = Timer(const Duration(milliseconds: 600), _search);
     }
@@ -185,8 +206,16 @@ class _SearchScreenState extends State<SearchScreen> {
     if (_inLibrary || query.isEmpty) {
       _usingAppleCatalog = false;
       setState(() { _tracks=[]; _albums=[]; _artists=[]; _applePlaylists=[];
-        _searching=false; _status=null; });
+        _videos=[]; _searching=false; _status=null; });
       return;
+    }
+    if (_youTubeOn) return _searchYouTube(query, generation);
+    final songsElsewhere = _tracksOn && _onlyAddon != null;
+    if (songsElsewhere && _category == SearchCategory.tracks) {
+      // Nothing here comes from Apple Music.
+      setState(() { _tracks=[]; _albums=[]; _artists=[]; _applePlaylists=[];
+        _searching=true; _status='Searching…'; });
+      return _finishTrackSearch(query, generation, []);
     }
     setState(() { _searching=true; _status='Searching…'; });
     try {
@@ -238,7 +267,7 @@ class _SearchScreenState extends State<SearchScreen> {
           .toList();
       final playlists=rows('playlists');
       setState(() {
-        _tracks=_tracksOn?tracks:[];
+        _tracks=_tracksOn && !songsElsewhere?tracks:[];
         _albums=_albumsOn?albums:[];
         _artists=_artistsOn?artists:[];
         _applePlaylists=_playlistsOn?playlists:[];
@@ -255,7 +284,7 @@ class _SearchScreenState extends State<SearchScreen> {
         try {
           final catalog=MusicCatalogService.instance;
           final fallback=await Future.wait<dynamic>([
-            _tracksOn?catalog.searchTracks(query):Future.value(<TrackResult>[]),
+            _tracksOn && !songsElsewhere?catalog.searchTracks(query):Future.value(<TrackResult>[]),
             _albumsOn?catalog.searchAlbums(query):Future.value(<MusicAlbum>[]),
             _artistsOn?catalog.searchArtists(query):Future.value(<String>[]),
           ]);
@@ -290,6 +319,82 @@ class _SearchScreenState extends State<SearchScreen> {
     }
   }
 
+  Future<void> _searchYouTube(String query, int generation) async {
+    setState(() { _videos = []; _searching = true; _status = 'Searching…'; });
+    String? status;
+    var videos = <TrackResult>[];
+    try {
+      if (!widget.account.signedIn) {
+        status = 'Sign in to search YouTube';
+      } else {
+        videos = YouTubeResults.parse(await widget.account
+            .searchYouTube(query, music: _youTubeMusic));
+        if (videos.isEmpty) status = 'Nothing found on YouTube';
+      }
+    } catch (error) {
+      debugPrint('[Orchid Search] YouTube search failed: $error');
+      // Older servers have no such page and answer without JSON.
+      status = '$error'.contains('HTTP 404')
+          ? 'YouTube search is not set up on this server'
+          : error is OrchidAuthException
+              ? error.message
+              : 'YouTube search is unavailable. Try again.';
+    }
+    if (!mounted || generation != _generation) return;
+    setState(() { _videos = videos; _searching = false; _status = status; });
+  }
+
+  void _setYouTubeMusic(bool music) {
+    if (music == _youTubeMusic) return;
+    setState(() => _youTubeMusic = music);
+    unawaited(_search());
+  }
+
+  List<Widget> _youTubeResults() => [
+    Padding(
+      padding: const EdgeInsets.fromLTRB(18, 8, 18, 4),
+      child: Row(children: [
+        for (final music in [true, false])
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: Semantics(
+              selected: music == _youTubeMusic,
+              child: OutlineButton(
+                size: ButtonSize.small,
+                onPressed: () => _setYouTubeMusic(music),
+                leading: Icon(music ? LucideIcons.music2 : LucideIcons.video, size: 15,
+                  color: music == _youTubeMusic
+                    ? Theme.of(context).colorScheme.primary : null),
+                child: Text(music ? 'Songs' : 'Videos', style: TextStyle(
+                  fontSize: 14,
+                  color: music == _youTubeMusic
+                    ? Theme.of(context).colorScheme.primary : null)),
+              ),
+            ),
+          ),
+      ]),
+    ),
+    if (_status != null)
+      Padding(padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
+        child: Text(_status!).small().muted()),
+    Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+      child: Column(children: [
+        for (final video in _videos)
+          SongContextMenu(
+            key: ValueKey(video.id),
+            track: video,
+            player: widget.player,
+            library: widget.library,
+            addonService: widget.addonService,
+            addons: widget.addons,
+            child: YouTubeVideoTile(video,
+              onTap: () => openYouTube(context, widget.player, video)),
+          ),
+      ]),
+    ),
+  ];
+
   String? _resultStatus({bool searching = false}) {
     final count = _tracks.length + _albums.length + _artists.length +
         (_playlistsOn ? _playlists.length + _applePlaylists.length : 0);
@@ -301,22 +406,46 @@ class _SearchScreenState extends State<SearchScreen> {
       List<TrackResult> catalog, {bool catalogFailed = false}) async {
     List<TrackResult> tracks = catalog;
     final rateLimited = <String>{};
+    final only = _onlyAddon;
+    String? failed;
     try {
-      tracks = await widget.addonService.searchCatalogSongs(query, widget.addons, catalog,
-        onRateLimited: rateLimited.add);
+      tracks = only != null
+          ? await widget.addonService.searchOneAddon(only, query)
+          : await widget.addonService.searchCatalogSongs(query,
+              _source == SearchSource.apple ? const [] : widget.addons, catalog,
+              onRateLimited: rateLimited.add);
     } catch (error) {
+      if (only != null) {
+        tracks = [];
+        if (error is AddonRequestFailure && error.status == 429) {
+          rateLimited.add(only.manifest.name);
+        } else {
+          failed = '${only.manifest.name} could not search. Try another source.';
+        }
+      }
       debugPrint('[Orchid Search] Additional sources unavailable (${error.runtimeType})');
     }
     if (!mounted || generation != _generation) return;
     setState(() {
       _tracks = tracks;
       _searching = false;
-      final results = catalogFailed && tracks.isEmpty
+      final results = failed ?? (catalogFailed && tracks.isEmpty && only == null
           ? 'Music search is temporarily unavailable. Try again.'
-          : _resultStatus();
+          : _resultStatus());
       _status = rateLimited.isEmpty ? results
           : [if (results != null) results, "${rateLimited.join(', ')} temporarily rate limited"].join(' · ');
     });
+  }
+
+  Future<void> _setSource(String source) async {
+    setState(() => _savedSource = source);
+    unawaited(_search());
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      await preferences.setString(_sourceKey, source);
+    } catch (error) {
+      debugPrint('[Orchid Search] Could not remember the source: $error');
+    }
   }
 
   void _choose(SearchCategory category) {
@@ -349,7 +478,8 @@ class _SearchScreenState extends State<SearchScreen> {
 
   // Search tracks use an open, comfortable list rather than glass cards.
   // Keep artist and album on separate lines for quick scanning.
-  Widget _trackTile(TrackResult t, {List<TrackResult>? queue}) => SongContextMenu(
+  Widget _trackTile(TrackResult t,
+      {List<TrackResult>? queue, bool showSource = true}) => SongContextMenu(
     track: t,
     player: widget.player,
     library: widget.library,
@@ -385,8 +515,15 @@ class _SearchScreenState extends State<SearchScreen> {
               Text(t.title, maxLines: 1, overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500)),
               const SizedBox(height: 4),
-              Text(t.artist, maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 14, color: Theme.of(context).colorScheme.mutedForeground)),
+              Row(children: [
+                Flexible(child: Text(t.artist,
+                  maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 14, color: Theme.of(context).colorScheme.mutedForeground))),
+                if (showSource && t.sourceLabel.isNotEmpty) ...[
+                  const SizedBox(width: 8),
+                  SourceIcon(t.sourceLabel),
+                ],
+              ]),
               if (!_mobileSearch && t.album?.trim().isNotEmpty == true) ...[
                 const SizedBox(height: 3),
                 Text(t.album!, maxLines: 1,
@@ -651,7 +788,7 @@ class _SearchScreenState extends State<SearchScreen> {
                     onPressed: () => play(), child:const Text('Play all')),
                   const SizedBox(height:12),
                   for(final song in songs)
-                    _trackTile(song, queue: songs),
+                    _trackTile(song, queue: songs, showSource: false),
                 ],
               ],
           );
@@ -713,6 +850,7 @@ class _SearchScreenState extends State<SearchScreen> {
     SearchCategory.albums => 'Albums',
     SearchCategory.artists => 'Artists',
     SearchCategory.playlists => 'Playlists',
+    SearchCategory.youtube => 'YouTube',
   };
 
   IconData _categoryIcon(SearchCategory category) => switch (category) {
@@ -721,11 +859,13 @@ class _SearchScreenState extends State<SearchScreen> {
     SearchCategory.albums => LucideIcons.library,
     SearchCategory.artists => LucideIcons.user,
     SearchCategory.playlists => LucideIcons.listMusic,
+    SearchCategory.youtube => LucideIcons.youtube,
   };
 
   void _setScope(bool? local) {
     if (local == null || local == _inLibrary) return;
     _inLibrary = local;
+    if (local && _youTubeOn) _category = SearchCategory.all;
     unawaited(_search());
   }
 
@@ -883,7 +1023,15 @@ class _SearchScreenState extends State<SearchScreen> {
       scrollDirection: Axis.horizontal,
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
       children: [
-        for (final category in SearchCategory.values)
+        if (!_inLibrary && !_youTubeOn &&
+            SearchSource.searchable(widget.addons).isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(right: 6),
+            child: SearchSourceChip(source: _source, addons: widget.addons,
+              onChanged: _setSource),
+          ),
+        for (final category in SearchCategory.values.where((c) =>
+            !_inLibrary || c != SearchCategory.youtube))
           Padding(
             padding: const EdgeInsets.only(right: 6),
             child: GestureDetector(
@@ -1068,6 +1216,7 @@ class _SearchScreenState extends State<SearchScreen> {
           ios.CupertinoIcons.music_albums),
       ];
     }
+    if (_youTubeOn) return _youTubeResults();
     final local = _inLibrary
         ? LibrarySearch(widget.library, query, downloads: widget.addonService.downloads.songs)
         : null;

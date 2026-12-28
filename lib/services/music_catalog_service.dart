@@ -223,6 +223,36 @@ class MusicCatalogService {
     );
   }
 
+  /// Public releases and playable previews, with the biography, videos and
+  /// similar artists that only the signed-in catalog provides.
+  Future<ArtistCatalog> enrichedArtist(OrchidAccount account, String name,
+      {bool refresh = false}) async {
+    final details = appleArtist(account, name)
+        .then<ArtistCatalog?>((value) => value)
+        .catchError((Object _) => null);
+    ArtistCatalog? catalog;
+    Object? failure;
+    try {
+      catalog = await artist(name, refresh: refresh);
+    } catch (error) {
+      failure = error;
+    }
+    final extra = await details;
+    if (extra == null) {
+      if (catalog == null) throw failure!;
+      return catalog;
+    }
+    if (catalog == null || (catalog.songs.isEmpty && catalog.albums.isEmpty)) {
+      return extra;
+    }
+    return ArtistCatalog(
+      name: name, albums: catalog.albums, songs: catalog.songs,
+      genres: extra.genres, monthlyListeners: extra.monthlyListeners,
+      biography: extra.biography, similarArtists: extra.similarArtists,
+      musicVideos: extra.musicVideos,
+    );
+  }
+
   Future<ArtistCatalog> artist(String artist, {bool refresh = false}) {
     final key = _norm(artist);
     if (refresh) _artists.remove(key);

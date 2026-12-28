@@ -60,6 +60,48 @@ class InstalledAddon {
   }
 }
 
+/// The music service an add-on's song comes from, as far as its data says.
+/// One add-on can serve several, so its own name does not tell.
+String? musicServiceOf(Map<String, dynamic> json) {
+  for (final key in const ['source', 'provider', 'service', 'platform']) {
+    final service = _knownService(json[key]);
+    if (service != null) return service;
+  }
+  // A video ID means the audio is YouTube's even when Spotify describes it.
+  final video = json['videoId'];
+  if (video is String && video.trim().isNotEmpty) return 'YouTube';
+  for (final key in const ['id', 'url', 'URL', 'externalUrl', 'shareUrl']) {
+    final value = json[key];
+    if (value is! String) continue;
+    final uri = Uri.tryParse(value.trim());
+    // Links, and IDs such as spotify:track:… or youtube:….
+    final service = uri == null || uri.scheme.isEmpty ? null
+        : _knownService(uri.host.isEmpty ? uri.scheme : _site(uri.host));
+    if (service != null) return service;
+  }
+  final spotify = json['spotifyTrackId'];
+  return spotify is String && spotify.trim().isNotEmpty ? 'Spotify' : null;
+}
+
+String _site(String host) {
+  final parts = host.toLowerCase().split('.');
+  return parts.length < 2 ? host : parts[parts.length - 2];
+}
+
+String? _knownService(Object? value) => value is! String ? null
+    : switch (value.toLowerCase().replaceAll(RegExp(r'[^a-z]'), '')) {
+        'youtube' || 'youtubemusic' || 'ytmusic' || 'yt' || 'ytm' || 'youtu' =>
+          'YouTube',
+        'spotify' => 'Spotify',
+        'soundcloud' => 'SoundCloud',
+        'tidal' => 'TIDAL',
+        'deezer' => 'Deezer',
+        'qobuz' => 'Qobuz',
+        'bandcamp' => 'Bandcamp',
+        'applemusic' => 'Apple Music',
+        _ => null,
+      };
+
 class TrackResult {
   final String id;
   final String title;
@@ -80,6 +122,10 @@ class TrackResult {
   final String? videoId;
   final String sourceId;
   final String sourceName;
+  /// The service behind an add-on's song, such as Spotify or YouTube.
+  final String? service;
+  /// Where this song is from, in words for the listener.
+  String get sourceLabel => service ?? sourceName.trim();
   /// True when this hit came from a stream-capable addon with a resolvable id.
   final bool fromStreamAddon;
   final String? addonBaseUrl;
@@ -100,6 +146,7 @@ class TrackResult {
     this.videoId,
     required this.sourceId,
     required this.sourceName,
+    this.service,
     this.fromStreamAddon = false,
     this.addonBaseUrl,
   });
@@ -159,6 +206,7 @@ class TrackResult {
       videoId: json['videoId'] as String?,
       sourceId: addonBaseUrl,
       sourceName: addonName,
+      service: musicServiceOf(json),
       fromStreamAddon: canStream,
       addonBaseUrl: canStream ? addonBaseUrl : null,
     );
@@ -173,6 +221,10 @@ class StreamInfo {
   final String? codec;
   final int? bitDepth;
   final int? sampleRate;
+  /// The YouTube video this audio belongs to, when the add-on names one.
+  final String? videoId;
+  /// The music service behind the add-on, when it says so.
+  final String? service;
 
   const StreamInfo({
     required this.url,
@@ -182,9 +234,12 @@ class StreamInfo {
     this.codec,
     this.bitDepth,
     this.sampleRate,
+    this.videoId,
+    this.service,
   });
 
-  factory StreamInfo.fromJson(Map<String, dynamic> json, {String? via}) {
+  factory StreamInfo.fromJson(Map<String, dynamic> json,
+      {String? via, String? videoId, String? service}) {
     return StreamInfo(
       url: json['url'] as String,
       format: json['format'] as String?,
@@ -193,6 +248,8 @@ class StreamInfo {
       codec: json['codec'] is String ? json['codec'] as String : null,
       bitDepth: _wholeNumber(json['bitDepth'] ?? json['bit_depth'], 1, 64),
       sampleRate: _wholeNumber(json['sampleRate'] ?? json['sample_rate'], 1000, 768000),
+      videoId: json['videoId'] is String ? json['videoId'] as String : videoId,
+      service: _knownService(json['source'] ?? json['provider']) ?? service,
     );
   }
 

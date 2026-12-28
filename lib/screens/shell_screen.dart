@@ -88,6 +88,13 @@ class _ShellScreenState extends State<ShellScreen> with WidgetsBindingObserver{
   return false;
  }
  String? _selectedPlaylistId;
+ String _librarySection='Recently Added';
+ void _selectLibrarySection(String section) {
+  _librarySection=section;
+  _libraryRequest++;
+  _selectTab(2);
+ }
+ int _libraryRequest=0;
  void _selectPlaylist(String? id) {
   if (!_isDesktopLayout(context) && id != null) {
    _pushMobile((_)=>LibraryScreen(
@@ -386,26 +393,21 @@ class _ShellScreenState extends State<ShellScreen> with WidgetsBindingObserver{
         ),
        );
  }
- Widget _desktopGreeting() {
-  final now=DateTime.now().hour;
-  final greeting=now<12?'Good morning':now<17?'Good afternoon':'Good evening';
-  return Padding(
-   padding:const EdgeInsets.only(bottom:22),
-   child:Column(
-    crossAxisAlignment:CrossAxisAlignment.start,
-    children:[
-     Text(greeting,style:TextStyle(
-      color:Theme.of(context).colorScheme.mutedForeground,fontSize:15)),
-     const SizedBox(height:5),
-     Text(_account.username ?? 'Your music',
-      style:TextStyle(
-        fontSize:_isDesktopLayout(context) ? 36 : 26,letterSpacing:-1,
-        fontWeight:FontWeight.w700,
-        color:Theme.of(context).colorScheme.foreground)),
-    ],
+ Widget _desktopHomeTitle()=>Padding(
+  padding:const EdgeInsets.only(bottom:20),
+  child:Row(children:[
+   const Expanded(child:Text('Home',style:OrchidStyle.heading)),
+   MouseRegion(
+    cursor:SystemMouseCursors.click,
+    child:GestureDetector(
+     behavior:HitTestBehavior.opaque,
+     onTap:_openSettings,
+     child:Semantics(button:true,label:'Account settings',
+      child:ProfileAvatar(account:_account,size:36)),
+    ),
    ),
-  );
- }
+  ]),
+ );
  Widget _mobileHomeHeader()=>Column(
   crossAxisAlignment:CrossAxisAlignment.start,
   children:[
@@ -427,7 +429,7 @@ class _ShellScreenState extends State<ShellScreen> with WidgetsBindingObserver{
       index:page.clamp(0,9),
       children:[
      OrchidHomeScreen(
-      header:desktop ? _desktopGreeting() : _mobileHomeHeader(),
+      header:desktop ? _desktopHomeTitle() : _mobileHomeHeader(),
       player:_player,addonService:_addonService,addons:_addons,account:_account,
       openExplore:()=>_selectTab(3),
       openProfile:_openProfile,
@@ -452,6 +454,9 @@ class _ShellScreenState extends State<ShellScreen> with WidgetsBindingObserver{
       addonService:_addonService,
       addons:_addons,
       openExplore:()=>_selectTab(1),
+      section:desktop ? _librarySection : null,
+      sectionRequest:_libraryRequest,
+      onSectionChanged:_selectLibrarySection,
       openProfile:_openProfile,
      ) else const SizedBox.shrink(),
      if(_initializedTabs.contains(3)) DiscoverScreen(
@@ -494,7 +499,9 @@ class _ShellScreenState extends State<ShellScreen> with WidgetsBindingObserver{
       ],
     ),
   );
-  return desktop ? pages : OrchidMusicSurface(child: pages);
+  // Opaque on every layout: the Cupertino route paints a dimming barrier
+  // behind its page, which would tint a transparent one grey.
+  return OrchidMusicSurface(child: pages);
   }
 
  @override Widget build(BuildContext context){
@@ -592,18 +599,21 @@ class _ShellScreenState extends State<ShellScreen> with WidgetsBindingObserver{
             onPlaylists:()=>_selectTab(4),
             selectedPlaylistId:_selectedPlaylistId,
             onPlaylistSelected:_selectPlaylist,
-            onLibrary:()=>_selectTab(2),
+            librarySection:_librarySection,
+            onLibrarySection:_selectLibrarySection,
             onReplay:()=>_openFeature(5),
             onRadio:()=>_selectTab(6),
             onSettings:_openSettings,
-            onProfile:_openProfile,
           ),
           ),
           Positioned(
             left:leftContent+12,right:gutter,bottom:gutter,
-            child:ClipRRect(
-              borderRadius:BorderRadius.circular(17),
-              child:DesktopPlayerBar(player:_player,library:_library,addons:_addons),
+            child:Center(
+              heightFactor:1,
+              child:ConstrainedBox(
+                constraints:const BoxConstraints(maxWidth:860),
+                child:DesktopPlayerBar(player:_player,library:_library,addons:_addons),
+              ),
             ),
           ),
         ]),

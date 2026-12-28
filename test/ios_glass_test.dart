@@ -5,14 +5,23 @@ import 'package:orchid/widgets/orchid_style.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 void main() {
-  test('Glass controls keep flat edges in both themes and over artwork', () {
+  test('Floating glass refracts and catches light in both themes', () {
     for (final settings in [
       OrchidStyle.libraryGlassSettings,
       OrchidStyle.musicGlassSettings,
-      OrchidStyle.actionGlass,
-      OrchidStyle.artworkAction,
       OrchidStyle.glassSettings,
       OrchidStyle.desktopGlassSettings,
+    ]) {
+      expect(settings.lightIntensity, greaterThan(0));
+      expect(settings.fresnelStrength, greaterThan(0));
+      expect(settings.refractiveIndex, greaterThan(1.05));
+    }
+  });
+
+  test('Tinted actions keep flat edges', () {
+    for (final settings in [
+      OrchidStyle.actionGlass,
+      OrchidStyle.artworkAction,
     ]) {
       expect(settings.shadowElevation, 0);
       expect(settings.rimShade, 0);

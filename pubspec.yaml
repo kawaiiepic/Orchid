@@ -38,11 +38,14 @@ dependencies:
   file_picker: ^8.1.7
   crop_your_image: ^2.0.0
   characters: ^1.4.0
-
+  webview_flutter: ^4.14.1
+  webview_flutter_wkwebview: ^3.27.2
+  webview_flutter_android: ^4.14.1
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+  webview_flutter_platform_interface: ^2.15.1
 
 flutter:
   assets:

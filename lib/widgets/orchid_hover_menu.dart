@@ -82,7 +82,7 @@ class _OrchidHoverMenuState extends State<OrchidHoverMenu> {
                     padding: const EdgeInsets.symmetric(
                       horizontal: 14, vertical: 11),
                     child: Row(children: [
-                      Icon(action.icon, size: 17, color: OrchidStyle.lilac),
+                      Icon(action.icon, size: 17, color: OrchidStyle.accentSoft),
                       const SizedBox(width: 12),
                       Expanded(child: Text(action.label).small()),
                     ]),

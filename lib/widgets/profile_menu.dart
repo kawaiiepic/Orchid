@@ -133,7 +133,7 @@ class _ProfileMenuState extends State<ProfileMenu> {
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 11),
           child: Row(children: [
-            Icon(icon, size: 18, color: OrchidStyle.lilac),
+            Icon(icon, size: 18, color: OrchidStyle.accentSoft),
             const SizedBox(width: 12),
             Text(title).semiBold(),
           ]),
@@ -195,7 +195,7 @@ class _ProfileMenuState extends State<ProfileMenu> {
               ),
               SizedBox(width: OrchidStyle.compact(context,9)),
               Icon(LucideIcons.chevronDown, size: OrchidStyle.compact(context,16),
-                color: OrchidStyle.lilac),
+                color: OrchidStyle.accentSoft),
             ],
           ),
         ),

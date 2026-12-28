@@ -19,7 +19,8 @@ class OrchidAudioHandler extends BaseAudioHandler {
   StreamSubscription<OrchidPlayerState>? _playbackSubscription;
   StreamSubscription<Duration>? _positionSubscription;
   StreamSubscription<Duration?>? _durationSubscription;
-  StreamSubscription<Duration>? _bufferedSubscription;
+  Duration _publishedPosition = Duration.zero;
+  final _sincePublished = Stopwatch();
   Future<void> configureSession() async {
     _session = await AudioSession.instance;
     // Configure the OS audio session once without installing duplicate listeners.
@@ -31,9 +32,8 @@ class OrchidAudioHandler extends BaseAudioHandler {
     _service = service;
     service.addListener(_sync);
     _playbackSubscription = service.player.playerStateStream.listen((_) => _sync());
-    _positionSubscription = service.player.positionStream.listen((_) => _sync());
+    _positionSubscription = service.player.positionStream.listen(_positionChanged);
     _durationSubscription = service.player.durationStream.listen((_) => _sync());
-    _bufferedSubscription = service.player.bufferedPositionStream.listen((_) => _sync());
     _sync();
   }
 
@@ -45,11 +45,9 @@ class OrchidAudioHandler extends BaseAudioHandler {
     unawaited(_playbackSubscription?.cancel() ?? Future<void>.value());
     unawaited(_positionSubscription?.cancel() ?? Future<void>.value());
     unawaited(_durationSubscription?.cancel() ?? Future<void>.value());
-    unawaited(_bufferedSubscription?.cancel() ?? Future<void>.value());
     _playbackSubscription = null;
     _positionSubscription = null;
     _durationSubscription = null;
-    _bufferedSubscription = null;
     mediaItem.add(null);
     queue.add(const []);
     playbackState.add(PlaybackState(
@@ -95,6 +93,15 @@ class OrchidAudioHandler extends BaseAudioHandler {
     } catch (e) {
       debugPrint('[Orchid Audio] Lock-screen cover lookup failed: $e');
     }
+  }
+
+  /// The system advances the lock-screen position by itself while playing.
+  /// It only needs to hear about a seek, not every report from the engine.
+  void _positionChanged(Duration position) {
+    final shown = _publishedPosition +
+        (_service?.player.playing == true
+            ? _sincePublished.elapsed : Duration.zero);
+    if ((position - shown).abs() > const Duration(seconds: 1)) _sync();
   }
 
   void _sync() {
@@ -143,6 +150,10 @@ class OrchidAudioHandler extends BaseAudioHandler {
       OrchidProcessingState.ready => AudioProcessingState.ready,
       OrchidProcessingState.completed => AudioProcessingState.completed,
     };
+    _publishedPosition = player.position;
+    _sincePublished
+      ..reset()
+      ..start();
     playbackState.add(PlaybackState(
       controls: controls,
       systemActions: const {MediaAction.seek},

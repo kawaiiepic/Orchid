@@ -223,6 +223,7 @@ class _AudioWorker {
 /// A stalled worker can be detached without waiting for native locks.
 class OrchidAudioPlayer {
   final _positions = StreamController<Duration>.broadcast();
+  final _progress = StreamController<Duration>.broadcast();
   final _durations = StreamController<Duration?>.broadcast();
   final _buffered = StreamController<Duration>.broadcast();
   final _visualizer = StreamController<mini.VisualizerData>.broadcast();
@@ -242,6 +243,11 @@ class OrchidAudioPlayer {
   Stream<String> get trackTransitions => _nextTracks.stream;
   Stream<OrchidPlayerState> get playerStateStream => _state.stream;
   Stream<Duration> get positionStream => _positions.stream;
+
+  /// [positionStream] at the pace a progress bar needs: each half second and
+  /// each seek. The engine reports about 30 times a second, and redrawing the
+  /// player that often drains the battery without moving the bar a pixel.
+  Stream<Duration> get progressStream => _progress.stream;
   Stream<mini.VisualizerData> get visualizerStream => _visualizer.stream;
   Stream<Duration?> get durationStream => _durations.stream;
   Stream<Duration> get bufferedPositionStream => _buffered.stream;
@@ -268,15 +274,21 @@ class OrchidAudioPlayer {
   double get speed => 1.0;
   OrchidProcessingState get processingState => _snapshot.processingState;
 
+  void _setPosition(Duration value) {
+    final moved = value.inMilliseconds ~/ 500 != _position.inMilliseconds ~/ 500;
+    _positions.add(_position = value);
+    if (moved) _progress.add(value);
+  }
+
   void _receive(Object event) {
     if (_disposed) return;
     switch (event) {
       case (position: Duration v, sampledAt: int sampledAt):
         _sampledAt = sampledAt;
-        _positions.add(_position = v);
+        _setPosition(v);
       case (position: Duration v):
         _sampledAt = null;
-        _positions.add(_position = v);
+        _setPosition(v);
       case (duration: Duration v):
         _durations.add(_duration = v == Duration.zero ? null : v);
       case (buffered: Duration v):
@@ -391,6 +403,7 @@ class OrchidAudioPlayer {
     _disposed = true;
     _worker?.close();
     await _positions.close();
+    await _progress.close();
     await _durations.close();
     await _buffered.close();
     await _visualizer.close();

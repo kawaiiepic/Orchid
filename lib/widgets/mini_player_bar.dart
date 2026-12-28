@@ -1,3 +1,4 @@
+import 'playback_source.dart';
 import 'player_glass.dart';
 import 'download_status.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
@@ -14,6 +15,7 @@ import 'orchid_style.dart';
 import 'queue_sheet.dart';
 import 'content_drawer.dart';
 import 'player_artwork_fallback.dart';
+import 'audio_connect_sheet.dart';
 
 class MiniPlayerBar extends StatelessWidget {
   final PlayerService player;
@@ -268,22 +270,21 @@ class IOSMiniPlayer extends StatelessWidget {
 
 
 /// Thin, borderless progress track with a larger invisible drag target.
-/// Compact track and a visible thumb without the default button hover border.
 class _ThinPlayerSlider extends StatelessWidget {
   final double value;
   final ValueChanged<double>? onChanged;
-  final double width;
+  final double? width;
 
   const _ThinPlayerSlider({
     required this.value,
     required this.onChanged,
-    required this.width,
+    this.width,
   });
 
   @override
   Widget build(BuildContext context) => SizedBox(
     width: width,
-    height: 20,
+    height: 14,
     child: LayoutBuilder(
       builder: (context, bounds) {
         final scheme = Theme.of(context).colorScheme;
@@ -306,7 +307,7 @@ class _ThinPlayerSlider extends StatelessWidget {
               update(details.localPosition.dx),
             child: Stack(children: [
               Positioned(
-                left: 0, right: 0, top: 8, height: 4,
+                left: 0, right: 0, top: 8, height: 3,
                 child: DecoratedBox(decoration: BoxDecoration(
                   color: scheme.foreground.withValues(alpha: .19),
                   borderRadius: BorderRadius.circular(2),
@@ -314,21 +315,13 @@ class _ThinPlayerSlider extends StatelessWidget {
               ),
               if (progress > 0)
                 Positioned(
-                  left: 0, top: 8, height: 4,
+                  left: 0, top: 8, height: 3,
                   width: trackWidth * progress,
                   child: DecoratedBox(decoration: BoxDecoration(
                     color: scheme.foreground.withValues(alpha: .85),
                     borderRadius: BorderRadius.circular(2),
                   )),
                 ),
-              Positioned(
-                left: (trackWidth - 12).clamp(0.0, double.infinity).toDouble() * progress,
-                top: 4, width: 12, height: 12,
-                child: DecoratedBox(decoration: BoxDecoration(
-                  color: scheme.foreground,
-                  shape: BoxShape.circle,
-                )),
-              ),
             ]),
           ),
         );
@@ -358,41 +351,6 @@ class DesktopPlayerBar extends StatelessWidget {
     );
   }
 
-  String _time(Duration position) {
-    final seconds = position.inSeconds < 0 ? 0 : position.inSeconds;
-    final minutes = (seconds ~/ 60).toString();
-    final remainder = (seconds % 60).toString().padLeft(2, '0');
-    if (seconds >= 3600) {
-      return '${seconds ~/ 3600}:${(seconds % 3600 ~/ 60).toString().padLeft(2, '0')}:$remainder';
-    }
-    return '$minutes:$remainder';
-  }
-
-  Widget _control(
-    IconData icon,
-    VoidCallback? action, {
-    Color? color,
-    bool primary = false,
-    double size = 17,
-  }) => Builder(builder: (context) {
-    final scheme = Theme.of(context).colorScheme;
-    final enabled = action != null;
-    final foreground = enabled ? color ?? scheme.foreground : scheme.mutedForeground.withValues(alpha: .55);
-    return MouseRegion(
-    cursor: action == null ? SystemMouseCursors.basic : SystemMouseCursors.click,
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: action,
-      child: Container(
-        width: 36, height: 36,
-        decoration: primary ? BoxDecoration(shape: BoxShape.circle, color: foreground) : null,
-        child: Center(child: Icon(icon, size: size,
-          color: primary ? scheme.background : foreground)),
-      ),
-    ),
-  );
-  });
-
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -401,257 +359,302 @@ class DesktopPlayerBar extends StatelessWidget {
         final track = player.current;
         final active = track != null;
         final scheme = Theme.of(context).colorScheme;
-        final accent = OrchidStyle.isPaper(context) ? OrchidStyle.libraryAccent : OrchidStyle.musicAccent;
+        final accent = scheme.primary;
         return LayoutBuilder(builder: (context, constraints) {
-          final narrow = constraints.maxWidth < 800;
-          final sideWidth = narrow ? 164.0 : 235.0;
-          final volumeWidth = narrow ? 40.0 : 54.0;
+          final gap = constraints.maxWidth < 620 ? 4.0 : 12.0;
           return PlayerGlass(
-            settings: OrchidStyle.isPaper(context) ? OrchidStyle.libraryGlassSettings : OrchidStyle.musicGlassSettings,
+            settings: OrchidStyle.isPaper(context)
+                ? OrchidStyle.libraryGlassSettings
+                : OrchidStyle.musicGlassSettings,
             quality: glass.GlassQuality.standard,
-            radius: 25,
+            radius: 28,
             child: SizedBox(
-              height: 82,
+              height: 56,
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(14, 8, 14, 7),
-                child: Row(
-                  children: [
-                    SizedBox(
-                      width: sideWidth,
-                      child: active
-                        ? GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: () => _openFull(context),
-                            child: Row(children: [
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(8),
-                                child: SizedBox.square(dimension: 52,
-                                  child: PlayerArtwork(player.addonService.downloads, track)),
-                              ),
-                              const SizedBox(width: 10),
-                              Flexible(
-                                fit: FlexFit.loose,
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(track.title,
-                                    maxLines: 1, overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: scheme.foreground,
-                                      fontSize: 14, fontWeight: FontWeight.w600,
-                                    )),
-                                  const SizedBox(height: 3),
-                                  MouseRegion(
-                                    cursor: SystemMouseCursors.click,
-                                    child: GestureDetector(
-                                      behavior: HitTestBehavior.opaque,
-                                      onTap: () => openArtistPage(
-                                        context,
-                                        artist: track.artist,
-                                        player: player,
-                                        addonService: player.addonService,
-                                        addons: addons,
-                                        library: library,
-                                      ),
-                                      child: Text(track.artist,
-                                        maxLines: 1, overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          color: scheme.mutedForeground,
-                                          fontSize: 12,
-                                        )),
-                                    ),
-                                  ),
-                                  if (!player.resolving &&
-                                      player.qualityLabel?.isNotEmpty == true)
-                                    Padding(
-                                      padding: const EdgeInsets.only(top: 2),
-                                      child: Text(
-                                        player.qualityLabel!,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          color: scheme.mutedForeground,
-                                          fontSize: 10,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              DownloadStatus.track(player.addonService.downloads,track),
-                              const SizedBox(width: 2),
-                              ListenableBuilder(
-                                listenable: library,
-                                builder: (context, _) {
-                                  final saved = SavedSong(
-                                    track.title, track.artist,
-                                    album: track.album,
-                                    artwork: track.artworkUrl,
-                                    duration: track.duration,
-                                  );
-                                  final liked = library.isFavorite(saved);
-                                  return MouseRegion(
-                                    cursor: SystemMouseCursors.click,
-                                    child: GestureDetector(
-                                      behavior: HitTestBehavior.opaque,
-                                      onTap: () { library.toggleFavorite(saved); },
-                                      child: SizedBox(
-                                        width: 27, height: 52,
-                                        child: Center(child: Icon(
-                                          liked ? ios.CupertinoIcons.star_fill : ios.CupertinoIcons.star,
-                                          size: 16,
-                                          color: liked ? accent : scheme.mutedForeground,
-                                        )),
-                                      ),
-                                    ),
-                                  );
-                                },
-                              ),
-                            ]),
-                          )
-                        : Align(
-                            alignment: Alignment.centerLeft,
-                            child: Text('Nothing playing',
-                              style: TextStyle(
-                                color: scheme.mutedForeground, fontSize: 13,
-                              )),
-                          ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          SizedBox(
-                            height: 38,
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                _control(LucideIcons.shuffle,
-                                  active ? player.toggleShuffle : null,
-                                  color: player.shuffleEnabled
-                                    ? accent : scheme.mutedForeground,
-                                  size: 15),
-                                _control(ios.CupertinoIcons.backward_fill,
-                                  active ? player.playPrevious : null),
-                                if (player.playbackLoading)
-                                  const SizedBox(width: 40, child: Center(child: OrchidLoadingIndicator()))
-                                else _control(
-                                  player.player.playing
-                                    ? ios.CupertinoIcons.pause_fill
-                                    : ios.CupertinoIcons.play_fill,
-                                  active ? player.togglePlayPause : null,
-                                  primary: true, size: 19,
-                                ),
-                                _control(ios.CupertinoIcons.forward_fill,
-                                  active && player.hasNext
-                                    ? player.playNext : null),
-                                _control(player.repeatMode == OrchidRepeatMode.one
-                                    ? LucideIcons.repeat1 : LucideIcons.repeat,
-                                  active ? player.cycleRepeatMode : null,
-                                  color: player.repeatMode != OrchidRepeatMode.off
-                                    ? accent : scheme.mutedForeground,
-                                  size: 15),
-                              ],
-                            ),
-                          ),
-                          StreamBuilder<Duration>(
-                            stream: player.player.positionStream,
-                            builder: (context, snapshot) {
-                              final duration = player.player.duration ??
-                                (track?.duration != null
-                                  ? Duration(seconds: track!.duration!)
-                                  : Duration.zero);
-                              final total = duration.inMilliseconds;
-                              final pos = snapshot.data ?? Duration.zero;
-                              final elapsed = total > 0
-                                ? pos.inMilliseconds.clamp(0, total)
-                                : 0;
-                              return LayoutBuilder(
-                                builder: (context, bounds) {
-                                  // Keep both timestamps directly beside the
-                                  // track, rather than at the row's far edges.
-                                  final width = (bounds.maxWidth - 80)
-                                    .clamp(0.0, narrow ? 150.0 : 240.0)
-                                    .toDouble();
-                                  return Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      SizedBox(
-                                        width: 34,
-                                        child: Text(
-                                          _time(Duration(milliseconds: elapsed)),
-                                          textAlign: TextAlign.right,
-                                          style: TextStyle(
-                                            color: scheme.mutedForeground,
-                                            fontSize: 11,
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 6),
-                                      _ThinPlayerSlider(
-                                        width: width,
-                                        value: total > 0 ? elapsed / total : 0,
-                                        onChanged: active && total > 0
-                                          ? (value) => player.seek(Duration(
-                                              milliseconds:
-                                                (value * total).round()))
-                                          : null,
-                                      ),
-                                      const SizedBox(width: 6),
-                                      SizedBox(
-                                        width: 34,
-                                        child: Text(
-                                          total > 0 ? _time(duration) : '0:00',
-                                          style: TextStyle(
-                                            color: scheme.mutedForeground,
-                                            fontSize: 11,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  );
-                                },
-                              );
-                            },
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    SizedBox(
-                      width: narrow ? 116 : 140,
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          Icon(LucideIcons.volume2,
-                            color: scheme.mutedForeground, size: 16),
-                          const SizedBox(width: 7),
-                          _ThinPlayerSlider(
-                            width: volumeWidth,
-                            value: player.volume,
-                            onChanged: player.setVolume,
-                          ),
-                          const SizedBox(width: 12),
-                          _control(
-                            LucideIcons.listMusic,
-                            active ? () => showQueueSheet(context, player) : null,
-                            size: 16,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                child: Row(children: [
+                  _control(LucideIcons.shuffle,
+                      active ? player.toggleShuffle : null, 'Shuffle',
+                      color: player.shuffleEnabled
+                          ? accent : scheme.mutedForeground,
+                      size: 15),
+                  _control(ios.CupertinoIcons.backward_fill,
+                      active ? player.playPrevious : null, 'Previous track',
+                      size: 20),
+                  if (player.playbackLoading)
+                    const SizedBox(width: 40,
+                        child: Center(child: OrchidLoadingIndicator()))
+                  else
+                    _control(
+                        player.player.playing
+                            ? ios.CupertinoIcons.pause_fill
+                            : ios.CupertinoIcons.play_fill,
+                        active ? player.togglePlayPause : null,
+                        player.player.playing ? 'Pause' : 'Play',
+                        size: 25),
+                  _control(ios.CupertinoIcons.forward_fill,
+                      active && player.hasNext ? player.playNext : null,
+                      'Next track', size: 20),
+                  _control(
+                      player.repeatMode == OrchidRepeatMode.one
+                          ? LucideIcons.repeat1 : LucideIcons.repeat,
+                      active ? player.cycleRepeatMode : null, 'Repeat',
+                      color: player.repeatMode != OrchidRepeatMode.off
+                          ? accent : scheme.mutedForeground,
+                      size: 15),
+                  SizedBox(width: gap),
+                  Expanded(
+                    child: active
+                        ? _NowPlaying(
+                            player: player,
+                            library: library,
+                            addons: addons,
+                            track: track,
+                            onOpen: () => _openFull(context))
+                        : Center(
+                            child: Icon(ios.CupertinoIcons.music_note_2,
+                                size: 22, color: scheme.mutedForeground,
+                                semanticLabel: 'Nothing playing')),
+                  ),
+                  SizedBox(width: gap),
+                  _control(LucideIcons.messageSquareQuote,
+                      active ? () => _openFull(context) : null, 'Lyrics',
+                      size: 17),
+                  _control(ios.CupertinoIcons.list_bullet,
+                      active ? () => showQueueSheet(context, player) : null,
+                      'Queue', size: 17),
+                  _control(LucideIcons.airplay,
+                      active
+                          ? () => showAudioConnectSheet(context, player)
+                          : null,
+                      'Audio output', size: 17),
+                  _VolumeControl(player: player,
+                      expanded: constraints.maxWidth >= 640),
+                ]),
               ),
             ),
           );
         });
       },
+    );
+  }
+}
+
+String _time(Duration position) {
+  final seconds = position.inSeconds < 0 ? 0 : position.inSeconds;
+  final minutes = (seconds ~/ 60).toString();
+  final remainder = (seconds % 60).toString().padLeft(2, '0');
+  if (seconds >= 3600) {
+    return '${seconds ~/ 3600}:${(seconds % 3600 ~/ 60).toString().padLeft(2, '0')}:$remainder';
+  }
+  return '$minutes:$remainder';
+}
+
+Widget _control(
+  IconData icon,
+  VoidCallback? action,
+  String label, {
+  Color? color,
+  double size = 17,
+}) => Builder(builder: (context) {
+  final scheme = Theme.of(context).colorScheme;
+  final enabled = action != null;
+  final foreground = enabled ? color ?? scheme.foreground : scheme.mutedForeground.withValues(alpha: .55);
+  return Tooltip(
+  tooltip: (_) => TooltipContainer(child: Text(label)),
+  child: Semantics(button: true, enabled: enabled, label: label,
+  child: MouseRegion(
+  cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
+  child: GestureDetector(
+    behavior: HitTestBehavior.opaque,
+    onTap: action,
+    child: SizedBox(
+      width: 32, height: 36,
+      child: Center(child: Icon(icon, size: size, color: foreground)),
+    ),
+  ),
+)));
+});
+
+/// Artwork, track text, times and a hairline seek bar.
+class _NowPlaying extends StatelessWidget {
+  const _NowPlaying({
+    required this.player,
+    required this.library,
+    required this.addons,
+    required this.track,
+    required this.onOpen,
+  });
+
+  final PlayerService player;
+  final MusicLibrary library;
+  final List<InstalledAddon> addons;
+  final TrackResult track;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final quality = player.resolving ? null : player.qualityLabel;
+    final source = player.resolving ? null : PlaybackSource.nameOf(player);
+    return StreamBuilder<Duration>(
+        stream: player.player.progressStream,
+        initialData: player.player.position,
+        builder: (context, snapshot) {
+          final duration = player.player.duration ??
+              Duration(seconds: track.duration ?? 0);
+          final total = duration.inMilliseconds;
+          final elapsed = total > 0
+              ? snapshot.data!.inMilliseconds.clamp(0, total) : 0;
+          return Stack(children: [
+            Positioned.fill(
+              bottom: 4,
+              child: Row(children: [
+                Semantics(
+                  button: true,
+                  label: 'Open Now Playing',
+                  child: MouseRegion(
+                    cursor: SystemMouseCursors.click,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: onOpen,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(5),
+                        child: SizedBox.square(dimension: 38,
+                          child: PlayerArtwork(
+                              player.addonService.downloads, track)),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: onOpen,
+                        child: Text(track.title,
+                            maxLines: 1, overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: scheme.foreground,
+                                fontSize: 14, fontWeight: FontWeight.w500)),
+                      ),
+                      MouseRegion(
+                        cursor: SystemMouseCursors.click,
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => openArtistPage(context,
+                              artist: track.artist, player: player,
+                              addonService: player.addonService,
+                              addons: addons, library: library),
+                          child: Text.rich(
+                              TextSpan(text: track.artist, children: [
+                                if (source != null)
+                                  WidgetSpan(
+                                      alignment: PlaceholderAlignment.middle,
+                                      child: Padding(
+                                        padding: const EdgeInsets.only(left: 7),
+                                        child: SourceIcon(source, size: 12),
+                                      )),
+                                if (quality?.isNotEmpty == true)
+                                  TextSpan(text: '  ·  $quality',
+                                      style: const TextStyle(fontSize: 11)),
+                              ]),
+                              maxLines: 1, overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                  color: scheme.mutedForeground,
+                                  fontSize: 13)),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (total > 0)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 6),
+                    child: Text(
+                        '${_time(Duration(milliseconds: elapsed))} / ${_time(duration)}',
+                        style: TextStyle(
+                            color: scheme.mutedForeground, fontSize: 11)),
+                  ),
+                DownloadStatus.track(player.addonService.downloads, track),
+                ListenableBuilder(
+                  listenable: library,
+                  builder: (context, _) {
+                    final saved = SavedSong(track.title, track.artist,
+                        album: track.album, artwork: track.artworkUrl,
+                        duration: track.duration);
+                    final liked = library.isFavorite(saved);
+                    return _control(
+                        liked ? ios.CupertinoIcons.star_fill
+                            : ios.CupertinoIcons.star,
+                        () => library.toggleFavorite(saved),
+                        liked ? 'Remove favorite' : 'Favorite',
+                        color: liked ? scheme.primary : scheme.mutedForeground,
+                        size: 15);
+                  },
+                ),
+              ]),
+            ),
+            Positioned(
+              left: 0, right: 0, bottom: 0,
+              child: _ThinPlayerSlider(
+                value: total > 0 ? elapsed / total : 0,
+                onChanged: total > 0
+                    ? (value) => player.seek(
+                        Duration(milliseconds: (value * total).round()))
+                    : null,
+              ),
+            ),
+          ]);
+        },
+    );
+  }
+}
+
+/// Volume slider, folded behind its speaker button when space is short.
+class _VolumeControl extends StatefulWidget {
+  const _VolumeControl({required this.player, required this.expanded});
+  final PlayerService player;
+  final bool expanded;
+
+  @override
+  State<_VolumeControl> createState() => _VolumeControlState();
+}
+
+class _VolumeControlState extends State<_VolumeControl> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final volume = widget.player.volume;
+    return MouseRegion(
+      onEnter: (_) => setState(() => _open = true),
+      onExit: (_) => setState(() => _open = false),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        AnimatedSize(
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero : const Duration(milliseconds: 180),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.centerRight,
+          child: _open || widget.expanded
+              ? Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: _ThinPlayerSlider(width: 76, value: volume,
+                      onChanged: widget.player.setVolume))
+              : const SizedBox(height: 14),
+        ),
+        _control(
+            volume <= 0
+                ? ios.CupertinoIcons.speaker_slash_fill
+                : volume < .5
+                    ? ios.CupertinoIcons.speaker_1_fill
+                    : ios.CupertinoIcons.speaker_3_fill,
+            () => setState(() => _open = true), 'Volume',
+            size: 17),
+      ]),
     );
   }
 }

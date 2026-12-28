@@ -7,8 +7,8 @@ Flutter music player (shadcn_flutter). Third-party sources use the Eclipse addon
 | Source | Role |
 |--------|------|
 | **iTunes Search API** | Primary search + 30s preview fallback |
-| **Spotify Web API** | Secondary search fallback (when iTunes fails) |
-| **Spicy Lyrics** | Lyrics after play (Apple Music syllable sync via Spotify track ID) |
+| **Spotify Web API** | Playlist import only |
+| **Spicy Lyrics** | Lyrics after play (syllable sync via Apple Music ID, Spotify ID or ISRC) |
 
 These are not Eclipse addons; they do not need installing.
 
@@ -32,8 +32,8 @@ Requires a normal `{ "url": "…" }` stream response (not client-resolved).
 
 ```
 lib/services/addon_service.dart   # iTunes + addons + resolve + debug log
-lib/services/lyrics_service.dart  # Spicy Lyrics API (Spotify track ID required)
-lib/services/spotify_service.dart # Spotify Web API client
+lib/services/lyrics_service.dart  # Spicy Lyrics API + LRCLIB
+lib/services/spotify_service.dart # Spotify playlist import
 lib/services/player_service.dart  # just_audio + lyrics fetch
 lib/screens/home_screen.dart      # UI
 ```
@@ -41,54 +41,17 @@ lib/screens/home_screen.dart      # UI
 ## Notes
 
 - **Spicy Lyrics** returns Apple Music syllable-level sync (karaoke timing).
-- **Requires Spotify track IDs**: Songs must be resolved to Spotify URLs first.
+- Accepts an Apple Music track ID, a Spotify track ID or an ISRC.
 - Zero auth, CORS-enabled — works from any Flutter client.
-- Lookup method: `GET /v1/lyrics/{SPOTIFY_TRACK_ID}` with Bearer token auth
+- Lookup method: `GET /v1/lyrics/{ID}` with Bearer token auth
 
-### Resolution Strategy (Multi-Provider)
+### Resolution order
 
-Orchid now supports multiple resolution methods in the following order:
+1. The track's own Spotify ID, Apple Music ID (`itunes` / `apple-music` sources) or ISRC
+2. `GET /v1/tracks/search` on Spicy Lyrics by title, artist and length
+3. LRCLIB line-level lyrics
 
-1. **Direct Spotify Track ID** - If available from stream addon or iTunes response
-2. **iTunes Search Resolution** - Search iTunes for title+artist, extract Spotify URL if present
-3. **Spotify Search Fallback** - Search Spotify Web API for title+artist, use result's track ID
-
-This multi-provider approach ensures lyrics load even when individual services have gaps.
-
-### How Spicy Lyrics Works
-
-Spicy Lyrics uses Spotify's track ID (22 base62 characters) as its unique identifier. To use it:
-
-1. **Resolve songs to Spotify URLs** - iTunes API or addon searches can provide Spotify URLs
-2. **Extract track ID from Spotify URL** - e.g., `https://open.spotify.com/track/7MXVkk9dbS6I95tUf04r1a` → `7MXVkk9dbS6I95tUf04r1a`
-3. **Query Spicy Lyrics API** - Use the extracted ID with Bearer token authentication
-
-### Adding Spotify Track ID Support
-
-To enable lyrics loading automatically, add `spotifyTrackId` field to your song search results:
-
-```dart
-// In addon search responses, extract Spotify track ID:
-Map<String, dynamic> addonResult = {...};
-String? spotifyTrackId;
-
-if (addonResult.containsKey('url')) {
-  final url = addonResult['url'] as String? ?? '';
-  if (url.contains('open.spotify.com/track/')) {
-    // Extract the track ID from URL
-    final id = url.split('/track/').last.split('?')[0];
-    spotifyTrackId = id;
-  }
-}
-
-// Then create TrackResult with the Spotify ID:
-final track = TrackResult(
-  title: result['title'],
-  artist: result['artist'],
-  previewUrl: result['previewURL'],
-  spotifyTrackId: spotifyTrackId,  // <-- Add this!
-);
-```
+Timing is only used when it fits the length of the audio being played.
 
 ## Spicy Lyrics Usage Examples
 
@@ -131,7 +94,7 @@ The Orchid music player is built using Flutter with a modular architecture that:
 1. **Core Services**:
    - `AddonService`: Manages Eclipse addons and handles search/resolve logic
    - `LyricsService`: Fetches lyrics using Spicy Lyrics API
-   - `SpotifyService`: Handles Spotify Web API interactions
+   - `SpotifyService`: Imports public Spotify playlists
    - `PlayerService`: Manages audio playback with just_audio
 
 2. **UI Components**:

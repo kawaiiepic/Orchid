@@ -3,6 +3,8 @@ import 'dart:ui' as ui;
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
+import 'baked_blur.dart';
+
 /// Full-bleed album colors behind the player, blurred until artwork details
 /// disappear. The image is clipped to the finite viewport to keep painting
 /// bounded on desktop as well as mobile.
@@ -33,7 +35,7 @@ class LiquidArtworkBackground extends StatelessWidget {
           ColoredBox(color: scheme.background),
           if (artwork != null || (url != null && url.startsWith('https://')))
             Positioned.fill(
-              child: RepaintBoundary(
+              child: BakedBlur(
                 child: ImageFiltered(
                   imageFilter: ui.ImageFilter.blur(
                     sigmaX: 80,

@@ -50,6 +50,11 @@ class LibraryScreen extends StatefulWidget {
   final bool playlistsOnly;
   final String? selectedPlaylistId;
   final ValueChanged<String?>? onPlaylistSelected;
+  /// Section chosen in the desktop sidebar. [sectionRequest] changes on every
+  /// click, so choosing the open section again leaves its detail page.
+  final String? section;
+  final int sectionRequest;
+  final ValueChanged<String>? onSectionChanged;
   const LibraryScreen({
     super.key,
     required this.header,
@@ -66,6 +71,9 @@ class LibraryScreen extends StatefulWidget {
     this.playlistsOnly = false,
     this.selectedPlaylistId,
     this.onPlaylistSelected,
+    this.section,
+    this.sectionRequest = 0,
+    this.onSectionChanged,
   });
   @override
   State<LibraryScreen> createState() => _LibraryScreenState();
@@ -95,6 +103,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
   @override
   void initState() {
     super.initState();
+    if (widget.section != null) _view = widget.section!;
     final location = widget.location;
     if (location == null) return;
     _mobileSection = location.section;
@@ -104,6 +113,22 @@ class _LibraryScreenState extends State<LibraryScreen> {
     _selectedAlbumKey = location.album;
     _selectedArtist = location.artist;
   }
+
+  @override
+  void didUpdateWidget(LibraryScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final section = widget.section;
+    if (section == null || (section == oldWidget.section &&
+        widget.sectionRequest == oldWidget.sectionRequest)) {
+      return;
+    }
+    _view = section;
+    _selectedAlbumKey = null;
+    _selectedArtist = null;
+    _queryController.clear();
+  }
+
+  bool get _albumView => _view == 'Albums' || _view == 'Recently Added';
 
   bool get _compact => widget.location != null || OrchidStyle.iosDockClearance(context)>0;
 
@@ -283,7 +308,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
         if (shortcuts.isNotEmpty || morePlaylists.isNotEmpty || portraits.isNotEmpty || showFavorites) ...[
           _landingGrid(3, [
             if (showFavorites)
-              _landingTile('Favorites', _playlistArtwork(widget.library.favorites, favorite: true), () {
+              _landingTile('Favorite Songs', _playlistArtwork(widget.library.favorites, favorite: true), () {
                 _selectMobilePlaylist('favorites');
               }, centered: true),
             for (final playlist in [...shortcuts, ...morePlaylists])
@@ -973,10 +998,19 @@ class _LibraryScreenState extends State<LibraryScreen> {
       if (!_compact) ...[
         const SizedBox(height: 14),
         Wrap(spacing: 8, runSpacing: 8, children: [
-          for (final view in const ['Songs', 'Albums', 'Artists', 'Downloaded'])
+          for (final view in [
+            if (widget.section != null) 'Recently Added',
+            'Songs', 'Albums', 'Artists', 'Downloaded'])
             OrchidAdaptiveControls.button(
               prominent: _view == view,
-              onPressed: () => setState(() => _view = view),
+              onPressed: () {
+                // Keep the sidebar selection in step when it owns the section.
+                if (widget.section != null && widget.onSectionChanged != null) {
+                  widget.onSectionChanged!(view);
+                } else {
+                  setState(() => _view = view);
+                }
+              },
               child: Text(view),
             ),
         ]),
@@ -1054,8 +1088,10 @@ class _LibraryScreenState extends State<LibraryScreen> {
           song.album!.toLowerCase().contains(query) ||
           song.artist.toLowerCase().contains(query) ||
           entry.value.any((track) => track.title.toLowerCase().contains(query));
-    }).toList()
-      ..sort((a, b) {
+    }).toList();
+    // Library songs are stored newest first, so this view keeps their order.
+    if (_view != 'Recently Added') {
+      entries.sort((a, b) {
         final first = a.value.first;
         final second = b.value.first;
         final compare = first.album!.toLowerCase().compareTo(
@@ -1063,6 +1099,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
         return compare != 0 ? compare :
           first.artist.toLowerCase().compareTo(second.artist.toLowerCase());
       });
+    }
 
     if (entries.isEmpty) {
       return LibraryEmptyState(
@@ -1476,7 +1513,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                       builder: (context, bounds) => Icon(
                         LucideIcons.folder,
                         size: (bounds.maxWidth * .44).clamp(26.0, 88.0),
-                        color: OrchidStyle.lilac,
+                        color: OrchidStyle.accentSoft,
                       ),
                     )),
                     ),
@@ -1612,7 +1649,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
         BrowseGlass(radius: 23, child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
           child: Column(children: [
-            _playlistShortcut('Favorites', _playlistArtwork(widget.library.favorites, favorite: true),
+            _playlistShortcut('Favorite Songs', _playlistArtwork(widget.library.favorites, favorite: true),
               () => _selectMobilePlaylist('favorites'), count: widget.library.favorites.length),
             Container(height: .65, margin: const EdgeInsets.only(left: 64),
               color: Theme.of(context).colorScheme.foreground.withValues(alpha: .12)),
@@ -1669,7 +1706,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                         : const ColoredBox(
                             color: Color(0xFF40334C),
                             child: Icon(LucideIcons.folder,
-                              color: OrchidStyle.lilac),
+                              color: OrchidStyle.accentSoft),
                           ),
                   )),
                 const SizedBox(width: 13),
@@ -1836,7 +1873,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
         ? widget.library.favorites
         : activePlaylist?.songs ?? <SavedSong>[];
       final selectedTitle = id == 'favorites'
-        ? 'Favorites' : activePlaylist?.name ?? 'Playlists';
+        ? 'Favorite Songs' : activePlaylist?.name ?? 'Playlists';
       final collection = mobile && (selected || activeAlbumSongs != null || activeArtist != null);
       final page = ListView(
         key: ValueKey([_mobileSection, id, _selectedAlbumKey, activeArtist, _playlistFolderId].join('|')),
@@ -1849,18 +1886,18 @@ class _LibraryScreenState extends State<LibraryScreen> {
           widget.header,
           if (!showingPlaylists) ...[
             if (activeAlbumSongs != null &&
-                (_view == 'Albums' || _view == 'Artists' &&
+                (_albumView || _view == 'Artists' &&
                     activeArtist != null)) ...[
               _savedAlbumDetail(activeAlbumSongs),
             ] else if (_view == 'Artists' && activeArtist != null) ...[
               _savedArtistDetail(activeArtist, artistSongs, albums),
             ] else ...[
-              if (!mobile) Text('Library', style: OrchidStyle.heading.copyWith(fontSize: 32)),
+              if (!mobile) Text(widget.section == null ? 'Library' : _view, style: OrchidStyle.heading.copyWith(fontSize: 32)),
               const SizedBox(height: 8),
               if (_view != 'Downloaded') ...[
                 Text(switch (_view) {
                     'Artists' => '${widget.library.savedArtists.length} followed artists',
-                    'Albums' => '${albums.length} saved albums',
+                    'Albums' || 'Recently Added' => '${albums.length} saved albums',
                     _ => '${widget.library.librarySongs.length} saved songs',
                   }).small().muted(),
                 const SizedBox(height: 18),
@@ -1871,7 +1908,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 DownloadList(player: widget.player, query: _queryController.text)
               else if (_view == 'Artists')
                 _savedArtistsGrid()
-              else if (_view == 'Albums')
+              else if (_albumView)
                 _albumsGrid(albums)
               else
                 _songList(widget.library.librarySongs),

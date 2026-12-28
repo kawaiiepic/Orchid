@@ -187,7 +187,7 @@ class _ReplayScreenState extends State<ReplayScreen> {
             child: ColoredBox(
                 color: const Color(0x3C674D88),
                 child: Icon(LucideIcons.audioLines,
-                    color: OrchidStyle.lilac, size: size * .4)));
+                    color: OrchidStyle.accentSoft, size: size * .4)));
       }
       return AppleCover(
         artist: artist,

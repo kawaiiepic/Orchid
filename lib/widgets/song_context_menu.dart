@@ -1,3 +1,4 @@
+import 'playback_source.dart';
 import 'player_glass.dart';
 import 'download_status.dart';
 import '../services/playback_failure.dart';
@@ -7,6 +8,7 @@ import 'content_drawer.dart';
 import '../models/addon.dart';
 import '../services/addon_service.dart';
 import '../screens/song_detail_screen.dart';
+import '../screens/youtube_screen.dart';
 import '../screens/music_detail_pages.dart';
 import '../services/music_catalog_service.dart';
 import 'apple_cover.dart';
@@ -323,6 +325,11 @@ class _SongActionPanelState extends State<_SongActionPanel> {
     Overlay.of(context).insert(_playlistSubmenu!);
   }
 
+  void _watch() {
+    openYouTube(context, widget.player, widget.track);
+    widget.dismiss();
+  }
+
   Widget _action(String label, IconData icon, VoidCallback callback) {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -330,7 +337,7 @@ class _SongActionPanelState extends State<_SongActionPanel> {
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
         child: Row(children: [
-          Icon(icon, size: 17, color: OrchidStyle.lilac),
+          Icon(icon, size: 17, color: Theme.of(context).colorScheme.primary),
           const SizedBox(width: 12),
           Expanded(child: Text(label).small()),
         ]),
@@ -519,17 +526,7 @@ class _SongActionPanelState extends State<_SongActionPanel> {
                       color: OrchidStyle.musicSecondary)),
                 ],
                 const SizedBox(height: 7),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 9, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: const Color(0x554F4258),
-                    borderRadius: BorderRadius.circular(12)),
-                  child: Text(widget.track.sourceName,
-                    maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 11,
-                      color: Color(0xFFCFC4D3))),
-                ),
+                SourceIcon(widget.track.sourceLabel, size: 16),
               ],
             )),
           ]),
@@ -577,7 +574,7 @@ class _SongActionPanelState extends State<_SongActionPanel> {
             }),
             _mobileRow(widget.library.isFavorite(_saved)
                 ? 'Remove from Favorites' : 'Add to Favorites',
-              LucideIcons.heart, () {
+              LucideIcons.star, () {
                 widget.library.toggleFavorite(_saved);
                 widget.dismiss();
               }),
@@ -601,6 +598,7 @@ class _SongActionPanelState extends State<_SongActionPanel> {
             _actionGroup([
             _mobileRow('View Song & Lyrics', LucideIcons.music2,
               _openSongDetails, trailing: true),
+            _mobileRow('Watch on YouTube', LucideIcons.youtube, _watch),
             _mobileRow('Find Playback Sources', LucideIcons.search,
               _openSongDetails, trailing: true),
             ]),
@@ -713,6 +711,7 @@ class _SongActionPanelState extends State<_SongActionPanel> {
             widget.dismiss();
           }),
           _downloadAction(),
+          _action('Watch on YouTube', LucideIcons.youtube, _watch),
           _action('Share Song', LucideIcons.share, () {
             final track = widget.track;
             widget.dismiss();
@@ -734,7 +733,7 @@ class _SongActionPanelState extends State<_SongActionPanel> {
               }),
           _action(widget.library.isFavorite(_saved)
               ? 'Remove from Favorites' : 'Add to Favorites',
-              LucideIcons.heart, () {
+              LucideIcons.star, () {
                 widget.library.toggleFavorite(_saved);
                 widget.dismiss();
               }),

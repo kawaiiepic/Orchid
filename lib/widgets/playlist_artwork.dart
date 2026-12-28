@@ -46,7 +46,7 @@ class PlaylistArtwork extends StatelessWidget {
     final covers = unique.values.toList();
     final accent = OrchidStyle.isPaper(context)
         ? OrchidStyle.libraryAccent
-        : OrchidStyle.violet;
+        : OrchidStyle.accent;
     final shade = HSLColor.fromColor(accent);
     final offset = songs.isEmpty
         ? 0
@@ -79,7 +79,7 @@ class PlaylistArtwork extends StatelessWidget {
             builder: (_, bounds) => Center(
                     child: Icon(
                   favorite
-                      ? CupertinoIcons.heart_fill
+                      ? CupertinoIcons.star_fill
                       : shared
                           ? CupertinoIcons.person_2_fill
                           : track

@@ -17,8 +17,9 @@ import '../widgets/orchid_style.dart';
 import '../widgets/artist_artwork.dart';
 import '../widgets/apple_cover.dart';
 import '../widgets/song_context_menu.dart';
-import '../widgets/track_duration.dart';
 import '../widgets/recommendation_shelf.dart';
+import '../widgets/top_pick_card.dart';
+import '../widgets/track_duration.dart';
 
 class OrchidHomeScreen extends StatefulWidget {
   final Widget header;
@@ -66,6 +67,7 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
   bool _loading = false;
   String? _error;
   String? _homeAccount;
+  bool _recentAsList = false;
   int _requestId = 0;
 
   @override
@@ -269,7 +271,7 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
       child: Column(crossAxisAlignment: centered
           ? CrossAxisAlignment.center : CrossAxisAlignment.start, children: [
         ClipRRect(
-          borderRadius: BorderRadius.circular(centered ? size : 13),
+          borderRadius: BorderRadius.circular(centered ? size : 10),
           child: SizedBox.square(dimension: centered ? size * .84 : size,
             child: Stack(fit: StackFit.expand, children: [
               artwork,
@@ -284,11 +286,11 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
         Row(children: [
           Expanded(child: Text(title, textAlign: centered ? TextAlign.center : TextAlign.start,
             maxLines: 1, overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16))),
+            style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 15))),
           if (status != null) status,
         ]),
         Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis,
-          style: TextStyle(color: Theme.of(context).colorScheme.mutedForeground, fontSize: 14)),
+          style: TextStyle(color: Theme.of(context).colorScheme.mutedForeground, fontSize: 13.5)),
       ]),
     ));
   }
@@ -353,7 +355,7 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
           );
         }
         final items = <Widget>[
-          shortcut('favorites', 'Favorites',
+          shortcut('favorites', 'Favorite Songs',
             '${widget.library.favorites.length} songs',
             widget.library.favorites.firstOrNull),
           for (final p in playlists.take(8))
@@ -381,7 +383,7 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
           _homeInset(const OrchidSectionHeader(title: 'Pinned Playlists')),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
-          padding: EdgeInsets.symmetric(horizontal: _desktop ? 0 : 16),
+          padding: EdgeInsets.symmetric(horizontal: _inset),
             child: Row(
               children: [
                 for (final playlist in playlists) ...[
@@ -424,34 +426,47 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
       });
   }
 
-  Widget _dailyMixCards() => LayoutBuilder(builder: (context, box) {
+  /// Playable mixes first, then albums the listener keeps returning to.
+  Widget _topPicks() {
     const titles = ['Favorites Mix', 'Similar Sounds', 'Discover'];
-    final mixes = _homeMixes.take(titles.length).indexed
-        .where((entry) => entry.$2.isNotEmpty).toList();
-    final inset = _desktop ? 0.0 : 16.0;
-    final space = box.maxWidth - inset * 2;
-    final width = _desktop
-        ? ((space - 12 * (mixes.length - 1)) / mixes.length).clamp(280.0, 458.0)
-        : (space - (mixes.length > 1 ? 28 : 0)).clamp(245.0, 398.0);
+    const captions = ['Made for You', 'More to Love', 'Something New'];
+    final width = _desktop ? 232.0
+        : (MediaQuery.sizeOf(context).width * .62).clamp(200.0, 260.0);
+    final cards = <Widget>[
+      for (final (index, songs) in _homeMixes.take(titles.length).indexed)
+        if (songs.isNotEmpty)
+          TopPickCard(
+            caption: captions[index], title: titles[index], plays: true,
+            subtitle: songs.map((song) => song.artist).toSet().take(3).join(', '),
+            cover: _songCover(songs.first, width), width: width,
+            onTap: () => _playHomeMix(songs),
+          ),
+      for (final album in _items('albums').take(5))
+        TopPickCard(
+          caption: 'Listen Again',
+          title: album['name']?.toString() ?? 'Unknown',
+          subtitle: album['artist']?.toString() ?? '',
+          cover: AppleCover(
+            artist: album['artist']?.toString() ?? '',
+            name: album['name']?.toString() ?? '', isAlbum: true,
+            placeholder: sleeveFallback(album['artist']?.toString() ?? '',
+              album['name']?.toString() ?? ''),
+            fallbackUrl: album['image']?.toString(), size: width, radius: 0),
+          width: width,
+          onTap: () => _showMusicDetail(album, isAlbum: true),
+        ),
+    ];
     return SizedBox(
-      height: (width * .61).clamp(186.0, 238.0),
+      height: TopPickCard.heightFor(width),
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
-        padding: EdgeInsets.symmetric(horizontal: inset),
-        itemCount: mixes.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 12),
-        itemBuilder: (context, i) {
-          final (index, songs) = mixes[i];
-          final artists = songs.map((song) => song.artist).toSet().take(3).join(', ');
-          return SizedBox(width: width, child: BrowseSpotlight(
-            title: titles[index], subtitle: artists, mix: true,
-            cover: _songCover(songs.first, width),
-            onTap: () => _playHomeMix(songs),
-          ));
-        },
+        padding: EdgeInsets.symmetric(horizontal: _inset),
+        itemCount: cards.length,
+        separatorBuilder: (_, __) => SizedBox(width: _desktop ? 20 : 12),
+        itemBuilder: (_, index) => cards[index],
       ),
     );
-  });
+  }
 
   Widget _personalActions() {
     final actions = [
@@ -560,21 +575,20 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
   Widget _recentCards(List<Map<String, dynamic>> tracks) {
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
-          padding: EdgeInsets.symmetric(horizontal: _desktop ? 0 : 16),
+          padding: EdgeInsets.symmetric(horizontal: _inset),
       child: Row(
         children: [
           for (final track in tracks) ...[
             _recentRow(track),
-            const SizedBox(width: 10),
+            SizedBox(width: _desktop ? 20 : 12),
           ],
         ],
       ),
     );
   }
 
-  /// Dense desktop track rows, keeping the iOS artwork shelf unchanged.
+  /// Dense desktop track rows, the list alternative to the artwork shelf.
   Widget _desktopSongList(List<Map<String, dynamic>> tracks) {
-    if (!_desktop) return _recentCards(tracks.take(12).toList());
     final visible = tracks.take(12).toList();
     // Show two equally sized song columns on desktop, with reading order
     // moving left to right. Each cell retains its own context menu and play.
@@ -744,25 +758,26 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
     }
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
-          padding: EdgeInsets.symmetric(horizontal: _desktop ? 0 : 16),
+          padding: EdgeInsets.symmetric(horizontal: _inset),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           for (final item in items) ...[
             _topCard(item, isAlbum: albums),
-            SizedBox(width: _desktop ? 10 : 16),
+            SizedBox(width: _desktop ? 20 : 16),
           ],
         ],
       ),
     );
   }
 
-  Widget _homeInset(Widget child) => _desktop
-      ? child
-      : Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: child,
-        );
+  /// Shelves scroll to the window edge; everything else lines up with them.
+  double get _inset => _desktop ? 28 : 16;
+
+  Widget _homeInset(Widget child) => Padding(
+        padding: EdgeInsets.symmetric(horizontal: _inset),
+        child: child,
+      );
 
   Widget _desktopSection(String title, {String? subtitle}) =>
       OrchidSectionHeader(title: title, subtitle: subtitle);
@@ -773,17 +788,32 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
     return BrowseRefreshList(
       onRefresh: _refresh,
       controller: widget.scrollController,
-      padding: EdgeInsets.fromLTRB(_desktop ? 28 : 0,
-        _desktop ? 28 : 12, _desktop ? 30 : 0,
+      padding: EdgeInsets.fromLTRB(0, _desktop ? 28 : 12, 0,
         _desktop ? 120 : OrchidStyle.iosDockClearance(context)),
       children: [
         _homeInset(widget.header),
-        _homeInset(_desktopShortcuts()),
-        _pinnedPlaylists(),
-        gap,
-        if (_homeMixes.take(3).any((mix) => mix.isNotEmpty)) ...[
-          _homeInset(_desktopSection('Daily Mixes')),
-          _dailyMixCards(),
+        if (_homeMixes.take(3).any((mix) => mix.isNotEmpty) ||
+            _items('albums').isNotEmpty) ...[
+          _homeInset(_desktopSection('Top Picks for You')),
+          _topPicks(),
+          gap,
+        ],
+        if (recent.isNotEmpty) ...[
+          _homeInset(OrchidSectionHeader(
+            title: 'Recently Played',
+            trailing: !_desktop ? null : IconButton.ghost(
+              onPressed: () => setState(() => _recentAsList = !_recentAsList),
+              icon: Icon(
+                _recentAsList ? CupertinoIcons.square_grid_2x2
+                    : CupertinoIcons.list_bullet,
+                size: 18,
+                semanticLabel: _recentAsList ? 'Show as covers' : 'Show as list'),
+            ),
+          )),
+          if (_desktop && _recentAsList)
+            _homeInset(_desktopSongList(recent))
+          else
+            _recentCards(recent.take(20).toList()),
           gap,
         ],
         _homeInset(_desktopSection('Made For You')),
@@ -801,13 +831,12 @@ class _OrchidHomeScreenState extends State<OrchidHomeScreen> {
             mixes: _homeMixes,
             loading: _loading,
           )),
-          gap,
         ],
-        if (recent.isNotEmpty) ...[
-          _homeInset(_desktopSection('Recently Played')),
-          _desktopSongList(recent),
-          gap,
-        ],
+        _pinnedPlaylists(),
+        gap,
+        _homeInset(_desktopSection('Playlists')),
+        _homeInset(_desktopShortcuts()),
+        gap,
         if (_items('featuredAlbums').isNotEmpty) ...[
           _homeInset(_desktopSection('Featured Albums')),
           _horizontalItems(_items('featuredAlbums'), albums: true),

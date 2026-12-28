@@ -1,5 +1,7 @@
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
+
 import 'orchid_hover_zoom.dart';
 import '../services/artist_image_service.dart';
 
@@ -10,6 +12,7 @@ class ArtistArtwork extends StatelessWidget {
   final String? fallbackUrl;
   final double radius;
   final bool zoomOnHover;
+  final Alignment alignment;
 
   const ArtistArtwork({
     super.key,
@@ -18,6 +21,7 @@ class ArtistArtwork extends StatelessWidget {
     this.fallbackUrl,
     this.radius = 12,
     this.zoomOnHover = false,
+    this.alignment = Alignment.center,
   });
 
   @override
@@ -33,6 +37,7 @@ class ArtistArtwork extends StatelessWidget {
             : Image.network(
                 url,
                 fit: BoxFit.cover,
+                alignment: alignment,
                 errorBuilder: (_, __, ___) => _placeholder(context),
               ),
       );
@@ -48,12 +53,13 @@ class ArtistArtwork extends StatelessWidget {
       gradient: LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
-        colors: [Color(0xFF563876), Color(0xFF211D31)],
+        colors: [Color(0xFFB4B4BA), Color(0xFF7C7C84)],
       ),
     ),
     child: Center(
-      child: Icon(LucideIcons.music2,
-          color: const Color(0xFFE0CBFF), size: size * 0.38),
+      child: Icon(CupertinoIcons.music_mic,
+          color: const Color(0xE6FFFFFF),
+          size: (size * 0.38).clamp(0.0, 120.0)),
     ),
   );
 }

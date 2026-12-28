@@ -5,7 +5,6 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../models/addon.dart';
-import './spotify_service.dart';
 
 class LyricsContributor {
   final String id;
@@ -154,6 +153,20 @@ class LyricsResult {
       (synced != null && synced!.trim().isNotEmpty) ||
       lines.isNotEmpty;
 
+  /// The words without their timing, for audio the timing does not belong to.
+  LyricsResult get untimed => hasSync
+      ? LyricsResult(
+          plain: displayText,
+          source: source,
+          sourceVia: sourceVia,
+          bodyType: 'Static',
+          trackId: trackId,
+          songWriters: songWriters,
+          uploader: uploader,
+          maker: maker,
+        )
+      : this;
+
   bool get hasSyllables =>
       bodyType == 'Syllable' && lines.any((l) => l.hasSyllables);
 
@@ -239,47 +252,92 @@ class LyricsService {
   static const interludeThreshold = 3.0;
   static const interludePadding = 0.55;
 
+  /// Two masters of one recording rarely differ by more than this. A radio
+  /// edit, music video or live take does, and its timing drifts from the audio.
+  static const _sameCut = 3;
+  static const _closeCut = 5;
+
   LyricsService({http.Client? client}) : _client = client ?? http.Client();
 
+  /// Catalog length in seconds. Older saved songs may carry milliseconds.
+  static int? trackSeconds(TrackResult track) {
+    final value = track.duration;
+    if (value == null || value <= 0) return null;
+    return value >= 20000 ? (value / 1000).round() : value;
+  }
+
+  /// Whether lyrics chosen for [track] can be trusted for [audioSeconds].
+  static bool sameLength(TrackResult track, int audioSeconds) {
+    final listed = trackSeconds(track);
+    return listed != null && (listed - audioSeconds).abs() <= _sameCut;
+  }
+
+  /// [audioSeconds] is the length of the audio being played, which can be a
+  /// different version from the one in the catalog. Lyrics are only returned
+  /// with timing when they fit it. Clear [timed] for audio, such as a preview
+  /// clip, whose position in the song is unknown.
   Future<LyricsResult?> fetchFor(TrackResult track, {
+    int? audioSeconds,
+    bool timed = true,
     ValueChanged<LyricsResult>? onSynced,
   }) async {
+    final seconds = audioSeconds ?? trackSeconds(track);
     // Surface line timing immediately while the syllable provider resolves.
     // Never replace synced lines with a slower, plain-text response.
     var finished = false;
-    final lrclib = _fetchLrclib(track).then((result) {
-      if (!finished && result != null && result.hasSync) onSynced?.call(result);
+    final lrclib = _fetchLrclib(track, seconds).then((result) {
+      if (!finished && timed && result != null && result.hasSync) {
+        onSynced?.call(result);
+      }
       return result;
     });
     try {
-      final spicy = await _fetchSpicy(track)
+      final spicy = await _fetchSpicy(track, seconds)
           .timeout(const Duration(seconds: 4), onTimeout: () => null);
-      if (spicy?.hasSync == true) return spicy;
+      if (spicy?.hasSync == true) return timed ? spicy : spicy!.untimed;
       final fallback = await lrclib;
-      if (fallback?.hasSync == true) return fallback;
+      if (fallback?.hasSync == true) return timed ? fallback : fallback!.untimed;
       return spicy?.hasAny == true ? spicy : fallback;
     } finally {
       finished = true;
     }
   }
 
-  Future<LyricsResult?> _fetchSpicy(TrackResult track) async {
+  Future<LyricsResult?> _fetchSpicy(TrackResult track, int? seconds) async {
     try {
-      final direct = track.spotifyTrackId;
-      if (direct != null && direct.isNotEmpty) {
-        return await _fetchBySpotifyTrackId(direct);
+      // An ID names one recording, so it is only right for audio of its length.
+      final known = seconds == null || trackSeconds(track) == null ||
+              sameLength(track, seconds)
+          ? _spicyId(track) : null;
+      if (known != null) {
+        final result = await _fetchSpicyById(known);
+        if (result?.hasAny == true) return result;
       }
-      // iTunes does not normally provide Spotify IDs. Prefer a direct
-      // Spotify search without the extra iTunes network round trip.
-      final match = await _resolveViaSpotifySearch(track.title, track.artist);
-      final id = match?.spotifyTrackId;
-      if (id == null || id.isEmpty) return null;
-      return await _fetchBySpotifyTrackId(id);
+      final found = await _searchSpicy(track, seconds, except: known);
+      return found == null ? null : await _fetchSpicyById(found);
     } catch (e) {
       debugPrint('[Orchid] Spicy Lyrics lookup error: $e');
       return null;
     }
   }
+
+  /// Spicy Lyrics accepts Spotify and Apple Music track IDs and ISRCs.
+  static String? _spicyId(TrackResult track) {
+    final spotify = track.spotifyTrackId ?? '';
+    if (RegExp(r'^[A-Za-z0-9]{22}$').hasMatch(spotify)) return spotify;
+    if ((track.sourceId == 'itunes' || track.sourceId == 'apple-music') &&
+        RegExp(r'^\d+$').hasMatch(track.id)) {
+      return track.id;
+    }
+    final isrc = (track.isrc ?? '').replaceAll('-', '').toUpperCase();
+    return RegExp(r'^[A-Z0-9]{12}$').hasMatch(isrc) ? isrc : null;
+  }
+
+  static const _spicyHeaders = <String, String>{
+    'User-Agent': 'Orchid/0.1 (Flutter music player)',
+    'Authorization': 'Bearer $apiKey',
+    'Accept': 'application/json',
+  };
 
   static const _lrclibHeaders = <String, String>{
     'User-Agent': 'Orchid/0.1 (https://github.com/kawaiiepic/Orchid)',
@@ -302,7 +360,7 @@ class LyricsService {
     if (response.statusCode != 200) {
       throw StateError('Lyrics search returned ${response.statusCode}');
     }
-    final data = jsonDecode(response.body);
+    final data = jsonDecode(utf8.decode(response.bodyBytes));
     if (data is! List) throw const FormatException('Invalid lyrics search response');
     final results = <LyricsSearchMatch>[];
     for (final item in data) {
@@ -324,22 +382,25 @@ class LyricsService {
     return results;
   }
 
-  Future<LyricsResult?> _fetchLrclib(TrackResult track) async {
+  Future<LyricsResult?> _fetchLrclib(TrackResult track, int? seconds) async {
+    LyricsResult? words;
     try {
-      // Do not require duration here: LRCLIB allows only ±2 seconds, but
-      // addon metadata may describe a preview, video or alternative release.
+      // With a duration LRCLIB only answers with a version within 2 seconds.
+      // Without one it can answer with a radio edit for an album track.
       final uri = Uri.https('lrclib.net', '/api/get', {
         'artist_name': track.artist,
         'track_name': track.title,
         if (track.album?.isNotEmpty == true) 'album_name': track.album!,
+        if (seconds != null) 'duration': '$seconds',
       });
       final res = await _client.get(uri, headers: _lrclibHeaders)
           .timeout(const Duration(seconds: 4));
       if (res.statusCode == 200) {
-        final decoded = jsonDecode(res.body);
+        final decoded = jsonDecode(utf8.decode(res.bodyBytes));
         if (decoded is Map) {
           final lyrics = _lrclibResult(Map<String, dynamic>.from(decoded));
-          if (lyrics?.hasAny == true) return lyrics;
+          if (lyrics?.hasSync == true) return lyrics;
+          if (lyrics?.hasAny == true) words = lyrics;
         }
       } else {
         debugPrint('[Orchid] LRCLIB exact HTTP ${res.statusCode}');
@@ -352,47 +413,82 @@ class LyricsService {
     // A metadata mismatch should not result in "Lyrics not found".
     // Search returns several candidates, which we rank before using.
     try {
-      final matches = await searchLyrics(title: track.title, artist: track.artist);
-      final normalizedTitle = _normalizeLyricName(track.title);
-      final normalizedArtist = _normalizeLyricName(track.artist);
+      final wanted = _normalizeTitle(track.title);
+      final artists = _artistNames(track.artist);
+      final matches = await searchLyrics(
+          title: _coreTitle(track.title), artist: track.artist);
       LyricsSearchMatch? best;
-      var bestScore = -1;
+      var bestScore = double.negativeInfinity;
+      var bestFits = false;
       for (final candidate in matches) {
-        final title = _normalizeLyricName(candidate.title);
-        final artist = _normalizeLyricName(candidate.artist);
-        // Never silently substitute another artist's lyrics.
-        if (title != normalizedTitle || artist != normalizedArtist) continue;
-        var score = 0;
-        final album = _normalizeLyricName(candidate.album);
-        if (track.album != null && album == _normalizeLyricName(track.album!)) {
-          score += 3;
+        // Never silently substitute another song's or artist's lyrics.
+        if (_normalizeTitle(candidate.title) != wanted ||
+            _artistNames(candidate.artist).intersection(artists).isEmpty) {
+          continue;
         }
-        final duration = candidate.duration;
-        if (track.duration != null && duration != null &&
-            (duration - track.duration!).abs() <= 3) {
-          score += 2;
+        final length = candidate.duration;
+        final gap = seconds == null || length == null
+            ? null : (length - seconds).abs();
+        final fits = seconds == null || (gap != null && gap <= _closeCut);
+        // Usable timing comes first, then the same cut, then the same album.
+        var score = candidate.lyrics.hasSync && fits ? 1000.0 : 0.0;
+        if (gap != null) score -= gap <= _sameCut ? gap : math.min(gap * 10, 500);
+        if (track.album != null &&
+            _normalizeLyricName(candidate.album) ==
+                _normalizeLyricName(track.album!)) {
+          score += 4;
         }
-        if (candidate.lyrics.hasSync) score += 1;
         if (score > bestScore) {
           bestScore = score;
           best = candidate;
+          bestFits = fits;
         }
       }
-      if (best != null) {
+      if (best != null && best.lyrics.hasSync && bestFits) {
         debugPrint('[Orchid] lyrics: LRCLIB search matched');
         return best.lyrics;
       }
+      // The words are still right for another cut, but its timing is not.
+      return words ?? best?.lyrics.untimed;
     } catch (e) {
       debugPrint('[Orchid] LRCLIB search error: $e');
     }
-    return null;
+    return words;
   }
 
-  String _normalizeLyricName(String value) => value
-      .toLowerCase()
-      .replaceAll(RegExp(r'[^a-z0-9]+'), ' ')
-      .trim()
-      .replaceAll(RegExp(r'\s+'), ' ');
+  static String _normalizeLyricName(String value) {
+    final plain = value
+        .toLowerCase()
+        .replaceAll(RegExp(r"['\u2018\u2019]"), '')
+        .replaceAll(RegExp(r'[^\p{L}\p{M}\p{N}]+', unicode: true), ' ')
+        .trim();
+    return plain.isEmpty ? value.trim().toLowerCase() : plain;
+  }
+
+  /// Drops guest and remaster notes, which providers write inconsistently.
+  /// Live, acoustic and remix notes stay: those are different recordings.
+  static String _coreTitle(String value) {
+    final core = value
+        .replaceAll(RegExp(r'\s*[(\[](?:feat\.?|ft\.?|featuring|with)\s[^)\]]*[)\]]',
+            caseSensitive: false), '')
+        .replaceAll(RegExp(r'\s*[(\[][^()\[\]]*\bremaster(?:ed)?\b[^()\[\]]*[)\]]',
+            caseSensitive: false), '')
+        .replaceAll(RegExp(r'\s+-\s+(?:\d{4}\s+)?(?:digital(?:ly)?\s+)?remaster(?:ed)?\b.*$',
+            caseSensitive: false), '')
+        .trim();
+    return core.isEmpty ? value : core;
+  }
+
+  static String _normalizeTitle(String value) =>
+      _normalizeLyricName(_coreTitle(value));
+
+  static Set<String> _artistNames(String value) => {
+        _normalizeLyricName(value),
+        for (final name in value.split(RegExp(
+            r'\s*[,;&/]\s*|\s+(?:feat\.?|ft\.?|featuring|x)\s+',
+            caseSensitive: false)))
+          if (name.trim().isNotEmpty) _normalizeLyricName(name),
+      };
 
   LyricsResult? _lrclibResult(Map<String, dynamic> data) {
     if (data['instrumental'] == true) return null;
@@ -423,11 +519,13 @@ class LyricsService {
     final offset = RegExp(r'\[offset:\s*([+-]?\d+)\s*\]', caseSensitive: false)
         .firstMatch(lrc)?.group(1);
     final lead = (int.tryParse(offset ?? '') ?? 0) / 1000;
+    final wordStamp = RegExp(r'<\d+:\d+(?:[.,:]\d+)?>');
     final timed = <(double, String)>[];
     for (final line in lrc.split('\n')) {
       final stamps = stamp.allMatches(line);
       if (stamps.isEmpty) continue;
-      final text = line.substring(stamps.last.end).trim();
+      final text = line.substring(stamps.last.end)
+          .replaceAll(wordStamp, '').replaceAll(RegExp(r'\s+'), ' ').trim();
       if (text.isEmpty) continue;
       for (final match in stamps) {
         final minutes = int.parse(match.group(1)!);
@@ -452,35 +550,56 @@ class LyricsService {
     return lines;
   }
 
-  Future<TrackResult?> _resolveViaSpotifySearch(String title, String artist) async {
-    try {
-      final spotifyService = SpotifyService();
-      final results =
-          await spotifyService.searchTracksOnly('$artist $title', limit: 5);
-      if (results.isEmpty) return null;
-      final track = spotifyService.fromSpotify(results.first);
-      if ((track.spotifyTrackId ?? track.id).isEmpty) return null;
-      return track;
-    } catch (e) {
-      debugPrint('[Orchid] lyrics: Spotify search error: $e');
-      return null;
+  /// The ID of this recording, or null when no result is clearly it. Covers,
+  /// live takes and edits are listed too, and their timing would not fit.
+  Future<String?> _searchSpicy(TrackResult track, int? seconds,
+      {String? except}) async {
+    final res = await _client.get(
+        Uri.https('api.spicylyrics.org', '/v1/tracks/search', {
+          'title': track.title,
+          'artist': track.artist,
+          if (track.album?.isNotEmpty == true) 'album': track.album!,
+          if (seconds != null) 'duration': '$seconds',
+        }), headers: _spicyHeaders).timeout(const Duration(seconds: 5));
+    if (res.statusCode != 200) return null;
+    final data = jsonDecode(utf8.decode(res.bodyBytes));
+    final body = data is Map ? data['Body'] : null;
+    final results = body is Map ? body['results'] : null;
+    if (results is! List) return null;
+    final title = _editTitle(track.title);
+    for (final item in results.whereType<Map>()) {
+      final id = item['id'];
+      final ids = item['ids'];
+      if (id is! String || id.isEmpty || id == except ||
+          (except != null && ids is Map && ids.containsValue(except))) {
+        continue;
+      }
+      final length = item['duration'];
+      if (seconds != null &&
+          (length is! num || (length - seconds).abs() > _sameCut)) {
+        continue;
+      }
+      // Sources often leave "Radio Edit" out of a title. With the right
+      // length, such an edit is the recording that is playing.
+      if (item['tier'] == 'exact' ||
+          (seconds != null && item['tier'] == 'version' &&
+              _editTitle('${item['title']}') == title)) {
+        return id;
+      }
     }
+    return null;
   }
 
-  Future<LyricsResult?> _fetchBySpotifyTrackId(String trackId) async {
-    try {
-      final uri = Uri.parse('https://api.spicylyrics.org/v1/lyrics/$trackId');
-      final res = await _client.get(
-        uri,
-        headers: {
-          'User-Agent': 'Orchid/0.1 (Flutter music player)',
-          'Authorization': 'Bearer $apiKey',
-          'Accept': 'application/json',
-        },
-      ).timeout(const Duration(seconds: 30));
+  static String _editTitle(String value) => _normalizeTitle(value).replaceAll(
+      RegExp(r' (?:radio edit|edit|(?:single|album|original) version)$'), '');
 
+  Future<LyricsResult?> _fetchSpicyById(String id) async {
+    try {
+      final res = await _client.get(
+          Uri.https('api.spicylyrics.org', '/v1/lyrics/$id'),
+          headers: _spicyHeaders).timeout(const Duration(seconds: 30));
       if (res.statusCode != 200) return null;
-      final data = jsonDecode(res.body) as Map<String, dynamic>;
+      final data = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
       if (!data.containsKey('Body')) return null;
       final bodyData = data['Body'] as Map<String, dynamic>;
       if (bodyData.containsKey('error')) return null;

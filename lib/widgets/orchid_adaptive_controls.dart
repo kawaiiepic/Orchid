@@ -113,7 +113,7 @@ abstract final class OrchidAdaptiveControls {
                 fontWeight: prominent ? FontWeight.w600 : FontWeight.w500,
                 color: enabled
                     ? (prominent ? scheme.primaryForeground : scheme.foreground)
-                    : const Color(0xFF9B8CAC),
+                    : const Color(0xFF98989D),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,

@@ -193,6 +193,7 @@ class MusicLibrary extends ChangeNotifier {
   Map<String, dynamic> _syncedSnapshot = const {};
 
   void configure(OrchidAccount account) => _client = account;
+  OrchidAccount? get account => _client;
 
   Future<void> setAccount(String? account) async {
     if (_account == account && loaded) return;
