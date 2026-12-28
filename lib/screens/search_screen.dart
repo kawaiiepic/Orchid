@@ -388,12 +388,12 @@ class _SearchScreenState extends State<SearchScreen> {
                 style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500)),
               const SizedBox(height: 4),
               Row(children: [
-                Flexible(flex: 3, child: Text(t.artist,
+                Flexible(child: Text(t.artist,
                   maxLines: 1, overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: 14, color: Theme.of(context).colorScheme.mutedForeground))),
                 if (showSource && t.sourceLabel.isNotEmpty) ...[
                   const SizedBox(width: 8),
-                  Flexible(flex: 2, child: ResultSource(t.sourceLabel)),
+                  SourceIcon(t.sourceLabel),
                 ],
               ]),
               if (!_mobileSearch && t.album?.trim().isNotEmpty == true) ...[

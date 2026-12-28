@@ -495,7 +495,8 @@ class _NowPlaying extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final quality = player.resolving ? null : PlaybackSource.label(player);
+    final quality = player.resolving ? null : player.qualityLabel;
+    final source = player.resolving ? null : PlaybackSource.nameOf(player);
     return StreamBuilder<Duration>(
         stream: player.player.progressStream,
         initialData: player.player.position,
@@ -550,6 +551,13 @@ class _NowPlaying extends StatelessWidget {
                               addons: addons, library: library),
                           child: Text.rich(
                               TextSpan(text: track.artist, children: [
+                                if (source != null)
+                                  WidgetSpan(
+                                      alignment: PlaceholderAlignment.middle,
+                                      child: Padding(
+                                        padding: const EdgeInsets.only(left: 7),
+                                        child: SourceIcon(source, size: 12),
+                                      )),
                                 if (quality?.isNotEmpty == true)
                                   TextSpan(text: '  ·  $quality',
                                       style: const TextStyle(fontSize: 11)),

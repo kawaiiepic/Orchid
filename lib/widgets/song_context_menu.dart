@@ -1,3 +1,4 @@
+import 'playback_source.dart';
 import 'player_glass.dart';
 import 'download_status.dart';
 import '../services/playback_failure.dart';
@@ -525,17 +526,7 @@ class _SongActionPanelState extends State<_SongActionPanel> {
                       color: OrchidStyle.musicSecondary)),
                 ],
                 const SizedBox(height: 7),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 9, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: const Color(0x554F4258),
-                    borderRadius: BorderRadius.circular(12)),
-                  child: Text(widget.track.sourceLabel,
-                    maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 11,
-                      color: Color(0xFFCFC4D3))),
-                ),
+                SourceIcon(widget.track.sourceLabel, size: 16),
               ],
             )),
           ]),

@@ -181,18 +181,19 @@ void main() {
   });
 
   testWidgets('the player says where a song comes from', (tester) async {
-    for (final (stream, text) in [
-      (const StreamInfo(url: 'https://a.test/x', via: 'Aero', codec: 'aac'),
-          'Aero · AAC (reported)'),
-      (const StreamInfo(url: 'https://r1.googlevideo.com/x', via: 'Aero'),
-          'YouTube · Aero'),
+    for (final (stream, icon, quality) in [
+      (const StreamInfo(url: 'https://r1.googlevideo.com/x', via: 'Aero',
+          codec: 'aac'), BootstrapIcons.youtube, 'AAC (reported)'),
+      (const StreamInfo(url: 'https://a.test/x', via: 'Aero',
+          service: 'Spotify'), BootstrapIcons.spotify, null),
       (const StreamInfo(url: 'https://a.test/x', quality: 'preview',
-          via: 'iTunes preview'), 'iTunes preview'),
+          via: 'iTunes preview'), BootstrapIcons.apple, 'Preview'),
     ]) {
       final service = (await tester.runAsync(() => play(stream)))!;
       await tester.pumpWidget(
           ShadcnApp(home: Scaffold(child: PlaybackSource(service))));
-      expect(find.text(text), findsOneWidget);
+      expect(find.byIcon(icon), findsOneWidget);
+      if (quality != null) expect(find.text(quality), findsOneWidget);
       service.dispose();
     }
   });
@@ -373,8 +374,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(EditableText), 'Moon');
       await tester.pumpAndSettle();
-      expect(find.descendant(of: find.byType(ResultSource),
-          matching: find.text('Library')), findsOneWidget);
+      expect(tester.widget<SourceIcon>(find.byType(SourceIcon)).name,
+          'Library');
       expect(tester.takeException(), isNull);
     });
   }
