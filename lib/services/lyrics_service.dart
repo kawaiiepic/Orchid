@@ -259,7 +259,7 @@ class LyricsService {
 
   LyricsService({http.Client? client}) : _client = client ?? http.Client();
 
-  /// Catalog length in seconds. Spotify-backed results carry milliseconds.
+  /// Catalog length in seconds. Older saved songs may carry milliseconds.
   static int? trackSeconds(TrackResult track) {
     final value = track.duration;
     if (value == null || value <= 0) return null;

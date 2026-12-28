@@ -690,7 +690,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       const SizedBox(height: 6),
                       _builtInRow(
                         'Spotify API',
-                        'Song matching for lyrics',
+                        'Playlist import',
                       ),
                     ],
                   ),

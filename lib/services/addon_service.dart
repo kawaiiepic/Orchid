@@ -10,7 +10,6 @@ import 'lyrics_service.dart';
 import 'orchid_account.dart';
 
 import '../models/addon.dart';
-import './internal_addons/spotify_addon_service.dart';
 import 'search_ranker.dart';
 import 'playback_failure.dart';
 
@@ -127,15 +126,13 @@ class AddonService {
     final buckets = await Future.wait([
       _searchItunes(q),
       _searchAddons(addons, q),
-      _searchSpotifyAddon(q),
     ]);
 
     final merged = [
       ...buckets[0],  // iTunes results
       ...buckets[1],  // User addon results
-      ...buckets[2],  // Spotify addon results (fallback)
     ];
-    _log('raw hits: itunes=${buckets[0].length} addons=${buckets[1].length} spotify=${buckets[2].length}');
+    _log('raw hits: itunes=${buckets[0].length} addons=${buckets[1].length}');
     final deduped = _dedupe(merged);
     _log('after dedupe: ${deduped.length}');
     return SearchRanker.rank(q, deduped);
@@ -286,21 +283,6 @@ class AddonService {
     }));
 
     return results;
-  }
-
-  Future<List<TrackResult>> _searchSpotifyAddon(String q) async {
-    try {
-      final spotify = SpotifyAddonService();
-      final results = await spotify.searchTracks(q, limit: 25);
-      
-      if (results.isNotEmpty) {
-        _log('spotify addon found ${results.length} tracks');
-      }
-      return results;
-    } catch (e) {
-      _log('spotify addon search error: $e');
-      return [];
-    }
   }
 
   /// Collapse duplicate recordings even when providers attach different ISRCs,
