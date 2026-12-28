@@ -85,7 +85,8 @@ class _YouTubeScreenState extends State<YouTubeScreen> {
     _web = WebViewController.fromPlatformCreationParams(
       WebViewPlatform.instance is WebKitWebViewPlatform
           ? WebKitWebViewControllerCreationParams(
-              allowsInlineMediaPlayback: true)
+              allowsInlineMediaPlayback: true,
+              mediaTypesRequiringUserAction: const {})
           : const PlatformWebViewControllerCreationParams(),
     );
     unawaited(_start());

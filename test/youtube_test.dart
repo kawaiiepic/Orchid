@@ -19,6 +19,7 @@ import 'package:orchid/services/youtube_link.dart';
 import 'package:orchid/widgets/orchid_style.dart';
 import 'package:orchid/widgets/playback_source.dart';
 import 'package:orchid/widgets/video_cover.dart';
+import 'package:orchid/widgets/youtube_results.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:webview_flutter_platform_interface/webview_flutter_platform_interface.dart';
@@ -118,6 +119,25 @@ class _View extends PlatformWebViewWidget {
   _View(super.params) : super.implementation();
   @override
   Widget build(BuildContext context) => const SizedBox.expand();
+}
+
+class _YouTubeAccount extends OrchidAccount {
+  final asked = <(String, bool)>[];
+  Exception? failure;
+  @override
+  bool get signedIn => true;
+  @override
+  Future<Map<String, dynamic>> searchAppleCatalog(String query) async => {};
+  @override
+  Future<Map<String, dynamic>> searchYouTube(String query,
+      {required bool music}) async {
+    asked.add((query, music));
+    if (failure != null) throw failure!;
+    return {'videos': [
+      {'id': _video, 'title': 'Moon', 'channel': 'Rose - Topic', 'duration': 184},
+      {'id': 'short', 'title': 'bad id', 'channel': 'x'},
+    ]};
+  }
 }
 
 void main() {
@@ -379,4 +399,67 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('YouTube search waits for Search, then opens what is tapped',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    addTearDown(tester.view.reset);
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    final web = _Web();
+    WebViewPlatform.instance = web;
+    final account = _YouTubeAccount();
+    final service = PlayerService(addonService: AddonService());
+    addTearDown(service.dispose);
+    await tester.pumpWidget(ShadcnApp(home: SearchScreen(
+        header: const SizedBox.shrink(), account: account,
+        player: service, library: MusicLibrary(), addons: const [],
+        addonService: service.addonService)));
+    await tester.pumpAndSettle();
+    // The filters appear once there is something to look for.
+    await tester.enterText(find.byType(EditableText), 'mo');
+    await tester.pump();
+    // Test glyphs are wide, so the row has to scroll.
+    await tester.drag(find.text('Artists'), const Offset(-200, 0));
+    await tester.pump();
+    await tester.tap(find.text('YouTube'));
+    await tester.pumpAndSettle();
+    expect(account.asked, [('mo', true)]);
+    account.asked.clear();
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(EditableText), 'moon');
+    await tester.pump(const Duration(seconds: 2));
+    expect(account.asked, isEmpty);
+    expect(find.text('Press Search to look on YouTube'), findsOneWidget);
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(account.asked, [('moon', true)]);
+    expect(find.text('Rose'), findsOneWidget);
+    expect(find.text('3:04'), findsOneWidget);
+    expect(find.text('bad id'), findsNothing);
+
+    account.failure = const OrchidAuthException(429, 'Limit reached');
+    await tester.tap(find.text('Videos'));
+    await tester.pumpAndSettle();
+    expect(account.asked.last, ('moon', false));
+    expect(find.text('Limit reached'), findsOneWidget);
+    account.failure = Exception('Invalid API response (HTTP 404).');
+    await tester.tap(find.text('Songs'));
+    await tester.pumpAndSettle();
+    expect(find.text('YouTube search is not set up on this server'),
+        findsOneWidget);
+    account.failure = null;
+    await tester.tap(find.text('Videos'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byType(YouTubeVideoTile));
+    await tester.pumpAndSettle();
+    expect(web.loaded, ['https://m.youtube.com/watch?v=$_video']);
+    await tester.tap(find.byType(OrchidBackButton).last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Your Library'));
+    await tester.pumpAndSettle();
+    expect(find.text('YouTube'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 }

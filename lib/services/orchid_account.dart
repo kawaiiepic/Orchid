@@ -386,6 +386,12 @@ class OrchidAccount extends ChangeNotifier {
   final uri=Uri(queryParameters:{'q':query.trim()});
   return _request('GET','/apple/search?${uri.query}');
  }
+ /// Songs or videos on YouTube. The server holds the API key and shares one
+ /// small daily limit, so call this for finished searches only.
+ Future<Map<String,dynamic>> searchYouTube(String query,{required bool music}) {
+  final uri=Uri(queryParameters:{'q':query.trim(),'type':music?'music':'video'});
+  return _request('GET','/youtube/search?${uri.query}');
+ }
  Future<Map<String,dynamic>> searchApplePlaylists(String query) async {
   if (!signedIn || query.trim().length < 2) {
    return {'playlists': <dynamic>[], 'configured': false};
