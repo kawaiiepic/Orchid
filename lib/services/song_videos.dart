@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/addon.dart';
@@ -7,7 +8,7 @@ import 'player_service.dart';
 import 'youtube_link.dart';
 
 /// Which YouTube video stands in for a song's cover, and whether it should.
-class SongVideos {
+class SongVideos extends ChangeNotifier {
   SongVideos._();
   static final instance = SongVideos._();
 
@@ -44,6 +45,7 @@ class SongVideos {
     try {
       await (await SharedPreferences.getInstance()).setBool(_enabledKey, value);
     } catch (_) {}
+    notifyListeners();
   }
 
   Future<void> choose(TrackResult track, String id) async {

@@ -402,7 +402,7 @@ void main() {
         await settle();
         await settle();
         if (name.endsWith('features')) {
-          await _features(t, phone, shot, tap, scrollBy, problems);
+          await _features(t, phone, shot, tap, scrollBy, problems, settle);
         } else {
           await _walk(t, phone, shot, tap, scrollBy);
         }
@@ -690,6 +690,7 @@ Future<void> _features(
   Future<bool> Function(Finder, {bool last}) tap,
   Future<void> Function(double) scrollBy,
   List<String> problems,
+  Future<void> Function() settle,
 ) async {
   final back = find.bySemanticsLabel('Back');
   Finder labelled(String text) => find.bySemanticsLabel(text);
@@ -707,6 +708,27 @@ Future<void> _features(
     await t.enterText(find.byType(EditableText).hitTestable().last, text);
     await t.pump(const Duration(milliseconds: 300));
     await tap(find.text(button), last: true);
+  }
+
+  // Opening the folded dock while the page still coasts keeps it open.
+  if (phone) {
+    final folded = labelled('Show navigation').hitTestable();
+    await t.flingFrom(const Offset(240, 600), const Offset(0, -120), 1500);
+    for (var i = 0; i < 20 && folded.evaluate().isEmpty; i++) {
+      await t.pump(const Duration(milliseconds: 16));
+    }
+    has('scrolling folds the dock', folded);
+    final list = t.state<ScrollableState>(find.byType(Scrollable).hitTestable().first).position;
+    await t.tap(folded);
+    await t.pump(const Duration(milliseconds: 16));
+    final before = list.pixels;
+    await settle();
+    if (list.pixels - before < 40) problems.add('the page stopped before the dock check: ${list.pixels - before}');
+    has('dock stays open while the page coasts', folded, gone: true);
+    await scrollBy(200);
+    has('a new scroll folds the dock', folded);
+    await scrollBy(-900);
+    await scrollBy(-900);
   }
 
   // Home: recently played as covers or a list.

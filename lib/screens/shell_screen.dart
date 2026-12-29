@@ -67,17 +67,23 @@ class _ShellScreenState extends State<ShellScreen> with WidgetsBindingObserver{
  final Set<int> _initializedTabs={0};
  bool _iosDockCollapsed=false;
  double _verticalScrollAccum=0;
+ /// Set when a tap opens the dock, so a list that is still coasting cannot
+ /// fold it again. The next scroll clears it.
+ bool _dockHeldOpen=false;
  bool _onContentScroll(ScrollNotification notification) {
   if (_isDesktopLayout(context) || notification.metrics.axis != Axis.vertical ||
-      notification is! ScrollUpdateNotification || notification.depth != 0) {
+      notification.depth != 0) {
    return false;
   }
+  if (notification is ScrollStartNotification) _dockHeldOpen=false;
+  if (notification is! ScrollUpdateNotification) return false;
   final offset = notification.metrics.pixels;
   if (offset <= 2) {
    _verticalScrollAccum=0;
    if (_iosDockCollapsed) setState(()=>_iosDockCollapsed=false);
    return false;
   }
+  if (_dockHeldOpen) return false;
   final delta = notification.scrollDelta ?? 0;
   if (_iosDockCollapsed ? delta >= 0 : delta <= 0) {
    _verticalScrollAccum = 0;
@@ -115,6 +121,7 @@ class _ShellScreenState extends State<ShellScreen> with WidgetsBindingObserver{
    _initializedTabs.add(4);
    _verticalScrollAccum = 0;
    _iosDockCollapsed = false;
+   _dockHeldOpen = true;
   });
   _contentRevision.value++;
  }
@@ -136,6 +143,7 @@ class _ShellScreenState extends State<ShellScreen> with WidgetsBindingObserver{
    _initializedTabs.add(index);
    _verticalScrollAccum=0;
    _iosDockCollapsed=false;
+   _dockHeldOpen=true;
   });
   _contentRevision.value++;
  }
@@ -362,6 +370,7 @@ class _ShellScreenState extends State<ShellScreen> with WidgetsBindingObserver{
         setState(() {
          _iosDockCollapsed = false;
          _verticalScrollAccum = 0;
+         _dockHeldOpen = true;
         });
        },
        player: hasTrack ? IOSMiniPlayer(

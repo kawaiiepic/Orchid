@@ -1,6 +1,7 @@
 import 'playback_source.dart';
 import 'grouped.dart';
 import 'download_status.dart';
+import '../services/song_videos.dart';
 import '../services/playback_failure.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 import 'content_drawer.dart';
@@ -14,6 +15,7 @@ import '../services/music_catalog_service.dart';
 import 'apple_cover.dart';
 import '../services/music_library.dart';
 import '../services/player_service.dart';
+import 'video_cover.dart';
 import 'orchid_style.dart';
 import '../services/orchid_share.dart';
 
@@ -333,6 +335,17 @@ class _SongActionPanelState extends State<_SongActionPanel> {
     widget.dismiss();
   }
 
+  /// Only the playing song can show a video, so only its menu offers this.
+  bool get _showsVideo => VideoCover.supported &&
+      SongVideos.instance.enabled &&
+      widget.player.current?.id == widget.track.id &&
+      widget.player.current?.sourceId == widget.track.sourceId;
+
+  void _turnOffVideos() {
+    SongVideos.instance.setEnabled(false);
+    widget.dismiss();
+  }
+
   Widget _action(String label, IconData icon, VoidCallback callback) =>
       MenuRow(label, icon, callback);
 
@@ -588,6 +601,8 @@ class _SongActionPanelState extends State<_SongActionPanel> {
             _mobileRow('View Song & Lyrics', LucideIcons.music2,
               _openSongDetails, trailing: true),
             _mobileRow('Watch on YouTube', LucideIcons.youtube, _watch),
+            if (_showsVideo)
+              _mobileRow('Turn off video covers', LucideIcons.videoOff, _turnOffVideos),
             _mobileRow('Find Playback Sources', LucideIcons.search,
               _openSongDetails, trailing: true),
             ]),
@@ -702,6 +717,8 @@ class _SongActionPanelState extends State<_SongActionPanel> {
           }),
           _downloadAction(),
           _action('Watch on YouTube', LucideIcons.youtube, _watch),
+          if (_showsVideo)
+            _action('Turn off video covers', LucideIcons.videoOff, _turnOffVideos),
           _action('Share Song', LucideIcons.share, () {
             final track = widget.track;
             widget.dismiss();

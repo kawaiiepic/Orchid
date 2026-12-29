@@ -5,7 +5,6 @@ import '../widgets/player_glass.dart';
 import '../widgets/video_cover.dart';
 import '../services/song_videos.dart';
 import '../widgets/playback_source.dart';
-import 'youtube_screen.dart';
 import '../widgets/download_status.dart';
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as glass;
@@ -58,6 +57,7 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
     super.initState();
     widget.player.addListener(_onTrackChanged);
     widget.player.addListener(_findVideo);
+    SongVideos.instance.addListener(_videoChoiceChanged);
     _findVideo();
     _restoreArtworkPreference();
   }
@@ -88,21 +88,13 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
     }
   }
 
-  /// Swap the cover for the song's video and back. With no known video, a
-  /// YouTube search opens to choose one.
-  Future<void> _toggleVideo() async {
-    final track = widget.player.current;
-    if (track == null) return;
-    if (!VideoCover.supported) return openYouTube(context, widget.player, track);
-    await SongVideos.instance.setEnabled(_video == null);
-    await _findVideo(again: true);
-    if (!mounted || !SongVideos.instance.enabled || _video != null ||
-        !identical(widget.player.current, track)) {
-      return;
-    }
-    await openYouTube(context, widget.player, track);
-    if (mounted) await _findVideo(again: true);
+  /// Give the song its own artwork back.
+  void _turnOffVideo() {
+    _closeOptions();
+    SongVideos.instance.setEnabled(false);
   }
+
+  void _videoChoiceChanged() => _findVideo(again: true);
 
   void _videoFailed(String id) {
     SongVideos.instance.reportFailure(id);
@@ -112,7 +104,7 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
         builder: (context, overlay) => const Card(
             padding: EdgeInsets.all(14),
             child: Text('YouTube can’t play this video as a cover. '
-                'Tap the video button to choose another.')));
+                'Choose another from the song’s menu.')));
   }
 
   Widget _mainCover(TrackResult? track, {bool efficient = false}) {
@@ -164,6 +156,7 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
     _closeOptions();
     widget.player.removeListener(_onTrackChanged);
     widget.player.removeListener(_findVideo);
+    SongVideos.instance.removeListener(_videoChoiceChanged);
     super.dispose();
   }
 
@@ -213,27 +206,17 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
               width: 252,
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 8),
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => _setAnimatedEnabled(!_animatedEnabled),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 15, vertical: 12),
-                    child: Row(children: [
-                      Icon(
-                          _animatedEnabled
-                              ? LucideIcons.check
-                              : LucideIcons.image,
-                          size: 18),
-                      const SizedBox(width: 12),
-                      Expanded(
-                          child: Text(_animatedEnabled
-                                  ? 'Disable animated artwork'
-                                  : 'Enable animated artwork')
-                              .small()),
-                    ]),
-                  ),
-                ),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  _optionRow(
+                      _animatedEnabled ? LucideIcons.check : LucideIcons.image,
+                      _animatedEnabled
+                          ? 'Disable animated artwork'
+                          : 'Enable animated artwork',
+                      () => _setAnimatedEnabled(!_animatedEnabled)),
+                  if (_video != null)
+                    _optionRow(LucideIcons.videoOff, 'Turn off video covers',
+                        _turnOffVideo),
+                ]),
               ),
             ),
           ),
@@ -242,6 +225,20 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
     );
     Overlay.of(context).insert(_optionsOverlay!);
   }
+
+  Widget _optionRow(IconData icon, String label, VoidCallback onTap) =>
+      GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 12),
+          child: Row(children: [
+            Icon(icon, size: 18),
+            const SizedBox(width: 12),
+            Expanded(child: Text(label).small()),
+          ]),
+        ),
+      );
 
   Widget _cover(TrackResult? track, {bool cinema = false, bool efficient = false}) {
     final url = _appleArtwork?.select(cinema: cinema, failed: _failedArtwork);
@@ -732,8 +729,6 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
     // Audio Output also contains Listen Together and its session controls.
     _playerAction(LucideIcons.airplay, 'Audio Output',
         () => showAudioConnectSheet(context, widget.player)),
-    _playerAction(LucideIcons.youtube, 'Video', _toggleVideo,
-        selected: _video != null),
     _playerAction(CupertinoIcons.list_bullet, 'Queue', () => setState(() {
       _mobileQueue = !_mobileQueue;
       _mobileLyrics = false;
@@ -1068,10 +1063,6 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
               'Minimize player', _minimize, size: 18)]),
             const Spacer(),
             _playerPill([
-            _desktopButton(LucideIcons.youtube,
-                VideoCover.supported ? 'Video' : 'Watch on YouTube',
-                widget.player.current == null ? null : _toggleVideo,
-                selected: _video != null),
             _desktopButton(LucideIcons.airplay, 'Audio output',
                 () => showAudioConnectSheet(context, widget.player)),
             _desktopButton(

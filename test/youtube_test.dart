@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -298,7 +299,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('the video button swaps the cover and a choice is remembered',
+  testWidgets('a chosen video covers the open player and its menu turns it off',
       (tester) async {
     addTearDown(tester.view.reset);
     tester.view.devicePixelRatio = 1;
@@ -308,30 +309,40 @@ void main() {
     final service = (await tester.runAsync(
         () => play(const StreamInfo(url: 'https://a.test/x'))))!;
     addTearDown(service.dispose);
-    await tester.pumpWidget(ShadcnApp(home: FullPlayerScreen(player: service)));
+    final library = MusicLibrary();
+    addTearDown(library.dispose);
+    await tester.pumpWidget(ShadcnApp(
+        home: FullPlayerScreen(player: service, library: library)));
     await tester.pump();
-    final button = find.bySemanticsLabel('Video');
+    expect(find.byIcon(LucideIcons.youtube), findsNothing);
     expect(find.byType(VideoCover), findsNothing);
 
-    // No known video: YouTube opens to choose one.
-    await tester.tap(button);
-    await tester.pumpAndSettle();
-    expect(web.loaded.single, contains('/results?'));
-    expect(find.text('Use as cover'), findsNothing);
-    web.urlChanged!(const UrlChange(
-        url: 'https://m.youtube.com/watch?v=$_video'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Use as cover'));
-    await tester.pumpAndSettle();
-    expect(find.byType(YouTubeScreen), findsNothing);
-    expect(tester.widget<VideoCover>(find.byType(VideoCover)).videoId, _video);
+    Future<void> menu(String item) async {
+      await tester.tap(find.byIcon(CupertinoIcons.ellipsis).hitTestable());
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text(item), 80,
+          scrollable: find.byType(Scrollable).last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(item));
+      await tester.pumpAndSettle();
+    }
 
-    await tester.tap(button);
-    await tester.pumpAndSettle();
+    Future<void> choose() async {
+      await menu('Watch on YouTube');
+      web.urlChanged!(const UrlChange(
+          url: 'https://m.youtube.com/watch?v=$_video'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Use as cover'));
+      await tester.pumpAndSettle();
+      expect(find.byType(YouTubeScreen), findsNothing);
+      expect(
+          tester.widget<VideoCover>(find.byType(VideoCover)).videoId, _video);
+    }
+
+    await choose();
+    await menu('Turn off video covers');
     expect(find.byType(VideoCover), findsNothing);
-    await tester.tap(button);
-    await tester.pumpAndSettle();
-    expect(find.byType(VideoCover), findsOneWidget);
+    await choose();
 
     // A blocked video gives the cover back.
     web.say(const JavaScriptMessage(message: 'error'));
