@@ -122,14 +122,20 @@ void main() {
     // The cover runs edge to edge, from the top of the screen.
     expect(size.width, 390);
     expect(tester.getTopLeft(cover), Offset.zero);
+    Element art() => tester.element(
+        find.descendant(of: cover, matching: find.byType(ClipRect)).first);
+    final loaded = art();
     // Tapping the cover hides the controls.
     await tester.tapAt(tester.getCenter(cover));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.byKey(const ValueKey('clean-player')), findsOneWidget);
+    // Its video keeps playing: the cover is never rebuilt from scratch.
+    expect(art(), same(loaded));
     await tester.tapAt(const Offset(190, 180));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
+    expect(art(), same(loaded));
     await tester.tap(find.bySemanticsLabel('Minimize player'));
     await tester.pumpAndSettle();
     expect(find.byType(FullPlayerScreen), findsNothing);

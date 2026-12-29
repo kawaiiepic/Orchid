@@ -22,16 +22,30 @@ void main() {
   late FlacPlaybackSource source;
   late Uri url;
   late Completer<void> release;
-  var requests = 0;
+  var requests = 0, tails = 0;
   setUp(() async {
-    requests = 0;
+    requests = tails = 0;
     release = Completer<void>();
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     final stream = StreamInfo(
         url: 'http://127.0.0.1:${server.port}/track', format: 'flac');
     server.listen((request) async {
-      requests++;
       final out = request.response;
+      if (request.headers.value('range') == 'bytes=-65536') {
+        tails++;
+        if (bytes.length < 65536) {
+          out.statusCode = 416;
+        } else {
+          final start = bytes.length - 65536;
+          out.statusCode = 206;
+          out.headers.set('Content-Range',
+              'bytes $start-${bytes.length - 1}/${bytes.length}');
+          out.add(bytes.sublist(start));
+        }
+        await out.close();
+        return;
+      }
+      requests++;
       if (request.headers.value('range') == 'bytes=42-') {
         out.statusCode = 206;
         out.headers.set(
@@ -100,8 +114,22 @@ void main() {
     expect(requests, 2);
   });
 
+  test('the end of the file is fetched along with its start', () async {
+    bytes = [...fixture(), ...List.generate(128 * 1024, (i) => i % 251)];
+    release.complete();
+    await http.get(url);
+    final start = bytes.length - 65536;
+    final end = await http.get(url,
+        headers: {'Range': 'bytes=$start-${bytes.length - 1}'});
+    expect(end.statusCode, 206);
+    expect(end.headers['content-range'],
+        'bytes $start-${bytes.length - 1}/${bytes.length}');
+    expect(end.bodyBytes, bytes.sublist(start));
+    expect((requests, tails), (1, 1));
+  });
+
   test('unrecognized paths never contact the source', () async {
     expect((await http.get(url.replace(path: '/other'))).statusCode, 404);
-    expect(requests, 0);
+    expect((requests, tails), (0, 0));
   });
 }

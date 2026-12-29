@@ -55,6 +55,13 @@ class _ShellScreenState extends State<ShellScreen> with WidgetsBindingObserver{
  final _library=MusicLibrary();
  final _contentRevision=ValueNotifier<int>(0);
  final _homeScroll=ScrollController();
+ /// Each tab's page takes its controller from here, so that tapping the open
+ /// tab again can bring it back to the top.
+ final _tabScrolls=<int,ScrollController>{
+  for(final page in [1,2,3,6]) page:ScrollController(),
+ };
+ Widget _scrollsToTop(int page,Widget child)=>
+  PrimaryScrollController(controller:_tabScrolls[page]!,child:child);
  String? _lastPlaybackError;
  String? _libraryUser;
  String? _addonsUser;
@@ -127,15 +134,19 @@ class _ShellScreenState extends State<ShellScreen> with WidgetsBindingObserver{
  }
  void _selectTab(int index) {
   final nav=orchidContentNavigatorKey.currentState;
-  final reselectHome=index==0 && selected==const ValueKey(0) &&
+  final reselected=selected==ValueKey(index) &&
       !_iosDockCollapsed && !(nav?.canPop() ?? false);
   nav?.popUntil((route) => route.isFirst);
-  if(reselectHome && _homeScroll.hasClients) {
-   _homeScroll.animateTo(0, duration:const Duration(milliseconds:300),
-       curve:Curves.easeOutCubic);
+  final scroll=index==0 ? _homeScroll : _tabScrolls[index];
+  final toTop=reselected && scroll!=null && scroll.hasClients;
+  if(toTop) {
+   for(final position in scroll.positions) {
+    position.animateTo(0, duration:const Duration(milliseconds:300),
+        curve:Curves.easeOutCubic);
+   }
   }
   setState(() {
-   if (index == 2 && selected == const ValueKey(2) && !_isDesktopLayout(context)) {
+   if (index == 2 && !toTop && selected == const ValueKey(2) && !_isDesktopLayout(context)) {
     _libraryRootRevision++;
    }
    selected=ValueKey(index);
@@ -283,6 +294,9 @@ class _ShellScreenState extends State<ShellScreen> with WidgetsBindingObserver{
   WidgetsBinding.instance.removeObserver(this);
   _positionSubscription?.cancel();_player.removeListener(_trackChanged);
   _homeScroll.dispose();
+  for(final scroll in _tabScrolls.values) {
+   scroll.dispose();
+  }
   _contentRevision.dispose();
   _detailObserver.top.dispose();
   OrchidBackgroundAudio.detach();
@@ -413,9 +427,9 @@ class _ShellScreenState extends State<ShellScreen> with WidgetsBindingObserver{
       library:_library,
      ),
      if(_initializedTabs.contains(1))
-      SearchScreen(header:const SizedBox.shrink(),addonService:_addonService,player:_player,addons:_addons,library:_library,account:_account)
+      _scrollsToTop(1,SearchScreen(header:const SizedBox.shrink(),addonService:_addonService,player:_player,addons:_addons,library:_library,account:_account))
      else const SizedBox.shrink(),
-     if(_initializedTabs.contains(2)) LibraryScreen(
+     if(_initializedTabs.contains(2)) _scrollsToTop(2,LibraryScreen(
       key:ValueKey(_libraryRootRevision), active:page==2,
       header:const SizedBox.shrink(),
       library:_library,
@@ -428,12 +442,12 @@ class _ShellScreenState extends State<ShellScreen> with WidgetsBindingObserver{
       sectionRequest:_libraryRequest,
       onSectionChanged:_selectLibrarySection,
       openProfile:_openProfile,
-     ) else const SizedBox.shrink(),
-     if(_initializedTabs.contains(3)) DiscoverScreen(
+     )) else const SizedBox.shrink(),
+     if(_initializedTabs.contains(3)) _scrollsToTop(3,DiscoverScreen(
        header:const SizedBox.shrink(),
        account:_account,player:_player,addonService:_addonService,
        addons:_addons,library:_library,
-     ) else const SizedBox.shrink(),
+     )) else const SizedBox.shrink(),
      if(_initializedTabs.contains(4)) LibraryScreen(
        active:page==4,
        header:const SizedBox.shrink(),
@@ -454,7 +468,7 @@ class _ShellScreenState extends State<ShellScreen> with WidgetsBindingObserver{
       _feature(5)
      else const SizedBox.shrink(),
      if(_initializedTabs.contains(6))
-      RadioScreen(account:_account,player:_player,addons:_addons)
+      _scrollsToTop(6,RadioScreen(account:_account,player:_player,addons:_addons))
      else const SizedBox.shrink(),
      if(_initializedTabs.contains(7))
       _feature(7)

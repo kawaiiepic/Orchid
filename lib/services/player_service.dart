@@ -52,6 +52,7 @@ class PlayerService extends ChangeNotifier {
   String? streamUrl;
   int _prefetchRevision=0;
   (String, StreamInfo, FlacPlaybackSource)? _prefetchedStream;
+  DateTime _prefetchedAt = DateTime(0);
   FlacPlaybackSource? _activeSource;
   StreamSubscription<String>? _trackTransitionSubscription;
 
@@ -764,7 +765,13 @@ class PlayerService extends ChangeNotifier {
     resolving = true;
     playingVia = null;
     _setStreamQuality(null);
-    final prepared = _prefetchedStream;
+    // Choosing the song that is already lined up needs no second lookup, unless
+    // its link has had time to expire.
+    final lined = _prefetchedStream;
+    final ready = lined != null && lined.$1 == _trackKey(track) &&
+        DateTime.now().difference(_prefetchedAt) < const Duration(minutes: 10)
+        ? lined : null;
+    final prepared = ready == null ? lined : null;
     final outgoing = _activeSource;
     _activeSource = null;
     _prefetchedStream = null;
@@ -778,7 +785,14 @@ class PlayerService extends ChangeNotifier {
     current = track;
     notifyListeners();
 
-    FlacPlaybackSource? pending;
+    FlacPlaybackSource? pending = ready?.$3;
+    // Look the song up while the old one stops.
+    final lookup = ready != null
+        ? Future.value(ready.$2)
+        : addonService
+            .resolvePlayback(track, _addons)
+            .timeout(const Duration(seconds: 50));
+    lookup.ignore();
     try {
       try {
         await player.stopForReplacement().timeout(const Duration(seconds: 2));
@@ -794,9 +808,7 @@ class PlayerService extends ChangeNotifier {
         unawaited(prepared?.$3.dispose());
       }
       if (_disposed || generation != lyricsGeneration) return;
-      final stream = await addonService
-          .resolvePlayback(track, _addons)
-          .timeout(const Duration(seconds: 50));
+      final stream = await lookup;
       if (_disposed || generation != lyricsGeneration) return;
       playingVia = _sourceName(stream.via ?? stream.quality, stream, track);
       // Start both providers while opening audio. Auto-skip still waits for
@@ -804,7 +816,7 @@ class PlayerService extends ChangeNotifier {
       _playingPreview = _isPreview(stream);
       final lyricsRequest = _requestLyrics(track, generation);
       lyricsRequest.ignore(); // The open may fail or be superseded.
-      final source = pending = await FlacPlaybackSource.prepare(stream,
+      final source = pending ??= await FlacPlaybackSource.prepare(stream,
           cancelled: () => _disposed || generation != lyricsGeneration);
       if (_disposed || generation != lyricsGeneration) return;
       // Volume and play can wait on the same native lock as open. Bound the
@@ -908,6 +920,7 @@ class PlayerService extends ChangeNotifier {
       if (!_disposed && revision == _prefetchRevision) {
         unawaited(_prefetchedStream?.$3.dispose());
         _prefetchedStream = (key, result, source);
+        _prefetchedAt = DateTime.now();
         pending = null;
       }
     }catch(e){

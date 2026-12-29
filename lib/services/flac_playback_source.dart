@@ -41,6 +41,58 @@ class FlacPlaybackSource {
     return source;
   }
 
+  /// The engine reads a file's last bytes before it starts, after a full round
+  /// trip for its first ones. Asking for both at once saves that second wait.
+  static const _tailLength = 64 * 1024;
+  Future<(int, Uint8List)?>? _tail;
+
+  Future<(int, Uint8List)?> _fetchTail(Uri upstream) async {
+    try {
+      final request = await _client!.getUrl(upstream);
+      request.headers
+        ..set(HttpHeaders.acceptEncodingHeader, 'identity')
+        ..set(HttpHeaders.rangeHeader, 'bytes=-$_tailLength');
+      final response = await request.close();
+      final range = RegExp(r'^bytes (\d+)-(\d+)/(\d+)$').firstMatch(
+          response.headers.value(HttpHeaders.contentRangeHeader) ?? '');
+      final start = int.tryParse(range?[1] ?? '');
+      final total = int.tryParse(range?[3] ?? '');
+      if (response.statusCode != 206 || start == null || total == null ||
+          total - start != _tailLength || range![2] != '${total - 1}') {
+        await response.listen(null).cancel();
+        return null;
+      }
+      final bytes = BytesBuilder(copy: false);
+      await for (final chunk in response) {
+        bytes.add(chunk);
+      }
+      return bytes.length == _tailLength ? (start, bytes.takeBytes()) : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Answers exactly the request that [_fetchTail] already made.
+  Future<bool> _serveTail(String? range, HttpResponse output) async {
+    final asked = RegExp(r'^bytes=(\d+)-(\d+)$').firstMatch(range ?? '');
+    final start = int.tryParse(asked?[1] ?? '');
+    final end = int.tryParse(asked?[2] ?? '');
+    if (start == null || end == null || end - start + 1 != _tailLength) {
+      return false;
+    }
+    final tail = await _tail?.timeout(const Duration(milliseconds: 800),
+        onTimeout: () => null);
+    if (tail == null || tail.$1 != start) return false;
+    output.statusCode = HttpStatus.partialContent;
+    output.headers
+      ..contentType = ContentType('audio', 'flac')
+      ..set(HttpHeaders.acceptRangesHeader, 'bytes')
+      ..set(HttpHeaders.contentRangeHeader, 'bytes $start-$end/${end + 1}');
+    output.contentLength = _tailLength;
+    output.add(tail.$2);
+    return true;
+  }
+
   Future<void> _serve(HttpRequest request, String path, Uri upstream) async {
     final output = request.response;
     if (request.uri.path != path || request.method != 'GET') {
@@ -49,10 +101,15 @@ class FlacPlaybackSource {
       return;
     }
     try {
+      final range = request.headers.value(HttpHeaders.rangeHeader);
+      if (range == null || range.startsWith('bytes=0-')) {
+        _tail ??= _fetchTail(upstream);
+      } else if (await _serveTail(range, output)) {
+        return;
+      }
       // Never accept an upstream URL or forward arbitrary local headers.
       final remote = await _client!.getUrl(upstream);
       remote.headers.set(HttpHeaders.acceptEncodingHeader, 'identity');
-      final range = request.headers.value(HttpHeaders.rangeHeader);
       if (range != null) remote.headers.set(HttpHeaders.rangeHeader, range);
       final response = await remote.close();
       output.statusCode = response.statusCode;

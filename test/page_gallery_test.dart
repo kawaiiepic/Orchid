@@ -729,6 +729,31 @@ Future<void> _features(
     has('a new scroll folds the dock', folded);
     await scrollBy(-900);
     await scrollBy(-900);
+    // A shorter screen, so that every page has something to scroll.
+    final screen = t.view.physicalSize;
+    t.view.physicalSize = Size(screen.width, 1240);
+    await settle();
+    for (final page in ['New', 'Radio', 'Library', 'Search']) {
+      await tab(page);
+      var scrolled = <ScrollPosition>[];
+      // A page opened for the first time may still be loading.
+      for (var i = 0; i < 5 && scrolled.isEmpty; i++) {
+        await scrollBy(260);
+        scrolled = t.stateList<ScrollableState>(find.byType(Scrollable).hitTestable())
+            .map((s) => s.position).where((p) => p.axis == Axis.vertical && p.pixels > 40).toList();
+      }
+      if (scrolled.isEmpty) {
+        problems.add('$page did not scroll');
+        continue;
+      }
+      if (folded.evaluate().isNotEmpty) await tap(folded);
+      await tap(find.text(page), last: true);
+      await settle();
+      if (scrolled.single.pixels != 0) problems.add('$page stayed at ${scrolled.single.pixels}');
+    }
+    t.view.physicalSize = screen;
+    await settle();
+    await tab('Home');
   }
 
   // Home: recently played as covers or a list.
@@ -935,7 +960,7 @@ Future<void> _features(
     has('clean view', find.byKey(const ValueKey('clean-player')));
     await shot('99-clean-player');
     await t.tapAt(const Offset(200, 260));
-    await t.pump(const Duration(milliseconds: 500));
+    await settle();
   } else {
     await tap(labelled('Artwork settings'));
     await tap(find.text('Disable animated artwork'));

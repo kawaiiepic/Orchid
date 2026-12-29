@@ -9,6 +9,7 @@ import '../services/player_service.dart';
 import 'content_drawer.dart';
 import 'orchid_style.dart';
 import 'spatial_audio_controls.dart';
+import 'volume_builder.dart';
 
 /// Device outputs, Orchid Connect handoff and shared listening controls.
 void showAudioConnectSheet(
@@ -225,18 +226,18 @@ class _AudioConnectSheetState extends State<_AudioConnectSheet> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(children: [
+          VolumeBuilder(player: widget.player, builder: (_, volume, onChanged) => Row(children: [
             const Icon(LucideIcons.volume2, size: 17),
             const SizedBox(width: 12),
             Expanded(child: Slider(
               min: 0, max: 1,
-              value: SliderValue.single(widget.player.volume),
-              onChanged: (v) => widget.player.setVolume(v.value),
+              value: SliderValue.single(volume),
+              onChanged: (v) => onChanged(v.value),
             )),
             const SizedBox(width: 12),
-            Text('${(widget.player.volume * 100).round()}%',
+            Text('${(volume * 100).round()}%',
               style: const TextStyle(fontSize: 12)),
-          ]),
+          ])),
           const SizedBox(height: 8),
           Row(children: [
             Expanded(child: GestureDetector(

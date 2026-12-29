@@ -26,6 +26,7 @@ import '../widgets/canvas_video.dart';
 import '../widgets/artist_artwork.dart';
 import '../widgets/audio_connect_sheet.dart';
 import '../widgets/lyrics_search_dialog.dart';
+import '../widgets/volume_builder.dart';
 
 class FullPlayerScreen extends StatefulWidget {
   final PlayerService player;
@@ -107,10 +108,11 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
                 'Choose another from the song’s menu.')));
   }
 
-  Widget _mainCover(TrackResult? track, {bool efficient = false}) {
+  Widget _mainCover(TrackResult? track,
+      {bool cinema = false, bool efficient = false}) {
     final id = _video;
     return id == null
-        ? _cover(track, efficient: efficient)
+        ? _cover(track, cinema: cinema, efficient: efficient)
         : VideoCover(
             key: ValueKey(id),
             videoId: id,
@@ -320,8 +322,6 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
     final track = widget.player.current;
     const foreground = Color(0xFFF9F5F8);
     const secondary = Color(0xD9F0E7EE);
-    // SafeArea clears this for its children.
-    final inset = MediaQuery.viewPaddingOf(context).top;
     return Scaffold(
       child: ClipRRect(
         borderRadius: BorderRadius.zero,
@@ -335,31 +335,14 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
               child: const SizedBox.expand(),
             ),
           ),
-          if (_mobileControlsHidden)
-            Positioned.fill(
+          // One cover serves the controls, the panels and the clean view, so
+          // moving between them never loads its video again.
+          Positioned.fill(child: IgnorePointer(child: _mobileCover(track))),
+          Positioned.fill(
               child: IgnorePointer(
-                  child: FractionallySizedBox(
-            alignment: Alignment.topCenter,
-            heightFactor: .66,
-            child: ShaderMask(
-              blendMode: BlendMode.dstIn,
-              shaderCallback: (bounds) => const LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  Color(0xFFFFFFFF),
-                  Color(0xFFFFFFFF),
-                  Color(0x00FFFFFF)
-                ],
-                stops: [0, .76, 1],
-              ).createShader(bounds),
-              child: ClipRect(child: _cover(track, cinema: true, efficient: true)),
-            ),
-          ))),
-          // Only cinema mode has full-bleed video behind the text.
-          if (_mobileControlsHidden)
-            Positioned.fill(
-              child: IgnorePointer(
+            child: AnimatedOpacity(
+            opacity: _mobileControlsHidden ? 1 : 0,
+            duration: const Duration(milliseconds: 250),
             child: DecoratedBox(
               decoration: BoxDecoration(
                   gradient: LinearGradient(
@@ -373,7 +356,7 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
                 stops: const [0.0, .52, 1.0],
               )),
             ),
-          )),
+          ))),
           Positioned.fill(
             child: AnimatedSwitcher(
               duration: const Duration(milliseconds: 250),
@@ -430,21 +413,8 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
                         onTap: () =>
                             setState(() => _mobileControlsHidden = true),
                         child: LayoutBuilder(builder: (context, constraints) {
-                          final compact = constraints.maxHeight < 690;
-                          // The album, lyrics and queue share a single stage. Its
-                          // height never depends on the selected view, so the
-                          // scrubber and transport stay under the user's fingers.
-                          final stageHeight = (constraints.maxHeight - (compact ? 326 : 352))
-                              .clamp(210.0, (constraints.maxWidth + 58).clamp(210.0, 630.0));
-                          // The cover runs edge to edge behind the status bar
-                          // and melts into the background under the title.
-                          return Stack(clipBehavior: Clip.none, children: [
-                            if (!_showingPanel) Positioned(
-                              top: -inset, left: 0, right: 0,
-                              height: inset + 44 + stageHeight - (compact ? 34 : 26),
-                              child: _bleedCover(track),
-                            ),
-                            SingleChildScrollView(
+                          final (compact, stageHeight) = _mobileStage(constraints.biggest);
+                          return SingleChildScrollView(
                             physics: const ClampingScrollPhysics(),
                             padding: EdgeInsets.fromLTRB(compact ? 18 : 23, 0, compact ? 18 : 23, 20),
                             child: ConstrainedBox(
@@ -487,7 +457,7 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
                                     if (_showingPanel) ...[
                                       ClipRRect(
                                         borderRadius: BorderRadius.circular(6),
-                                        child: SizedBox.square(dimension: 56, child: _cover(track, efficient: true)),
+                                        child: SizedBox.square(dimension: 56, child: _stillArtwork(track)),
                                       ),
                                       const SizedBox(width: 10),
                                     ],
@@ -611,7 +581,7 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
                                 ],
                               ),
                             ),
-                          )]);
+                          );
                         }),
                       ),
                     ),
@@ -625,17 +595,47 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
   Widget _mobileBadge(IconData icon) => Icon(icon, size: 25,
     color: const Color(0xFFF9F5F8));
 
-  Widget _bleedCover(TrackResult? track) => ShaderMask(
-    key: const ValueKey('mobile-cover'),
-    blendMode: BlendMode.dstIn,
-    shaderCallback: (bounds) => const LinearGradient(
-      begin: Alignment.topCenter,
-      end: Alignment.bottomCenter,
-      colors: [Color(0xFFFFFFFF), Color(0xFFFFFFFF), Color(0x00FFFFFF)],
-      stops: [0, .66, 1],
-    ).createShader(bounds),
-    child: ClipRect(child: _mainCover(track, efficient: true)),
-  );
+  /// The album, lyrics and queue share a single stage. Its height never
+  /// depends on the selected view, so the scrubber and transport stay under
+  /// the user's fingers. [safe] is the space inside the safe area.
+  (bool compact, double height) _mobileStage(Size safe) {
+    final compact = safe.height < 690;
+    return (compact, (safe.height - (compact ? 326 : 352))
+        .clamp(210.0, (safe.width + 58).clamp(210.0, 630.0)).toDouble());
+  }
+
+  /// Runs edge to edge behind the status bar and melts into the background
+  /// under the title, or further down in the clean view.
+  Widget _mobileCover(TrackResult? track) => LayoutBuilder(builder: (context, box) {
+    final safe = MediaQuery.paddingOf(context);
+    final (compact, stage) = _mobileStage(safe.deflateSize(box.biggest));
+    final clean = _mobileControlsHidden;
+    return Stack(children: [
+      AnimatedPositioned(
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOutCubic,
+        top: 0, left: 0, right: 0,
+        height: clean ? box.maxHeight * .66
+            : safe.top + 44 + stage - (compact ? 34 : 26),
+        child: AnimatedOpacity(
+          key: const ValueKey('mobile-cover'),
+          opacity: clean || !_showingPanel ? 1 : 0,
+          duration: const Duration(milliseconds: 250),
+          child: ShaderMask(
+            blendMode: BlendMode.dstIn,
+            shaderCallback: (bounds) => const LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0xFFFFFFFF), Color(0xFFFFFFFF), Color(0x00FFFFFF)],
+              stops: [0, .7, 1],
+            ).createShader(bounds),
+            child: ClipRect(
+                child: _mainCover(track, cinema: true, efficient: true)),
+          ),
+        ),
+      ),
+    ]);
+  });
 
   /// Compact track information while the animated artwork is unobstructed.
   Widget _mobileCinemaTrackInfo(TrackResult? track) {
@@ -835,17 +835,18 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
     widget.player.seek(Duration(milliseconds: (at * durationMs).round()));
   }
 
-  Widget _mobileVolume() => Row(children: [
+  Widget _mobileVolume() => VolumeBuilder(player: widget.player,
+      builder: (_, volume, onChanged) => Row(children: [
         const Icon(CupertinoIcons.speaker_fill, size: 15, color: Color(0xBFFFFFFF)),
         const SizedBox(width: 12),
         Expanded(
             child: LayoutBuilder(
           builder: (context, bounds) => GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTapDown: (d) =>
-                _mobileSetVolume(d.localPosition.dx, bounds.maxWidth),
-            onHorizontalDragUpdate: (d) =>
-                _mobileSetVolume(d.localPosition.dx, bounds.maxWidth),
+            onTapDown: (d) => onChanged(
+                (d.localPosition.dx / bounds.maxWidth).clamp(0.0, 1.0)),
+            onHorizontalDragUpdate: (d) => onChanged(
+                (d.localPosition.dx / bounds.maxWidth).clamp(0.0, 1.0)),
             child: SizedBox(
               height: 38,
               child: Center(
@@ -856,7 +857,7 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
                         color: const Color(0x4CFFFFFF),
                         borderRadius: BorderRadius.circular(8))),
                 FractionallySizedBox(
-                    widthFactor: widget.player.volume.clamp(0.0, 1.0),
+                    widthFactor: volume,
                     child: Container(
                         height: 6,
                         decoration: BoxDecoration(
@@ -868,12 +869,7 @@ class _FullPlayerScreen extends State<FullPlayerScreen> {
         )),
         const SizedBox(width: 12),
         const Icon(CupertinoIcons.speaker_3_fill, size: 19, color: Color(0xBFFFFFFF)),
-      ]);
-
-  void _mobileSetVolume(double x, double width) {
-    if (width <= 0) return;
-    widget.player.setVolume((x / width).clamp(0.0, 1.0));
-  }
+      ]));
 
   void _minimize() => Navigator.of(context).maybePop();
 
